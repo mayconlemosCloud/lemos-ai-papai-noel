@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Painel da live</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<style>
+:root{--f:#f4f1ea;--c:#fff;--t:#21180f;--s:#6a5d4d;--l:#ddd4c5;--v:#a51c26;--ok:#1f7a45}
+*{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font:16px/1.4 "Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--c);border-bottom:1px solid var(--l);padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header p{margin:0;flex:1 1 200px;font-weight:600}header small{display:block;font-weight:400;color:var(--s)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:14px;max-width:1300px;margin:auto}
+section{background:var(--c);border:1px solid var(--l);border-radius:12px;padding:14px;min-width:0}h2{font-size:17px;margin:0 0 10px}h2 em{font-style:normal;font-weight:400;color:var(--s)}
+button,input{font:inherit;border-radius:8px;border:1px solid #b9ad9a;padding:8px 12px;background:#fff;color:var(--t);min-height:40px}button{cursor:pointer}button:hover{background:#f3ece0}button:disabled{opacity:.45;cursor:default}
+.forte{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}.forte:hover{background:#17633a}.pare{background:var(--v);border-color:var(--v);color:#fff;font-weight:700;padding:8px 20px}.pare:hover{background:#861620}
+:focus-visible{outline:3px solid #1d6fd8;outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}li{padding:9px 0;border-top:1px solid var(--l);overflow-wrap:anywhere}li:first-child{border-top:0}li b{margin-right:6px}li small{color:var(--s)}li div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}li div button{min-height:34px;padding:4px 10px;font-size:14px}
+.ja{background:#e9f5ec}.linha{display:flex;gap:8px;margin-bottom:10px}.linha input{flex:1;min-width:0}.botoes{display:flex;flex-wrap:wrap;gap:8px}.vazio{color:var(--s);margin:0}
+.barrado{color:var(--v)}.rolagem{max-height:330px;overflow:auto}.ligado{background:#ffcf3f;border-color:#c99b0f;font-weight:600}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 10px}dt{color:var(--s)}dd{margin:0;text-align:right;font-weight:600}label{display:flex;gap:8px;align-items:center;margin-bottom:10px}label input{min-height:0;width:20px;height:20px}
+</style></head><body>
+<header><p><span id="situ">Conectando…</span><small id="atual"></small></p>
+<button id="comecar" class="forte">Abrir o atendimento</button><button id="pulafala">Cortar esta fala</button><button id="calar" class="pare">Calar agora</button></header>
+<main>
+<section><h2>Fila <em id="nfila"></em></h2><ul id="fila" class="rolagem"></ul><div class="botoes"><button data-f="limpar_fila">Esvaziar a fila</button></div></section>
+<section><h2>Precisa da sua decisão <em>ele não lê sem você liberar</em></h2><ul id="duvidas" class="rolagem"></ul></section>
+<section><h2>Você no comando</h2>
+<form class="linha" id="fdizer"><input id="dizer" maxlength="220" aria-label="Frase para o Noel falar" placeholder="Escreva e ele fala"><button class="forte">Falar</button></form>
+<form class="linha" id="ftema"><input id="tema" maxlength="160" aria-label="Tema da live" placeholder="Tema: ex. presentes estranhos"><button>Usar tema</button></form>
+<p class="vazio" id="temaatual"></p><div class="botoes" id="acoes" style="margin-top:10px"></div></section>
+<section><h2>O que ele falou</h2><ul id="ditas" class="rolagem"></ul></section>
+<section><h2>IA e cota</h2><dl><dt>Conta do ChatGPT</dt><dd id="iaconta"></dd><dt>Cota usada</dt><dd id="iacota"></dd><dt>Respostas na última hora</dt><dd id="iahora"></dd><dt>Limite</dt><dd id="iamin"></dd><dt>Consumo desde a abertura</dt><dd id="iatok"></dd></dl>
+<label><input type="checkbox" id="usaia"> Usar a IA (desligada: só frases prontas)</label><button id="entrar">Entrar com o ChatGPT</button> <span id="login" role="status"></span></section>
+<section><h2>Tudo o que chegou</h2><p class="vazio" id="conta"></p><ul id="eventos" class="rolagem"></ul></section>
+<section><h2>Teste sem live <em>público de mentira</em></h2><div class="botoes" id="cenas"></div><h2 style="margin-top:14px">Mandar um presente de teste</h2><div class="botoes" id="pres"></div>
+<form class="linha" id="fteste" style="margin-top:12px"><input id="tnome" value="Joana" maxlength="30" aria-label="Nome de teste" style="flex:0 1 110px"><input id="ttexto" maxlength="220" aria-label="Comentário de teste" placeholder="Comentário de teste"><button>Enviar</button></form></section>
+</main>
+<script>
+const $ = s => document.querySelector(s); let ws, e = {}; const manda = (fazer, d = {}) => ws?.readyState === 1 && ws.send(JSON.stringify({ fazer, ...d }));
+const el = (t, x, c) => { const n = document.createElement(t); if (x != null) n.textContent = x; if (c) n.className = c; return n; }; // sempre textContent: comentário do público nunca vira HTML
+const bot = (x, f, c) => { const b = el('button', x, c); b.type = 'button'; b.onclick = f; return b; };
+const CENAS = { vazia: 'Live vazia', normal: 'Tranquila', cheia: 'Cheia', ofensas: 'Ofensas', rajada: 'Rajadas', caros: 'Presentes caros' };
+for (const [k, n] of Object.entries(CENAS)) { const b = bot(n, () => manda('simular', { cena: e.cena_sim === k ? null : k })); b.dataset.c = k; $('#cenas').append(b); }
+for (const [n, p, v] of [['1 rosa', 'Rose', 1], ['50 rosas', 'Rose', 50], ['Coração', 'Finger Heart', 1], ['Rosquinha', 'Doughnut', 1], ['Confete', 'Confetti', 1], ['Galáxia', 'Galaxy', 1], ['Leão', 'Lion', 1], ['Universo', 'TikTok Universe', 1]]) $('#pres').append(bot(n, () => manda('presente_teste', { presente: p, vezes: v })));
+for (const [n, a] of [['Dançar', 'gesto:dancar'], ['Acenar', 'gesto:acenar'], ['Rir', 'gesto:rir'], ['Ver as renas', 'ir:renas'], ['Sentar', 'ir:poltrona'], ['Centro', 'ir:centro'], ['Neve', 'neve:on'], ['Parar a neve', 'neve:off'], ['Mostrar meia', 'presente:meia:Item mais devolvido']]) $('#acoes').append(bot(n, () => manda('acao', { acao: a })));
+document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => manda(b.dataset.f));
+$('#comecar').onclick = () => manda('comecar'); $('#pulafala').onclick = () => manda('pular_fala'); $('#calar').onclick = () => manda(e.modo === 'pausado' ? 'continuar' : 'calar');
+$('#usaia').onchange = x => manda('ia', { usar: x.target.checked });
+const form = (f, i, fazer, limpa) => $(f).onsubmit = x => { x.preventDefault(); manda(fazer, { texto: $(i).value }); if (limpa) $(i).value = ''; }; form('#fdizer', '#dizer', 'dizer', 1); form('#ftema', '#tema', 'tema');
+$('#fteste').onsubmit = x => { x.preventDefault(); if ($('#ttexto').value.trim()) manda('comentario_teste', { nome: $('#tnome').value, texto: $('#ttexto').value }); $('#ttexto').value = ''; };
+$('#entrar').onclick = async () => { $('#login').textContent = 'Abrindo a página da OpenAI…'; const ver = async (c, m = 'POST') => (await fetch('/conta' + c, { method: m })).json(); try { let r = await ver('/entrar'); for (let i = 0; i < 150 && !r.erro && !r.conectada; i++) { await new Promise(f => setTimeout(f, 2000)); r = await ver('', 'GET'); if (!r.esperando && !r.conectada) break; } $('#login').textContent = r.erro || (r.conectada ? 'Conta conectada.' : 'Login não concluído.'); } catch (x) { $('#login').textContent = 'Não consegui abrir o login.'; } };
+const lista = (id, itens, faz, vazio) => { const u = $(id), chave = JSON.stringify(itens.map(({ ha, ...x }) => x)); if (u.dataset.k === chave) return; u.dataset.k = chave; u.replaceChildren(...(itens.length ? itens.map(faz) : [el('li', vazio, 'vazio')])); }; // só redesenha se mudou: o botão não foge do clique
+function pessoa(c, duv) { const l = el('li', null, c.ja ? 'ja' : ''); l.append(el('b', c.apelido), c.texto); const s = el('small', (duv ? ` ${c.motivo}.` : '') + ` Ele chama de: ${c.nome}` + (c.iguais ? ` · mais ${c.iguais} com a mesma pergunta` : '')); s.style.display = 'block'; l.append(s);
+  const d = el('div'); d.append(bot(duv ? 'Liberar' : 'Responder agora', () => manda('responder', { n: c.n }), 'forte'), bot('Pular', () => manda('pular', { n: c.n })), bot('Bloquear pessoa', () => manda('bloquear', { uid: c.uid }))); l.append(d); return l; }
+function mostra(x) {
+  e = x; const m = { parado: 'Pronto para abrir', ocioso: 'Pronto para abrir', conversa: x.falando ? 'No ar: falando' : 'No ar: atendendo', pausado: 'Calado' }[x.modo] || x.modo;
+  $('#situ').textContent = !x.palco ? 'A janela do Papai Noel está fechada' : !x.pronto ? 'Preparando a voz…' : m; $('#atual').textContent = x.atual ? `${x.atual.quem}: ${x.atual.texto}` : '';
+  $('#comecar').hidden = x.modo === 'conversa' || x.modo === 'pausado'; $('#comecar').disabled = !x.palco || !x.pronto; $('#calar').textContent = x.modo === 'pausado' ? 'Voltar a falar' : 'Calar agora'; $('#pulafala').disabled = !x.falando;
+  $('#nfila').textContent = x.na_fila ? `${x.na_fila} esperando` : ''; lista('#fila', x.fila, c => pessoa(c), 'Ninguém esperando.'); lista('#duvidas', x.duvidas, c => pessoa(c, 1), 'Nada para decidir.');
+  lista('#ditas', x.ditas.map(t => ({ t })), c => el('li', c.t), 'Ainda não falou.');
+  lista('#eventos', x.eventos, c => { const l = el('li', null, c.sit === 'bloqueado' ? 'barrado' : ''); l.append(el('b', c.quem), c.texto); if (c.motivo) l.append(el('small', ` (${c.motivo})`)); return l; }, 'Nada ainda.');
+  $('#conta').textContent = `${x.conta.recebidos} comentários · ${x.conta.respondidos} respondidos · ${x.conta.bloqueados} bloqueados · ${x.presentes.presentes} presentes (${x.presentes.moedas.toLocaleString('pt-BR')} moedas)`;
+  $('#temaatual').textContent = x.tema ? `Tema em uso: ${x.tema} (só a IA segue)` : 'Sem tema definido.';
+  const i = x.ia; $('#iaconta').textContent = i.conectada ? 'Conectada' : 'Ninguém entrou'; $('#iacota').textContent = i.cota == null ? 'Sem leitura' : `${Math.round(i.cota)}% (para em ${i.limite}%)`; $('#iahora').textContent = i.ultima_hora; $('#iamin').textContent = i.por_minuto ? `${i.por_minuto} por minuto`.replace('.', ',') : 'Desligada'; $('#usaia').checked = i.usar; $('#entrar').hidden = i.conectada;
+  $('#iatok').textContent = i.tokens.respostas ? `${i.tokens.respostas} respostas, ${(i.tokens.entrada + i.tokens.saida).toLocaleString('pt-BR')} tokens` : 'Nada';
+  document.querySelectorAll('[data-c]').forEach(b => { const on = b.dataset.c === x.cena_sim; b.classList.toggle('ligado', on); b.setAttribute('aria-pressed', on); });
+}
+(function liga() { ws = new WebSocket(`ws://${location.host}/painel/ws`); ws.onmessage = x => mostra(JSON.parse(x.data)); ws.onclose = () => { $('#situ').textContent = 'O motor está desligado'; setTimeout(liga, 1500); }; })();
+</script></body></html>

@@ -14,6 +14,7 @@ import { Noel, ruido, espera } from './noel.js';
 import { montarCena, carregador, LUGARES, Faiscas } from './palco-cena.js';
 import { Magica, acharItem } from './palco-presentes.js';
 
+const LIVE = new URLSearchParams(location.search).has('live'), avisaLive = d => dispatchEvent(new CustomEvent('live', { detail: d })); // live do TikTok: js/live.js
 const $ = s => document.querySelector(s), par = new URLSearchParams(location.search), V = (...a) => new T.Vector3(...a);
 const r = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: par.has('teste') });
 r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.2; $('#cena').append(r.domElement);
@@ -50,6 +51,7 @@ function alvoCamera() {
     const e = noel.estado; n = camera.plano = e === 'pensando' ? 'close' : e === 'ouvindo' ? (Math.random() < .6 ? 'medio' : 'close') : e === 'falando' ? ['medio', 'medio', 'close', 'americano'][Math.random() * 4 | 0] : ['aberto', 'medio', 'americano', 'aberto'][Math.random() * 4 | 0]; camera.ate = t + 5 + Math.random() * 6;
   }
   const L = { aberto: [V(.5, .25, 6.1), V(.15, -.42, 0), 31], americano: [V(.7, .05, 4.4), V(.1, -.25, 0), 29], medio: [V(-.35, .08, 3.15), V(0, .02, 0), 27], close: [V(.42, .10, 2.15), V(0, .17, 0), 25], seguir: [V(noel.rota.length && noel.rota.at(-1).p.x > p.x ? 1.3 : -1.1, .15, 5.0), V(0, -.35, 0), 32], presente: [V(.75, .1, 4.5), V(.62, -.42, .1), 30], renas: [V(1.0, .1, 5.2), V(.75, -.25, -.4), 32] }[n === 'aberto' && fora ? 'renas' : n];
+  if (LIVE) { const E = { aberto: [V(.35, .15, 6.6), V(.05, -.62, 0), 32], americano: [V(.4, .05, 5.5), V(.03, -.5, 0), 31], medio: [V(-.25, .06, 4.5), V(0, -.36, 0), 30], close: [V(.25, .08, 3.5), V(0, -.22, 0), 29], seguir: [V(L[0].x * .5, .15, 6.2), V(0, -.5, 0), 33], presente: [V(.4, .12, 5.8), V(.32, -.55, .1), 32], renas: [V(.8, .1, 6.6), V(.45, -.5, -.2), 34] }[n === 'aberto' && fora ? 'renas' : n]; return { p: V(p.x, 1.38 + s, p.z).add(E[0]), o: V(p.x, 1.38 + s, p.z).add(E[1]), f: E[2] }; }
   const b = V(p.x, 1.38 + s, p.z); return { p: b.clone().add(L[0]), o: b.clone().add(L[1]), f: L[2] };
 }
 function moveCamera(dt) {
@@ -72,7 +74,7 @@ async function ir(d) {
   if (d === 'arvore') { noel.olhe(V(2.7, 1.8, -1.6), 2.5); noel.gesto = { qual: 'apontar', alvo: V(2.7, 1.6, -1.4), ini: noel.t, fim: noel.t + 2.6 }; }
 }
 async function presente(a) {
-  while (noel.andando) await espera(.2); const p = noel.grupo.position, pos = p.x > 5 ? V(p.x + 1.15, 0, p.z + 1.0) : V(p.x + 1.2, 0, p.z + .3); const k = acharItem(a.item, a.rotulo); reg('presente', { pedido: a.item, rotulo: a.rotulo, modelo: typeof k === 'string' ? k : k?.id || k?.arq || !!k });
+  while (noel.andando) await espera(.2); const p = noel.grupo.position, pos = LIVE ? V(p.x + .56, 0, p.z + .55) : p.x > 5 ? V(p.x + 1.15, 0, p.z + 1.0) : V(p.x + 1.2, 0, p.z + .3); const k = acharItem(a.item, a.rotulo); reg('presente', { pedido: a.item, rotulo: a.rotulo, modelo: typeof k === 'string' ? k : k?.id || k?.arq || !!k });
   noel.gesto = { qual: 'magia', ini: noel.t, fim: noel.t + 2.3 }; noel.olhe(V(pos.x, .8, pos.z), 3.6); const o = noel.o.RightHand.getWorldPosition(V()); fa.solta(o.x, o.y, o.z, 40, .6);
   const l = $('#rotulo'); l.classList.remove('on'); magia.mostrar(k, pos).then(() => { if (a.rotulo) { l.textContent = a.rotulo; l.classList.add('on'); } noel.gesto = { qual: 'apontar', alvo: V(pos.x, 1, pos.z), ini: noel.t, fim: noel.t + 2.4 }; }); clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 15000);
 }
@@ -87,6 +89,7 @@ async function agir(a) {
     case 'neve': amb.neveDentro.visible = !!a.ligado; espelho?.neve?.(!!a.ligado); return;
     case 'musica': return a.parar ? vitrola.parar() : void vitrola.tocar(a.busca);
     case 'foto': return foto();
+    default: if (LIVE) avisaLive({ acao: a });
   }
 }
 
@@ -120,6 +123,7 @@ const fila = []; let tocando = null, geracao = 0;
 // a padrão do Windows (alto-falante ou TV), nunca um cabo. Não altera nenhuma configuração do Windows.
 const VIRTUAL = /cable|vb-audio|voicemeeter|nvidia broadcast|virtual/i; let saidaAtual = '';
 async function escolherSaida() {
+  if (LIVE) { saidaAtual = 'padrão do Windows'; return; } // sem pedir microfone
   try {
     let ds = await navigator.mediaDevices.enumerateDevices(); if (!ds.some(d => d.kind === 'audiooutput' && d.label)) { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(x => x.stop()); ds = await navigator.mediaDevices.enumerateDevices(); }
     const s = ds.filter(d => d.kind === 'audiooutput'), pad = s.find(d => d.deviceId === 'default'), fis = s.filter(d => !['default', 'communications'].includes(d.deviceId) && !VIRTUAL.test(d.label));
@@ -147,7 +151,7 @@ ligarRegistro(enviar);
 function receber(m) {
   if (pausado && (m.tipo === 'fala' || m.tipo === 'estado')) return; // atrasados de antes da pausa
   if (m.tipo === 'estado') { estado(m.valor); if (m.texto) aviso(m.texto); } else if (m.tipo === 'ouvido') { const o = $('#ouvido'); o.textContent = '“' + m.texto + '”'; o.classList.add('on'); clearTimeout(receber.o); receber.o = setTimeout(() => o.classList.remove('on'), 6000); }
-  else if (m.tipo === 'atencao') vitrola.atencao();
+  else if (m.tipo === 'atencao') vitrola.atencao(); else if (m.tipo === 'live') avisaLive(m);
   else if (m.tipo === 'fala') { m.chegou = performance.now(); m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
 }
 function ligar() { if (par.has('solo')) return; ws = new WebSocket(`ws://${location.host}/ws`); ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); setTimeout(ligar, 1500); }; }

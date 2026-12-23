@@ -1,0 +1,65 @@
+// Camada da live do TikTok por cima do palco: cartão de quem está sendo atendido, rosa, corações e confete.
+import * as T from 'three';
+import { PALAVRAS } from './palco-presentes.js';
+
+Object.assign(PALAVRAS, { 'realistic-christmas-stocking': 'meia meias', 'realistic-santa-sleigh': 'treno', 'realistic-gingerbread-house': 'panetone biscoito' });
+const $ = s => document.querySelector(s), espera = s => new Promise(r => setTimeout(r, s * 1000));
+$('#capa h1').innerHTML = 'SAC do<br>Papai Noel'; $('#capa p').textContent = 'Ele está de férias, mas atende.'; $('#comecar').textContent = 'Abrir o atendimento';
+document.body.insertAdjacentHTML('beforeend', '<canvas id="fx"></canvas><div id="sac"><div id="placa"><b>SAC do Papai Noel</b><span>Personagem com IA</span></div><div id="cartao"><b></b><span></span></div></div><div id="simula">SIMULAÇÃO</div>');
+while (!window.palco) await espera(.1);
+const palco = window.palco; palco.magia.luz.color.multiplyScalar(.3); // em pé o objeto fica perto dele: a luz estourava a roupa
+
+// ---------- efeitos em 2D: leves e por cima da cena ----------
+const cv = $('#fx'), g = cv.getContext('2d'); let ps = [], rodando = false, ant = 0;
+const mede = () => { cv.width = innerWidth; cv.height = innerHeight; }; mede(); addEventListener('resize', mede);
+const rnd = (a, b) => a + Math.random() * (b - a), CORES = ['#e8323c', '#ffd23f', '#2fae66', '#ffffff', '#3d8bfd', '#ff7ab6'];
+function coracao(x, y, s) { g.beginPath(); g.moveTo(x, y + s * .35); g.bezierCurveTo(x - s, y - s * .35, x - s * .5, y - s, x, y - s * .4); g.bezierCurveTo(x + s * .5, y - s, x + s, y - s * .35, x, y + s * .35); g.fill(); }
+function anda(agora) {
+  const dt = Math.min(.05, (agora - ant) / 1000); ant = agora; g.clearRect(0, 0, cv.width, cv.height);
+  ps = ps.filter(p => (p.t += dt) < p.vida && p.y < cv.height + 30);
+  for (const p of ps) {
+    if (p.t < 0) continue; p.x += (p.vx + Math.sin(p.t * p.f) * p.b) * dt; p.y += p.vy * dt; g.globalAlpha = Math.min(1, (p.vida - p.t) * 2); g.fillStyle = p.cor;
+    if (p.tipo === 'coracao') coracao(p.x, p.y, p.s); else { p.vy = Math.min(p.vy + 420 * dt, p.max); g.save(); g.translate(p.x, p.y); g.rotate(p.t * p.f); g.fillRect(-p.s / 2, -p.s * .3 * Math.abs(Math.cos(p.t * p.f)), p.s, p.s * .6 * Math.abs(Math.cos(p.t * p.f)) + 1); g.restore(); }
+  } g.globalAlpha = 1; if (ps.length) requestAnimationFrame(anda); else { rodando = false; g.clearRect(0, 0, cv.width, cv.height); }
+}
+function solta(novos) { ps = ps.concat(novos).slice(-420); if (!rodando) { rodando = true; ant = performance.now(); requestAnimationFrame(anda); } }
+const W = () => cv.width, H = () => cv.height;
+const coracoes = () => solta(Array.from({ length: 26 }, () => ({ tipo: 'coracao', x: rnd(.15, .85) * W(), y: rnd(.6, .72) * H(), vx: rnd(-14, 14), vy: -rnd(.09, .2) * H(), f: rnd(2, 4), b: 34, s: rnd(.025, .055) * W(), t: -rnd(0, 1.1), vida: rnd(2, 3.4), cor: ['#ff3b5c', '#ff7ab6', '#ffb3c7'][Math.random() * 3 | 0] })));
+const confete = () => solta(Array.from({ length: 170 }, () => ({ tipo: 'papel', x: rnd(0, 1) * W(), y: -rnd(0, .25) * H(), vx: rnd(-30, 30), vy: rnd(40, 160), max: rnd(.16, .34) * H(), f: rnd(3, 9), b: 40, s: rnd(.014, .028) * W(), t: 0, vida: 6, cor: CORES[Math.random() * CORES.length | 0] })));
+
+// ---------- a rosa que ele devolve: feita aqui, sem arquivo de terceiros ----------
+function fazRosa() {
+  const r = new T.Group(), petala = new T.MeshStandardMaterial({ color: 0xc3122f, roughness: .55, side: T.DoubleSide, emissive: 0x4a0008, emissiveIntensity: .5 }), verde = new T.MeshStandardMaterial({ color: 0x2c7a37, roughness: .7, side: T.DoubleSide });
+  const flor = new T.Group(), folha = (R, abre) => { // pétala: base estreita, ponta redonda e borda virada para fora
+    const f = new T.PlaneGeometry(2, 1, 10, 10), a = f.attributes.position; for (let i = 0; i < a.count; i++) { const u = a.getX(i), v = a.getY(i) + .5, w = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, v - .5) / .5, 2.6))) * (.45 + .55 * Math.min(1, v * 1.8)), x = u * w * R * .82; a.setXYZ(i, x, v * R * (1.25 - abre * .35), R * .62 - x * x / R * .75 + abre * R * (v * .45 + Math.pow(v, 4) * .55) - (1 - v) * R * .45); }
+    f.computeVertexNormals(); return new T.Mesh(f, petala); };
+  for (const [n, R, abre, y] of [[3, .042, -.35, .018], [4, .056, -.1, .01], [5, .07, .25, .002], [6, .084, .62, -.008]]) for (let i = 0; i < n; i++) { const p = folha(R, abre); p.rotation.y = (i + R * 9) / n * 6.283; p.position.y = y; flor.add(p); }
+  flor.position.y = .215; r.add(flor);
+  const c = new T.Mesh(new T.CylinderGeometry(.008, .01, .46, 8), verde); r.add(c);
+  for (const [y, a] of [[.03, .5], [-.07, 3.4]]) { const f = new T.Mesh(new T.SphereGeometry(.07, 10, 6), verde); f.scale.set(1, .12, .5); f.position.set(Math.cos(a) * .065, y, Math.sin(a) * .065); f.rotation.set(0, -a, .5); r.add(f); }
+  const s = new T.Mesh(new T.ConeGeometry(.04, .06, 7, 1, true), verde); s.position.y = .215; s.rotation.x = Math.PI; r.add(s); return r;
+}
+const vaso = new T.Group(); vaso.visible = false; palco.cena.add(vaso); const rosas = Array.from({ length: 5 }, fazRosa); rosas.forEach((r, i) => { r.userData.a = (i - 2) * .3; vaso.add(r); });
+let rosaVez = 0; async function rosa(q = 1) {
+  const v = ++rosaVez, n = q <= 1 ? 1 : q < 5 ? 3 : 5; rosas.forEach((r, i) => { const k = [2, 1, 3, 0, 4].indexOf(i); r.visible = k < n; r.rotation.z = n > 1 ? -r.userData.a : 0; r.position.x = n > 1 ? r.userData.a * .32 : 0; r.position.z = n > 1 ? -Math.abs(r.userData.a) * .1 : 0; });
+  palco.noel.gesto = { qual: 'magia', ini: palco.noel.t, fim: palco.noel.t + 2 }; await espera(.5); if (v !== rosaVez) return;
+  const ini = performance.now(), dur = 5200; vaso.visible = true; coracoes();
+  const passo = () => { if (v !== rosaVez) return; const k = (performance.now() - ini) / dur; if (k >= 1) { vaso.visible = false; return; } const p = palco.noel.grupo.position, c = palco.cam.position, m = 1 - Math.pow(1 - Math.min(1, k * 2.4), 3); // sai do peito dele e vem na direção de quem assiste
+    const de = new T.Vector3(p.x, 1.0, p.z + .42), ate = de.clone().lerp(c, .2); ate.x += n > 1 ? 0 : .2; ate.y += .02; vaso.position.lerpVectors(de, ate, m); const e = Math.min(1, k * 7) * Math.min(1, (1 - k) * 7) * 1.12; vaso.scale.setScalar(Math.max(.01, e)); vaso.rotation.set(.62, Math.sin(k * 7) * .5, Math.sin(k * 5) * .07); requestAnimationFrame(passo); }; passo();
+}
+{ vaso.visible = true; vaso.scale.setScalar(.01); await espera(.2); vaso.visible = false; } // compila antes, para não engasgar na primeira
+
+// ---------- cartão e comandos do motor ----------
+let some; function atende(a) {
+  const c = $('#cartao'); clearTimeout(some); if (!a) { c.classList.remove('on'); return; }
+  c.className = a.tipo + (a.festa ? ' festa' : ''); c.querySelector('b').textContent = a.tipo === 'presente' ? (a.quem ? `Obrigado, ${a.quem}!` : 'Obrigado!') : `${a.quem} perguntou ao SAC`; if (a.tipo === 'comentario' && !/\?\s*$/.test(a.texto)) c.querySelector('b').textContent = `${a.quem} disse`;
+  c.querySelector('span').textContent = a.texto; void c.offsetWidth; c.classList.add('on'); some = setTimeout(() => c.classList.remove('on'), 16000);
+}
+export function agir(a) { if (a?.nome === 'rosa') rosa(a.q); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
+addEventListener('live', e => {
+  const d = e.detail; if (d.acao) agir(d.acao); if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
+  if (d.comecar) $('#comecar').click(); if ('pausar' in d) palco.pausar(d.pausar); if (d.cortar) { palco.pausar(true); setTimeout(() => palco.pausar(false), 120); }
+});
+if (new URLSearchParams(location.search).has('auto')) { while (!document.body.classList.contains('pronto')) await espera(.1); $('#comecar').click(); }
+setInterval(() => { if (!palco.magia.quer) $('#rotulo').classList.remove('on'); }, 300); // ele saiu de perto do objeto: a etiqueta sai junto
+window.live = { agir, atende, rosa, confete, coracoes };

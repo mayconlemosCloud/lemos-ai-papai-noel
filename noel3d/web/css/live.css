@@ -1,0 +1,19 @@
+/* Palco em pé (9:16). O TikTok cobre a parte de baixo com o chat e a direita com botões: o que importa fica em cima. */
+#espelho,#webcam,#musica,#gravar,#menu,#comandos,#foto,#conta,#flash,#estado,#ouvido,#entrada{display:none!important}
+body.ativo{cursor:none}
+#capa{padding:0 8vw 38vh;align-items:center;text-align:center;background:linear-gradient(0deg,rgba(5,8,15,.9),rgba(5,8,15,.25))}
+#capa h1{font-size:13vw}#capa p{font-size:4.2vw}#comecar{font-size:5vw}
+#carga{left:20vw;width:60vw;bottom:33vh}
+#aviso{display:none}
+#legenda{left:6vw;right:6vw;top:auto;bottom:35vh;transform:none;max-width:none;padding:.5em .7em;border-radius:14px;background:rgba(6,10,20,.72);font-family:"Segoe UI",sans-serif;font-weight:600;font-size:clamp(17px,4.5vw,50px);line-height:1.28;text-shadow:none}
+#rotulo{top:auto;bottom:calc(35vh + 24vw);left:6vw;right:6vw;transform:translateY(-10px);text-align:right;font-size:clamp(17px,4.4vw,48px)}#rotulo.on{transform:none}
+#sac{position:fixed;z-index:3;left:4vw;right:4vw;top:5vh;display:grid;gap:1.4vw;opacity:0;transition:opacity .5s;font-family:"Segoe UI",sans-serif}body.ativo #sac{opacity:1}
+#placa{display:flex;justify-content:space-between;align-items:center;gap:3vw;font-size:clamp(12px,3vw,34px);font-weight:700}
+#placa b{background:#b3202a;color:#fff;padding:.35em .8em;border-radius:8px;font-size:1.25em}
+#placa span{background:rgba(6,10,20,.72);padding:.4em .8em;border-radius:99px;font-weight:600}
+#cartao{background:rgba(255,250,240,.95);color:#2b1a10;border-radius:14px;padding:.65em .9em;font-size:clamp(15px,3.9vw,44px);line-height:1.25;transform:translateY(-14px);opacity:0;transition:.35s;max-height:15vh;overflow:hidden}
+#cartao.on{opacity:1;transform:none}#cartao b{display:block;color:#a51c26;font-size:.86em}#cartao span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#cartao.presente{background:linear-gradient(120deg,#ffe2a0,#fff6dd)}#cartao.festa{background:linear-gradient(120deg,#ffc94a,#ff8f6b);animation:pulsa .7s infinite alternate}@keyframes pulsa{to{filter:brightness(1.14)}}
+#fx{position:fixed;inset:0;z-index:2;pointer-events:none}
+#simula{position:fixed;z-index:9;right:4vw;top:1.2vh;background:#ffcf3f;color:#2b1a10;font:700 clamp(11px,2.6vw,28px) "Segoe UI",sans-serif;padding:.2em .7em;border-radius:6px;display:none}body.simulacao #simula{display:block}
+@media (prefers-reduced-motion:reduce){#cartao.festa{animation:none}}
