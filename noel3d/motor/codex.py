@@ -4,10 +4,12 @@ abre arquivos de credencial."""
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import time
+import urllib.parse
 from pathlib import Path
 
 MODELO, ESFORCO = "gpt-5.6-luna", "low"
@@ -37,7 +39,9 @@ def achar_codex():
 
 
 class Codex:
-    def __init__(self):
+    def __init__(self, casa=None):
+        self.casa = casa             # pasta de um login próprio; None = o login que o Codex do notebook já tem
+        self.login = {}              # andamento do "Entrar com o ChatGPT"
         self.p = None
         self._n = 0
         self._espera = {}
@@ -59,10 +63,16 @@ class Codex:
             args = [exe, "app-server"]
             for f in DESLIGAR:
                 args += ["--disable", f]
-            for c in ('web_search="disabled"', "mcp_servers.node_repl.enabled=false", "project_doc_max_bytes=0"):
+            ambiente = dict(os.environ)
+            if self.casa:
+                Path(self.casa).mkdir(parents=True, exist_ok=True)
+                ambiente["CODEX_HOME"] = str(self.casa)
+                ambiente.pop("OPENAI_API_KEY", None)      # aqui só vale a conta que entrou pela tela
+                ambiente.pop("CODEX_API_KEY", None)
+            for c in ('web_search="disabled"', "project_doc_max_bytes=0", *([] if self.casa else ["mcp_servers.node_repl.enabled=false"])):
                 args += ["-c", c]
             self.p = await asyncio.create_subprocess_exec(
-                *args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                *args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ambiente,
                 creationflags=SEM_JANELA, limit=1 << 24)
             self.geracao += 1
             self._leitor = asyncio.create_task(self._ler(self.p))
@@ -116,6 +126,11 @@ class Codex:
             if self._cota:
                 self._cota = (*self._cota[:2], self._cota[2] - 45)
             return
+        if metodo == "account/login/completed":
+            if d.get("loginId") in (None, self.login.get("id")):
+                self.login = {"ok": bool(d.get("success")), "erro": None if d.get("success") else str(d.get("error") or "login não concluído")[:160]}
+                self._cota = None
+            return
         if metodo == "thread/tokenUsage/updated":
             self.uso = d.get("tokenUsage", {}).get("last")
         if metodo == "item/started" and (t := d.get("item", {}).get("type")) not in ("userMessage", "agentMessage", "reasoning"):
@@ -131,6 +146,38 @@ class Codex:
                 await asyncio.wait_for(p.wait(), 3)
             except asyncio.TimeoutError:
                 p.kill()                  # apenas o processo que este motor abriu
+
+    # ------------------------------------------------------------- conta
+    async def conta(self):
+        """-> {'plano': ...} se há login do ChatGPT, senão None. Nunca lê o arquivo de credencial."""
+        await self.iniciar()
+        c = (await self.pedir("account/read", {"refreshToken": False})).get("account") or {}
+        return {"plano": c.get("planType")} if c.get("type") == "chatgpt" else None
+
+    async def entrar(self):
+        """Pede o login oficial e devolve o endereço da OpenAI que a pessoa deve abrir."""
+        await self.iniciar()
+        await self.desistir()
+        r = await self.pedir("account/login/start", {"type": "chatgpt", "appBrand": "chatgpt", "useHostedLoginSuccessPage": True})
+        u = urllib.parse.urlparse(r["authUrl"])
+        if u.scheme != "https" or not re.fullmatch(r"([a-z0-9-]+\.)*(openai|chatgpt)\.com", u.hostname or ""):
+            raise ErroCodex("endereço de login inesperado")
+        self.login = {"id": r["loginId"]}
+        return r["authUrl"]
+
+    async def desistir(self):
+        if i := self.login.get("id"):
+            self.login = {}
+            try:
+                await self.pedir("account/login/cancel", {"loginId": i}, 5)
+            except Exception:
+                pass
+
+    async def sair(self):
+        if not self.casa:
+            raise ErroCodex("o login do Codex do notebook não é mexido por aqui")
+        await self.pedir("account/logout", {})
+        self._cota = None
 
     # -------------------------------------------------------------- cota
     async def _ler_cota(self):

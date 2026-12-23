@@ -55,3 +55,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Causa da conversa embolada das 13:34: cota em 95%, então as 11 respostas vieram do roteiro fixo, que sorteava perguntas e ignorava respostas ("PlayStation 5" virou "renas ou luvas?").
 - `Roteiro` em `motor/cerebro.py` agora lê a última pergunta do Noel, entende nome, presente (qualquer objeto), sim e não, e segue uma ordem de convites sem repetir o que já foi feito.
 - Teste sem abrir a tela: `python noel3d/testes/testar_roteiro.py`.
+
+## Entrar com o ChatGPT, Pausar e Reiniciar (23/12/2026)
+- Tela inicial: "Entrar com o ChatGPT" usa o login oficial do `codex app-server` (`account/login/start`, marca ChatGPT) e abre a página da OpenAI no navegador. A cota usada é a do plano dessa conta.
+- O login fica em `noel3d/.conta/` (fora do git), separado do Codex do notebook, que não é alterado. Sem login pela tela, vale o do Codex. O código não lê o arquivo de credencial.
+- Pausar responde na hora, para fala e música; ao continuar, repete a frase cortada. Reiniciar (e a casinha) volta à tela inicial e abre uma conversa vazia na IA.
+- Falta conferir: login completo com uma conta real e se o modelo Luna está liberado no plano dela.

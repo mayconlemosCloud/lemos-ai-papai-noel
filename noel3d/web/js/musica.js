@@ -23,6 +23,7 @@ export class Vitrola {
         onStateChange: e => { if (vez !== this.vez) return; if (e.data === 1 && !feito) { reg('musica_tocando', v); this.avisar({ tipo: 'musica', tocando: true, titulo: v.titulo }); clearInterval(this.relogio); this.relogio = setInterval(() => this.volume(), 80); fim(true); } if (e.data === 0) this.parar(); } } });
     });
   }
+  pausar(sim) { try { this.p?.[sim ? 'pauseVideo' : 'playVideo'](); } catch { /* player saindo */ } }
   atencao() { this.atencaoAte = performance.now() + 3500; }
   volume() { const e = document.body.dataset.estado, alvo = e === 'falando' || e === 'pensando' || performance.now() < this.atencaoAte ? BAIXO : ALTO, d = alvo - this.vol; if (Math.abs(d) < .5) return; this.vol += Math.sign(d) * Math.min(Math.abs(d), d < 0 ? 7 : 2); try { this.p?.setVolume(Math.round(this.vol)); } catch { /* player saindo */ } }
   limpa() { clearInterval(this.relogio); try { this.p?.destroy(); } catch { /* já saiu */ } this.p = null; }

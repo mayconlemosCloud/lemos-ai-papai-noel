@@ -12,3 +12,5 @@ voz/lib/
 voz/santa/
 *.onnx
 *.bin
+# Login do ChatGPT feito pela tela do Papai Noel (guardado pelo Codex)
+noel3d/.conta/

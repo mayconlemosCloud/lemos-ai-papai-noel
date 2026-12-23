@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import mimetypes
+import os
 import re
 import sys
 import time
@@ -52,6 +53,9 @@ class Motor:
         self.transcritor = es.Transcritor(whisper)
         self.codex = cx.Codex()
         self.luna = cb.Luna(self.codex)
+        self.codex_tela = cx.Codex(AQUI.parent / ".conta")      # login feito pela tela inicial
+        self.plano = None                         # plano da conta que entrou pela tela
+        self.evento_atual = self.retomar = None
         self.sorteio = cb.Sorteio()
         self.roteiro = cb.Roteiro(self.sorteio)
         self.sons = OrderedDict()                 # id -> wav
@@ -144,10 +148,59 @@ class Motor:
 
     async def _ligar_codex(self):
         try:
+            if self.codex_tela.casa.exists() and (c := await self.codex_tela.conta()):
+                await self.usar_conta(c)
             await self.luna.preparar()
             print("[motor] Codex pronto; cota:", await self.codex.cota(), flush=True)
         except Exception as e:
             print("[motor] Codex indisponível agora:", repr(e)[:200], flush=True)
+
+    async def usar_conta(self, conta):
+        """conta = login feito pela tela; None = volta para o login do Codex do notebook."""
+        antes, novo = self.codex, self.codex_tela if conta else cx.Codex()
+        self.plano = (conta or {}).get("plano")
+        if antes is novo or not conta and antes is not self.codex_tela:
+            return
+        self.cancelar()
+        self.codex, self.luna = novo, cb.Luna(novo)
+        self.historia.clear()
+        reg("motor", "conta_mudou", pela_tela=bool(conta), plano=self.plano)
+        if antes is not self.codex_tela:
+            await antes.fechar()
+
+    async def conta_http(self, req):
+        """Tela inicial: ver, entrar, desistir ou sair da conta do ChatGPT."""
+        fazer, tela = req.match_info.get("fazer"), self.codex_tela
+        if req.method == "POST" and not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", req.headers.get("Origin", "")):
+            raise web.HTTPForbidden()
+        erro = None
+        try:
+            if fazer == "entrar":
+                url = await tela.entrar()
+                if req.query.get("abrir") != "nao":
+                    await asyncio.to_thread(os.startfile, url)       # navegador do usuário, onde ele já usa o ChatGPT
+                reg("motor", "login_abriu")
+                return web.json_response({"esperando": True, "site": url.split("/")[2]})
+            if fazer == "desistir":
+                await tela.desistir()
+            if fazer == "sair" and self.codex is tela:
+                self.plano = None
+                await self.usar_conta(None)
+                await tela.sair()
+                self._preparo = asyncio.create_task(self._ligar_codex())
+            if tela.login.get("ok"):
+                tela.login = {}
+                if c := await tela.conta():
+                    await self.usar_conta(c)
+                    self._preparo = asyncio.create_task(self._ligar_codex())
+            erro = tela.login.get("erro")
+            if erro:
+                tela.login = {}
+        except Exception as e:
+            erro = str(e)[:160] or type(e).__name__
+        if erro:
+            reg("motor", "login_falhou", erro=erro)
+        return web.json_response({"conectada": self.codex is tela, "plano": self.plano, "esperando": bool(tela.login.get("id")), "erro": erro})
 
     def _cache_do_disco(self, textos):
         for t in textos:
@@ -249,6 +302,7 @@ class Motor:
     # ------------------------------------------------------ responder
     def responder(self, evento, med=None):
         reg("motor", "vai_responder", evento=evento, contexto=self.contexto())
+        self.evento_atual = evento
         self.cancelar()
         self.tarefa = asyncio.create_task(self._responder(self.vez, evento, med or {"t0": relogio()}))
 
@@ -569,8 +623,15 @@ class Motor:
             elif self.modo == "pausado":
                 self.modo = "conversa"
                 self.silencios = 0
-                await self.talvez_ouvir()
+                volta, self.retomar = self.retomar, None
+                if isinstance(volta, dict):
+                    self.responder(volta)                    # estava pensando: responde agora
+                elif volta:
+                    self.dizer([(volta, "alegre", [])])      # foi cortado no meio: repete a frase
+                else:
+                    await self.talvez_ouvir()
         elif t == "pausar":
+            self.retomar = (self.ultima_fala if self.pendentes else self.evento_atual) if self.gerando or self.pendentes else None
             self.cancelar()
             self.modo = "pausado"
             if self.escuta:
@@ -580,7 +641,10 @@ class Motor:
             self.cancelar()
             self.reiniciar_memoria()
             self.modo = "parado"
-            self.aviso = None
+            self.aviso = self.retomar = None
+            reg("motor", "conversa_nova")
+            if not self.simulado:                            # já deixa aberta outra conversa, vazia, na IA
+                self._preparo = asyncio.create_task(self._ligar_codex())
             if self.escuta:
                 self.escuta.com_musica(False)
                 self.escuta.abrir(False)
@@ -720,12 +784,15 @@ class Motor:
             for x in self._tarefas:
                 x.cancel()
             await self.codex.fechar()
+            await self.codex_tela.fechar()
 
         a = web.Application(middlewares=[local], client_max_size=1 << 28)
         a.router.add_get("/", raiz)
         a.router.add_get("/ws", self.ws)
         a.router.add_get("/saude", self.saude)
         a.router.add_post(r"/gravacao/{nome:[0-9_-]+\.(?:mp4|webm)}", self.gravacao)
+        a.router.add_get("/conta", self.conta_http)
+        a.router.add_post("/conta/{fazer:entrar|desistir|sair}", self.conta_http)
         a.router.add_get("/musica", self.procurar_musica)
         a.router.add_get("/audio/{id}.wav", self.audio)
         a.router.add_static("/", WEB)
