@@ -35,17 +35,18 @@ export class ParaTV {
       return { qps: x.framesPerSecond || 0, tamanho: [x.frameWidth, x.frameHeight], mbps: +((x.bytesSent - (a.b || 0)) * 8 / 1000 / (x.timestamp - (a.t || 0))).toFixed(1), alvo: +(x.targetBitrate / 1e6).toFixed(1), livre: +(par?.availableOutgoingBitrate / 1e6).toFixed(1), qp: Math.round((x.qpSum - (a.q || 0)) / (x.framesEncoded - (a.n || 0))), limite: x.qualityLimitationReason, por: x.encoderImplementation, na_placa: x.powerEfficientEncoder, tipo: R.find(k => k.id === x.codecId)?.sdpFmtpLine }; }
   }
 }
-// Lista de TVs no Chrome do Android: usa a peça oficial do Google (Cast) e um receptor público e gratuito, o DashCast, que só abre o endereço da nossa página na TV.
+// Lista de TVs no Chrome, igual no celular e no computador. A TV abre a nossa página e recebe a imagem direto: o Chrome não copia nem comprime a tela de novo.
+// usa a peça oficial do Google (Cast) e um receptor público e gratuito, o DashCast, que só abre o endereço da nossa página na TV.
 const RECEPTOR = '84912283', CANAL = 'urn:x-cast:com.madmod.dashcast';
 const elenco = { pronto: false, tem: null, sessao: null };
 function prepararElenco() {
-  if (!/Android/.test(navigator.userAgent) || !/Chrome\//.test(navigator.userAgent) || !navigator.presentation || !isSecureContext) return;
+  if (!/Chrome\//.test(navigator.userAgent) || !navigator.presentation || location.protocol !== 'https:' && !new URLSearchParams(location.search).has('elenco')) return; // a TV precisa alcançar o endereço
   window.__onGCastApiAvailable = ok => { if (!ok || elenco.pronto) return; const c = window.chrome.cast; c.initialize(new c.ApiConfig(new c.SessionRequest(RECEPTOR), () => { }, x => { elenco.tem = x === c.ReceiverAvailability.AVAILABLE; reg('tv_por_perto', elenco.tem); }, c.AutoJoinPolicy.PAGE_SCOPED), () => { elenco.pronto = true; reg('tv_lista_pronta'); }, e => reg('tv_falhou', { onde: 'preparo', codigo: e.code, texto: e.description })); };
   const s = document.createElement('script'); s.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js'; s.onerror = () => reg('tv_falhou', { onde: 'script' }); document.head.append(s);
 }
 const recado = (x, s = 9) => { const a = $('#aviso'); a.textContent = x; a.classList.add('on'); clearTimeout(recado.t); recado.t = setTimeout(() => a.classList.remove('on'), s * 1000); };
 async function pelaLista() { // um toque: o celular mostra as TVs por perto. Devolve false se não deu e é preciso o outro caminho
-  const c = window.chrome.cast; reg('tv_lista', { android: true, tem: elenco.tem });
+  const c = window.chrome.cast; reg('tv_lista', { receptor: true, tem: elenco.tem }); if (document.fullscreenElement && !/Android/.test(navigator.userAgent)) await document.exitFullscreen().catch(() => { }); // no computador, a lista não aparece em tela cheia
   const codigo = fetch('/tv/codigo', { method: 'POST' }).then(r => { if (!r.ok) throw new Error('código ' + r.status); return r.json(); }); codigo.catch(() => { });
   try {
     const s = await new Promise((ok, erro) => c.requestSession(ok, erro)); elenco.sessao = s; recado(`Ligando ${s.receiver?.friendlyName || 'a TV'}…`, 20); s.addUpdateListener(viva => { if (!viva && elenco.sessao === s) { elenco.sessao = null; reg('tv_lista_saiu'); } });
