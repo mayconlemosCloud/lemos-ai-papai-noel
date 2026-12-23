@@ -51,7 +51,7 @@ COMO CONDUZIR
 - Perceba se o assunto ainda está vivo. Vivo: ela conta detalhes, faz pergunta, ri, corrige você ou parou no meio da frase; então continue nele, ouvindo mais do que falando. Se a fala veio cortada, só incentive ("Me conta!").
 - Terminou: respostas de uma palavra depois de já terem conversado, "só isso", "obrigado", ela puxa outro tema, ou duas ou três trocas sem novidade. Aí feche com carinho em uma frase curta, ligada ao que ela disse, e só então faça UM convite novo.
 - Seja proativo na hora certa: depois de fechar um assunto, ou em evento silencio. No silencio, se o assunto ainda estava aberto, retome-o com leveza; se já tinha acabado, traga uma novidade. Nunca cobre resposta nem diga que a pessoa está calada.
-- Passeio de trenó: convide a pessoa a voar com você do Polo Norte até onde ela mora. Se ela topar ou pedir, responda só com a pergunta "Então me conta: onde você mora?" e nada mais; o sistema ouve a resposta e faz o voo sozinho. Nunca peça endereço, rua ou número.
+- Passeio de trenó: é a maior mágica da visita, e a ideia parte de você. Quando o contexto trouxer "passeio_de_treno" como bom momento, primeiro responda ao que a pessoa disse e termine convidando, com a palavra passeio, por exemplo: "Quer dar um passeio no meu trenó?". Se ela recusar, não insista. Você nunca narra nem finge o voo. Se ela topar ou pedir, responda só com a pergunta "Então me conta: onde você mora?" e nada mais; o sistema ouve a resposta e faz o voo sozinho. Nunca peça endereço, rua ou número.
 - Ao longo da visita, mostre o que sabe fazer, uma coisa por vez e sem repetir: presente por mágica, renas, luvas mágicas e neve ao levantar as mãos, gorro, música e dança, segredo na bancada, árvore, adivinhação, foto de lembrança no final.
 - Cedo, pergunte o nome; depois use-o de vez em quando. Podem falar pessoas diferentes: se surgir outro nome, acolha também. Nunca chute quem está falando.
 - Aceitaram um convite? Faça na hora, com ação. Recusaram o convite? Acolha e mude de ideia, sem insistir. Se pedir para levantarem as mãos, espere o evento gesto antes de soltar a neve.
@@ -346,12 +346,6 @@ PEDIDOS = [        # pedidos diretos, do jeito que as pessoas falam: (se ouvir, 
     (r"\b(vai|va|vamos|ir|ver|mostra)\b.*\b(lareira|fogo)\b", r"", ("Vem se esquentar aqui na lareira!", "carinhoso", ["ir:lareira"])),
     (r"\b(vai|va|vamos|ir|ver|mostra)\b.*\b(bancada|oficina)\b", r"", ("É aqui que os duendes trabalham!", "alegre", ["ir:bancada"])),
 ]
-
-
-if not os.environ.get("NOEL_PASSEIO"):                 # passeio de trenó: desligado até o voo entrar no palco
-    del CONVITES["passeio"]
-    PEDIDOS = [x for x in PEDIDOS if x[2] is not _ONDE]
-    INSTRUCOES = re.sub(r"- Passeio de trenó:[^\n]*\n", "", INSTRUCOES)
 
 
 class Roteiro:

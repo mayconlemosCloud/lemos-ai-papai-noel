@@ -7,7 +7,7 @@ import { ligarMalhas } from './malhas.js';
 
 const V = (...a) => new T.Vector3(...a), RAD = Math.PI / 180, sua = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k;
 export const FASES = [['agenda', 9.5], ['prepara', 5.5], ['sobe', 6.5], ['voa', 7], ['nuvens', 6], ['globo', 13], ['desce', 11], ['casa', 12]];
-export const ATRIBUICAO = 'Imagens: NASA · <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless – s2maps.eu</a> por EOX IT Services GmbH (dados Copernicus Sentinel modificados 2016 e 2017)';
+export const ATRIBUICAO = 'Imagens: NASA · Sentinel-2 cloudless – s2maps.eu por EOX IT Services GmbH (dados Copernicus Sentinel modificados 2016 e 2017)';
 const MOSAICO = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg`, Z0 = 4, Z1 = 13, N = 4;
 const merc = (lat, lon, z) => { const n = 2 ** z; return [(lon + 180) / 360 * n, (1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2 * n]; };
 const naEsfera = (lat, lon, r = 1) => V(Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD), Math.cos(lat * RAD) * Math.cos(lon * RAD)).multiplyScalar(r);
@@ -43,7 +43,7 @@ export class Passeio {
     const s = this.cena = new T.Scene(), I = n => `assets/itens/${n}.glb`; this.ceu = ceu(); s.add(this.ceu);
     { const pm = new T.PMREMGenerator(this.r), a = new T.Scene(); a.add(new T.Mesh(new T.SphereGeometry(20), new T.MeshBasicMaterial({ color: 0x33456e, side: T.BackSide }))); for (const [x, y, z, c] of [[-6, 9, 8, 0xdfe8ff], [9, 4, 6, 0xffb866]]) { const q = new T.Mesh(new T.SphereGeometry(2.4), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(5) })); q.position.set(x, y, z); a.add(q); } s.environment = pm.fromScene(a).texture; s.environmentIntensity = .75; pm.dispose(); }
     const lua = new T.DirectionalLight(0xbcd0ff, 2.1); lua.position.set(-5, 6, 7); const q = this.quente = new T.PointLight(0xffa850, 9, 9, 1.7); q.position.set(.7, 2.3, 1.3); s.add(lua, new T.HemisphereLight(0x8fa8e8, 0x3a3350, .9), q);
-    const [tr, rena, casa, pin] = await Promise.all([peca(I('realistic-santa-sleigh')), modelo(I('reindeer')), peca(I('snowy-cabin'), { rico: 1 }), peca(I('snowy-pine-tree'), { rico: 1 })]);
+    const [tr, rena, casa, pin] = await Promise.all([peca(I('realistic-santa-sleigh'), { unico: 1 }), modelo(I('reindeer'), true), peca(I('snowy-cabin'), { unico: 1, rico: 1 }), peca(I('snowy-pine-tree'), { unico: 1, rico: 1 })]);
     const v = this.veiculo = new T.Group(); s.add(v); this.treno = tr; tr.rotation.y = TRENO.giro; tr.scale.setScalar(TRENO.escala); v.add(tr);
     this.renas = [[-.52, 3.15], [.52, 3.15], [-.52, 5.0], [.52, 5.0]].map(([x, z], i) => { const c = rena.scene.clone(); c.traverse(m => m.isMesh && (m.material.envMapIntensity = .8)); galope(c, i * 1.7, this.tempo); ligarMalhas(c); c.position.set(x, 0, z); c.userData = { y: 0, i }; v.add(c); return c; }); // primeira dupla mais perto do trenó
     { const p = [], l = (a, b) => { for (let i = 0; i < 12; i++) for (const k of [i, i + 1]) { const x = k / 12; p.push(mix(a[0], b[0], x), mix(a[1], b[1], x) - Math.sin(x * Math.PI) * .10, mix(a[2], b[2], x)); } }; for (const x of [-.52, .52]) { l([x * .7, 1.02, 1.35], [x - .17, 1.0, 3.35]); l([x * .7, 1.02, 1.35], [x + .17, 1.0, 3.35]); l([x + .17, 1.0, 3.35], [x + .17, 1.0, 5.2]); l([x - .17, 1.0, 3.35], [x - .17, 1.0, 5.2]); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); this.redeas = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xc9933f })); v.add(this.redeas); }
@@ -115,7 +115,7 @@ export class Passeio {
   }
   _senta() { const n = this.noel; if (n.sentado) return; n.rota = []; n.sentado = true; n.transita = null; n.avulso = null; n.gesto = null; n.grupo.position.set(...TRENO.noel); n.grupo.rotation.y = 0; this.solta(...TRENO.noel.map((x, i) => x + (i === 1 ? 1 : 0)), 120, 1); }
   quadro(dt) {
-    if (!this.ativo) return; this.t += dt; let t = this.t, i = 0; while (i < FASES.length && t >= FASES[i][1]) t -= FASES[i++][1]; if (i === FASES.length) return this.parar(); const [f, dur] = FASES[i]; if (f !== this.fase) { this.fase = f; this._entra(f); } const T1 = this.t, r = this.r, el = r.domElement, asp = el.width / el.height, pe = asp < 1 ? 1 : 0, n = this.noel; this.k = t / dur;
+    if (!this.ativo) return; this.t += dt; let t = this.t, i = 0; while (i < FASES.length && t >= FASES[i][1]) t -= FASES[i++][1]; if (i === FASES.length) return this.parar(); const [f, dur] = FASES[i]; if (f !== this.fase) { this.fase = f; if (f === 'desce' && !this.niveis.some(m => m.userData.pronto)) return this.parar(); /* o mapa não veio: volta do planeta */ this._entra(f); } const T1 = this.t, r = this.r, el = r.domElement, asp = el.width / el.height, pe = asp < 1 ? 1 : 0, n = this.noel; this.k = t / dur;
     // altura e inclinação do trenó no pátio
     const v = f === 'voa' ? t : 0, alt = f === 'voa' ? .16 * v * v * v * .55 + sua(.4, 2, v) * .3 : 0, anda = f === 'voa' ? 1.1 * v * v : 0, sobe = f === 'voa' ? sua(.6, 2.4, v) * .30 : f === 'nuvens' ? .06 : 0, voando = f === 'voa' ? sua(.1, 1.2, v) : ['nuvens', 'globo', 'desce', 'casa'].includes(f) ? 1 : 0;
     for (const x of this.tempo) x(T1, voando); for (const x of this.renas) x.position.y = voando * Math.sin(T1 * 8.5 + x.userData.i * 1.7) * .07; this.quente.intensity = 8 + Math.sin(T1 * 7) * .7;
@@ -135,6 +135,8 @@ export class Passeio {
     c.position.copy(p).add(sac); c.lookAt(o); this._lente(c, fov, asp); n.alvo.copy(c.position); n.update(dt); r.autoClear = false; r.clear();
     if (i < 5) { r.render(this.cena, c); } else if (f === 'globo') this._quadroGlobo(t, dur, asp, pe, T1); else this._quadroMapa(f, t, dur, asp, pe, T1);
   }
+  // clarão de nuvem que esconde a troca de um cenário para o outro
+  get veu() { const k = this.k || 0, m = Math.max; return { nuvens: m(0, 1 - k * 9, (k - .88) / .12), globo: m(0, 1 - k * 14, (k - .93) / .07), desce: m(0, 1 - k * 10), casa: m(0, (k - .95) / .05) }[this.fase] || 0; }
   _lente(c, fov, asp) { c.fov = fov; c.aspect = asp; c.updateProjectionMatrix(); c.updateMatrixWorld(); }
   _particulas(dt, voando, i) {
     const p = this.faiscas, a = p.geometry.attributes.position.array; for (let j = 0; j < p.l.length; j++) { const k = j * 3; if (p.l[j] <= 0) { a[k + 1] = -99; continue; } p.l[j] -= dt * .75; p.v[k + 1] -= dt * .8; for (let c = 0; c < 3; c++) a[k + c] += p.v[k + c] * dt; if (voando) a[k + 2] -= 7 * dt; } p.geometry.attributes.position.needsUpdate = true;
@@ -164,3 +166,20 @@ export class Passeio {
   }
 }
 export const TRENO = { giro: Math.PI / 2, escala: 1.38, noel: [-.36, .34, .22] }, OLHO = V(.50, 2.02, -.16);
+
+// Textos do voo desenhados na própria imagem: assim aparecem também na TV e na gravação
+const km = new Intl.NumberFormat('pt-BR');
+export class Placar {
+  constructor() {
+    this.cena = new T.Scene(); this.cam = new T.Camera(); const q = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const tx = new T.CanvasTexture(c); tx.generateMipmaps = false; tx.minFilter = T.LinearFilter; const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { m: { value: tx }, a: { value: 0 }, r: { value: new T.Vector4() } }, vertexShader: 'uniform vec4 r;varying vec2 v;void main(){v=uv;gl_Position=vec4((r.xy+uv*r.zw)*2.-1.,0.,1.);}', fragmentShader: 'uniform sampler2D m;uniform float a;varying vec2 v;void main(){vec4 c=texture2D(m,v);gl_FragColor=vec4(c.rgb,c.a*a);}' })); m.frustumCulled = false; this.cena.add(m); return { c, tx, u: m.material.uniforms, m }; };
+    this.a = q(900, 210); this.b = q(1500, 150);
+  }
+  _texto(q, linhas) { const g = q.c.getContext('2d'); g.clearRect(0, 0, q.c.width, q.c.height); g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 10; for (const [t, x, y, f, cor] of linhas) { g.font = f; g.fillStyle = cor; const w = g.measureText(t).width; g.save(); g.translate(x, y); g.scale(Math.min(1, (q.c.width - x - 12) / w), 1); g.fillText(t, 0, 0); g.fillText(t, 0, 0); g.restore(); } q.tx.needsUpdate = true; }
+  desenha(r, p, asp, dt) {
+    const g = p.fase === 'globo', d = p.fase === 'desce' || p.fase === 'casa', pe = asp < 1, D = p.destino, grande = 'bold 104px Georgia,serif', leve = '46px "Segoe UI",system-ui,sans-serif';
+    const t = g ? km.format(Math.round(distancia(D.lat) * (p.u || 0) / 10) * 10) + ' km' : D.nome, s = g ? 'desde o Polo Norte' : D.regiao || ''; if ((g || d) && t + s !== this.antes) { this.antes = t + s; this._texto(this.a, [[t, 12, 108, grande, '#f0c886'], [s, 14, 178, leve, '#fff6e4']]); }
+    const cr = ATRIBUICAO + (D.osm ? ' · Lugar: © OpenStreetMap' : ''), chave = cr + pe; if (chave !== this.cr) { this.cr = chave; const n = pe ? 58 : 200, ls = []; for (const w of cr.split(' ')) ls.length && (ls.at(-1) + ' ' + w).length <= n ? ls[ls.length - 1] += ' ' + w : ls.push(w); this._texto(this.b, ls.slice(-3).map((l, i, v) => [l, 8, 138 - (v.length - 1 - i) * 48, (pe ? 44 : 22) + 'px "Segoe UI",system-ui,sans-serif', '#e4eaf8'])); }
+    for (const q of [this.a, this.b]) q.u.a.value = Math.max(0, Math.min(1, q.u.a.value + (g || d ? dt : -dt) * 2)); if (!this.a.u.a.value) return;
+    const w = pe ? .56 : .30, W = pe ? .94 : .80; this.a.u.r.value.set(pe ? .035 : .025, (pe ? .985 : .965) - w * asp * 210 / 900, w, w * asp * 210 / 900); this.b.u.r.value.set(.012, .002, W, W * asp * .1); const ac = r.autoClear; r.autoClear = false; r.render(this.cena, this.cam); r.autoClear = ac;
+  }
+}

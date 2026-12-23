@@ -33,7 +33,7 @@ import musica                                                          # noqa: E
 import registro                                                        # noqa: E402
 import visitas                                                         # noqa: E402
 from acoes import Cena, mandou_parar, plano                                             # noqa: E402
-from passeio import ONDE, Viagem
+from passeio import ONDE, PERGUNTA, Viagem, quer_passear
 
 WEB = AQUI.parent / "web"
 CONTA_DAQUI = AQUI.parent / ".conta"                             # login do dono deste computador, feito pela tela
@@ -108,6 +108,8 @@ class Motor:
         self.falhas_ouvir = 0
         self.ultima_fala = ""
         self.viagem = Viagem()
+        self.voou = ""                            # até onde já foi o passeio de trenó
+        self.turnos, self.convidou = 0, None     # respostas da IA e em qual delas sugeriu o passeio
         self.ultimo_gesto = {}
         self.ja_abriu = False
         self.luna.esquecer()
@@ -483,6 +485,9 @@ class Motor:
                 med.setdefault("t_primeiro_som", med["t_primeira_fala"])
                 dito.append(texto)
             self.riso_ha += 1
+            self.turnos += 1
+            if any("passeio" in x.lower() for x in dito):
+                self.convidou = self.turnos
             self.historia.append((evento.get("texto") or f"[{evento['evento']}]", " ".join(dito)))
         finally:
             produtor.cancel()
@@ -571,6 +576,10 @@ class Motor:
             c["nomes_conhecidos"] = self.nomes
         if self.musica:
             c["musica_tocando"] = self.musica
+        if self.voou:
+            c["passeio_de_treno"] = f"já aconteceu, até {self.voou}"
+        elif "passeio" not in self.roteiro.feitos and not self.musica and (self.cena.lugar == "renas" or self.turnos >= 3) and (self.convidou is None or self.turnos - self.convidou >= 7):
+            c["passeio_de_treno"] = "ainda não aconteceu; bom momento para você sugerir"
         return c
 
     def memoria(self):
@@ -660,6 +669,10 @@ class Motor:
         await self.mandar(tipo="ouvido", texto=texto)
         if self.viagem.espera(self.ultima_fala) and await self.viajar(texto[:200]):
             return
+        if quer_passear(texto, self.ultima_fala):             # na hora e sem gastar a IA; o passeio é de verdade, então ela não improvisa
+            self.viagem = Viagem()
+            self.dizer([(PERGUNTA, "curioso", [])])
+            return
         self.responder({"evento": "fala", "texto": texto[:450]}, med)
 
     async def viajar(self, texto):
@@ -699,6 +712,7 @@ class Motor:
                 self.gerando = False
         if vez != self.vez:
             return True
+        self.voou = x["nome"]
         i = f"p{int(time.time() * 10) % 1000000}"
         self.sons[i] = wav
         voo = {"nome": "passeio", "lugar": x["nome"], "regiao": x["regiao"], "lat": x["lat"], "lon": x["lon"], "osm": bool(x.get("osm")), "chegada": {"t": fim, "audio": f"/audio/{i}.wav", "dur": dur, "v": vis}}
@@ -854,6 +868,8 @@ class Motor:
             if self.gerando and not self.pendentes and self.so_enrolou:
                 await self.estado("pensando")
             await self.talvez_ouvir()
+        elif t == "passeio_vivo" and "passeio" in self.pendentes:
+            self.pendentes["passeio"] = relogio() + 20
         elif t == "passeio_fim" and self.pendentes.pop("passeio", None):
             if self.modo != "conversa":
                 return

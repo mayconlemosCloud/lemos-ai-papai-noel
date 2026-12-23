@@ -27,8 +27,8 @@ const tela = () => naTv ? [1280, 720] : [innerWidth, innerHeight], cheia = () =>
 let escala = par.has('escala') ? +par.get('escala') * cheia() : cheia();
 const comp = new EffectComposer(r, new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, samples: 2 }));
 const bloom = new UnrealBloomPass(new T.Vector2(8, 8), .20, .6, 1.15), fim = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, preto: { value: 1 }, cam2: { value: null }, area: { value: new T.Vector4() }, borda: { value: new T.Vector2() }, mostra: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse,cam2;uniform vec4 area;uniform vec2 borda;uniform float t,preto,mostra;varying vec2 v;void main(){vec3 c=texture2D(tDiffuse,v).rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.07);c=mix(c*vec3(.93,.98,1.08),c*vec3(1.05,1.,.93),smoothstep(.05,.6,l));vec2 d=v-.5;c*=1.-dot(d,d)*.95;c+=(fract(sin(dot(v+fract(t),vec2(12.9898,78.233)))*43758.5)-.5)*.016;c*=1.-preto;if(mostra>0.){vec2 q=(v-area.xy)/area.zw;if(all(greaterThan(q,-borda/area.zw))&&all(lessThan(q,1.+borda/area.zw)))c=mix(c,all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))?texture2D(cam2,q).rgb:mix(vec3(.50,.31,.09),vec3(1.,.90,.66),.5+.5*sin(q.x*5.+q.y*7.)),mostra);}gl_FragColor=vec4(c,1.);}`,
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, preto: { value: 1 }, branco: { value: 0 }, cam2: { value: null }, area: { value: new T.Vector4() }, borda: { value: new T.Vector2() }, mostra: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse,cam2;uniform vec4 area;uniform vec2 borda;uniform float t,preto,branco,mostra;varying vec2 v;void main(){vec3 c=texture2D(tDiffuse,v).rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.07);c=mix(c*vec3(.93,.98,1.08),c*vec3(1.05,1.,.93),smoothstep(.05,.6,l));vec2 d=v-.5;c*=1.-dot(d,d)*.95;c+=(fract(sin(dot(v+fract(t),vec2(12.9898,78.233)))*43758.5)-.5)*.016;c*=1.-preto;c=mix(c,vec3(.874,.905,.984),branco);if(mostra>0.){vec2 q=(v-area.xy)/area.zw;if(all(greaterThan(q,-borda/area.zw))&&all(lessThan(q,1.+borda/area.zw)))c=mix(c,all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))?texture2D(cam2,q).rgb:mix(vec3(.50,.31,.09),vec3(1.,.90,.66),.5+.5*sin(q.x*5.+q.y*7.)),mostra);}gl_FragColor=vec4(c,1.);}`,
 });
 comp.addPass(new RenderPass(cena, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); const suave = new FXAAPass(); comp.addPass(suave); comp.addPass(fim);
 // aparelho fraco: tira primeiro o que menos aparece. [nitidez, brilho, suavização, amostras, sombra a cada N quadros]
@@ -39,8 +39,9 @@ const NITIDEZ_TV = [1, 1, .85, .7], nitidez = () => naTv ? NITIDEZ_TV[nivel] : N
 const PLACA = (g => { const x = g.getExtension('WEBGL_debug_renderer_info'); return x ? '' + g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })(r.getContext()), FRACO = /Intel(?!.*Arc)|Radeon\(TM\) (R\d )?Graphics|Radeon Vega|SwiftShader|Basic Render|Mali|Adreno|PowerVR/i.test(PLACA) || /Android|iPhone|iPad/.test(navigator.userAgent), TOPO = FRACO ? 1 : 0;
 function mudaNivel(n) { nivel = Math.max(0, Math.min(NIVEIS.length - 1, n)); const [, b, s, a] = NIVEIS[nivel]; bloom.enabled = !!b; suave.enabled = !!s; for (const x of [comp.renderTarget1, comp.renderTarget2]) if (x.samples !== a) { x.samples = a; x.dispose(); } escala = cheia() * nitidez(); tamanho();
   cena.traverse(o => { if (o.isPointLight && !o.userData.fica) o.visible = !nivel; }); cena.environmentIntensity = nivel ? .42 : .30; } // as luzinhas são o que mais pesa; o ambiente um pouco mais claro compensa
+let voo = null; // passeio de trenó, carregado só quando alguém vai voar
 let largura = 0; // fração da tela ocupada pelo espelho
-function tamanho() { const [w, h] = tela(); r.setPixelRatio(escala); r.setSize(w, h); comp.setPixelRatio(escala); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+function tamanho() { const [w, h] = tela(); r.setPixelRatio(escala); r.setSize(w, h); comp.setPixelRatio(escala); comp.setSize(w, h); voo?.tamanho(); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', () => { escala = cheia() * nitidez(); tamanho(); });
 
 const carga = v => { $('#carga i').style.width = (v * 100) + '%'; };
@@ -76,7 +77,7 @@ function luzes(dt) { const p = noel.grupo.position, { foco, contra, ench } = amb
 
 // ---------- ações ----------
 let lugar = 'centro'; const vitrola = new Vitrola(m => enviar(m)); $('#musica-parar').onclick = e => { e.currentTarget.blur(); reg('musica_botao_parar'); vitrola.parar(); };
-setInterval(() => { if (vitrola.ativa && document.body.dataset.estado === 'ouvindo' && !noel.andando && !noel.sentado) noel.gesticula('dancar', 4); }, 7000);
+setInterval(() => { if (vitrola.ativa && !voo?.ligado && document.body.dataset.estado === 'ouvindo' && !noel.andando && !noel.sentado) noel.gesticula('dancar', 4); }, 7000);
 async function ir(d) {
   const L = LUGARES[d]; if (!L || (d === lugar && !noel.andando)) return; magia.guardar(); lugar = d; const p = noel.grupo.position, pts = [], faixa = 1.0;
   if (noel.sentado || Math.abs(p.z - faixa) > .5 && Math.abs(p.x - L.p[0]) > .9) pts.push([p.x + Math.sign(L.p[0] - p.x) * .25, faixa]); if (Math.abs(L.p[1] - faixa) > .5 && Math.abs(p.x - L.p[0]) > .9) pts.push([L.p[0] - Math.sign(L.p[0] - p.x) * .3, faixa]); pts.push(L.p);
@@ -89,7 +90,33 @@ async function presente(a) {
   noel.gesto = { qual: 'magia', ini: noel.t, fim: noel.t + 2.3 }; noel.olhe(V(pos.x, .8, pos.z), 3.6); const o = noel.o.RightHand.getWorldPosition(V()); fa.solta(o.x, o.y, o.z, 40, .6);
   const l = $('#rotulo'); l.classList.remove('on'); const vez = presente.vez = (presente.vez || 0) + 1; magia.mostrar(k, pos, busca).then(() => { if (vez !== presente.vez || !magia.quer) return; clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 14000); if (a.rotulo) { l.textContent = a.rotulo; l.classList.add('on'); } noel.gesto = { qual: 'apontar', alvo: V(pos.x, 1, pos.z), ini: noel.t, fim: noel.t + 2.4 }; }); clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 28000);
 }
-async function passear() { enviar({ tipo: 'passeio_fim', falhou: true }); }
+// Passeio de trenó: durante o voo a oficina não é desenhada; o voo usa a mesma lente dela (suavização, grão, webcam na TV)
+let preparo = null; const FALAS_VOO = 'assets/passeio/', som = u => fetch(u).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b));
+function prepararVoo() {
+  return preparo ||= (async () => {
+    const i = performance.now(), m = await import('./passeio.js'), alvo = new T.WebGLRenderTarget(8, 8, { samples: 2 }), meio = new T.WebGLRenderTarget(8, 8, { depthBuffer: false }); alvo.texture.internalFormat = 'RGBA8'; alvo.isXRRenderTarget = true; alvo.texture.colorSpace = T.SRGBColorSpace; // sai já com a cor da tela
+    const p = new m.Passeio(r, noel), falas = await fetch(FALAS_VOO + 'falas.json').then(x => x.json()), sons = {}; await Promise.all([p.carregar(), ...Object.keys(falas).map(async k => { sons[k] = await som(`${FALAS_VOO}${k}.wav`).catch(() => null); })]); p._rota(-22.9, -43.2);
+    const v = { p, falas, sons, alvo, meio, placar: new m.Placar(), ligado: false, solta: false, tamanho() { const w = r.domElement.width, h = r.domElement.height; alvo.samples = NIVEIS[nivel][3]; alvo.setSize(w, h); meio.setSize(w, h); },
+      desenha(dt) { r.setRenderTarget(alvo); const ac = r.autoClear; p.quadro(dt); r.autoClear = ac; if (!p.ativo) { r.setRenderTarget(null); return false; } let q = alvo; if (suave.enabled) { suave.renderToScreen = false; suave.render(r, meio, alvo, dt); q = meio; } const u = fim.uniforms; u.branco.value = Math.max(p.veu, u.branco.value * Math.exp(-2.2 * dt)); fim.renderToScreen = true; fim.render(r, null, q, dt); v.placar.desenha(r, p, r.domElement.width / r.domElement.height, dt); return true; } };
+    voo = v; v.tamanho(); // compila e manda as pinturas para a placa antes, para não travar na decolagem
+    const pai = noel.grupo.parent, compilaVoo = (c, k) => { r.setRenderTarget(alvo); const x = r.compileAsync(c, k); r.setRenderTarget(null); return x; }; p.cena.add(noel.grupo); const a = compilaVoo(p.cena, p.cam); pai.add(noel.grupo); await Promise.all([a, compilaVoo(p.cenaG, p.camG), compilaVoo(p.cenaM, p.camM)]);
+    for (const c of [p.cena, p.cenaG, p.cenaM]) c.traverse(o => { for (const x of [o.material].flat()) if (x) for (const k of Object.values(x)) if (k?.isTexture && k.image && !vistas.has(k)) { vistas.add(k); r.initTexture(k); } }); reg('passeio_pronto', { s: (performance.now() - i) / 1000 }); return v;
+  })().catch(e => { preparo = null; voo = null; throw e; });
+}
+function falaVoo(buf, f) { // voz das etapas do voo, com a boca acompanhando
+  if (!f) return; legenda(f.t); if (!buf) return; const s = tocaFila.s = ctx.createBufferSource(); s.buffer = buf; s.connect(saida); const t0 = ctx.currentTime + .02, lat = ctx.outputLatency || 0; s.start(t0); noel.estado = 'falando'; noel.falar(f.v || [], () => ctx.currentTime - t0 - lat); s.onended = () => { if (tocaFila.s === s) { noel.calar(); noel.estado = 'ocioso'; legenda(''); } };
+}
+async function passear(a) {
+  let v, vivo, chegada; const saiu = () => !iniciado && !par.has('solo');
+  try {
+    vivo = setInterval(() => enviar({ tipo: 'passeio_vivo' }), 3000); [v, chegada] = await Promise.all([prepararVoo(), a.chegada ? som(a.chegada.audio).catch(() => null) : null]); if (saiu() || v.ligado) return;
+    magia.guardar(); $('#rotulo').classList.remove('on'); if (document.body.dataset.espelho === 'grande') modoEspelho(false); lugar = 'renas'; v.ligado = true; document.body.classList.add('voando'); fim.uniforms.branco.value = 1; fa.solta(noel.grupo.position.x, 1.2, noel.grupo.position.z, 60, 1);
+    await v.p.comecar({ nome: a.lugar, regiao: a.regiao, lat: a.lat, lon: a.lon, osm: a.osm }, f => { reg('passeio_etapa', f); if (f === 'casa') falaVoo(chegada, a.chegada); else if (f !== 'agenda') falaVoo(v.sons[f], v.falas[f]); });
+    reg('passeio_acabou', { faltou: v.p.faltou });
+  } catch (e) { reg('passeio_falhou', e); console.error('passeio', e); clearInterval(vivo); enviar({ tipo: 'passeio_fim', falhou: true }); return; }
+  finally { clearInterval(vivo); if (v?.ligado) { v.ligado = false; document.body.classList.remove('voando'); fim.uniforms.branco.value = 1; const L = LUGARES[lugar]; noel.grupo.position.set(L.p[0], 0, L.p[1]); noel.grupo.rotation.y = L.g; noel.estado = 'ocioso'; legenda(''); camera.corte = true; plano('aberto', 6); } }
+  if (!saiu()) enviar({ tipo: 'passeio_fim' });
+}
 async function executar(a) { const i = performance.now(); reg('acao_inicio', a); try { const x = await agir(a); reg('acao_fim', { nome: a?.nome, s: (performance.now() - i) / 1000, noel: [noel.grupo.position.x, noel.grupo.position.z] }); return x; } catch (e) { reg('acao_falhou', { a, erro: e }); console.error('ação', a?.nome, e); } }
 async function agir(a) {
   switch (a?.nome) {
@@ -156,7 +183,7 @@ async function tocaFila() {
 function calar() { geracao++; fila.length = 0; try { tocaFila.s?.stop(); } catch { } tocando = null; noel.calar(); }
 let sumir; function legenda(x) { const l = $('#legenda'); l.textContent = x || ''; l.classList.toggle('on', !!x); clearTimeout(sumir); sumir = setTimeout(() => l.classList.remove('on'), 9000); }
 let sumirA; function aviso(x) { const a = $('#aviso'); a.textContent = x; a.classList.add('on'); clearTimeout(sumirA); sumirA = setTimeout(() => a.classList.remove('on'), 9000); }
-function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 'ocioso' }; if (tocando && e !== 'falando' && e !== 'pausado') return; if (document.body.dataset.estado !== e) reg('estado_na_tela', e); noel.estado = m[e] || e; document.body.dataset.estado = e; $('#estado span').textContent = { ouvindo: 'Pode falar, estou ouvindo', pensando: 'Hmm, deixa eu ver…', falando: '', carregando: 'Acendendo a lareira…', pausado: 'Conversa pausada', erro: '', ocioso: '' }[e] || ''; if (e === 'ouvindo' && t > camera.ate - 3) camera.ate = t + .5; }
+function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 'ocioso' }; if (tocando && e !== 'falando' && e !== 'pausado') return; if (document.body.dataset.estado !== e) reg('estado_na_tela', e); if (voo?.ligado && e !== 'falando' && e !== 'pausado') e = 'ocioso'; noel.estado = m[e] || e; document.body.dataset.estado = e; $('#estado span').textContent = { ouvindo: 'Pode falar, estou ouvindo', pensando: 'Hmm, deixa eu ver…', falando: '', carregando: 'Acendendo a lareira…', pausado: 'Conversa pausada', erro: '', ocioso: '' }[e] || ''; if (e === 'ouvindo' && t > camera.ate - 3) camera.ate = t + .5; }
 
 // ---------- motor ----------
 const LONGE = 'servidor' in document.documentElement.dataset; // modo servidor: a pessoa acessa de outro aparelho
@@ -172,6 +199,7 @@ function receber(m) {
   if (m.tipo === 'estado') { estado(m.valor); if (m.texto) aviso(m.texto); } else if (m.tipo === 'ouvido') { const o = $('#ouvido'); o.textContent = '“' + m.texto + '”'; o.classList.add('on'); clearTimeout(receber.o); receber.o = setTimeout(() => o.classList.remove('on'), 6000); }
   else if (m.tipo === 'rtc') { paraTV?.receber(m)?.catch(e => reg('tv_falhou', e)); }
   else if (m.tipo === 'atencao') vitrola.atencao();
+  else if (m.tipo === 'passeio_prepara') prepararVoo().catch(e => reg('passeio_falhou', e));
   else if (m.tipo === 'fala') { m.chegou = performance.now(); m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
 }
 async function ligar() { if (par.has('solo')) return; try { ws = new WebSocket(await ligacao()); } catch (e) { reg('motor_longe', e); aviso('O Papai Noel já vem. Estou chamando de novo.'); return void setTimeout(ligar, 4000); } ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (microfone?.ok || microfone?.erro) microfone.contar(); if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); if (e.code === 4401) return location.reload(); if (e.code === 4409) return aviso('O Papai Noel foi aberto em outra aba.'); if (e.code === 4503) aviso('A oficina está cheia agora. Já já abre uma vaga.'); setTimeout(ligar, e.code === 4503 ? 8000 : 1500); }; }
@@ -179,12 +207,13 @@ let iniciado = false; async function iniciar() { if (iniciado) return; iniciado 
 async function acordado() { try { if (LONGE && !document.hidden) await navigator.wakeLock?.request('screen'); } catch { /* o celular pode apagar a tela sozinho */ } } document.addEventListener('visibilitychange', () => { if (iniciado) acordado(); });
 let pausado = false; function pausar(sim) { // responde na hora, sem esperar o motor
   if (!iniciado || sim === pausado) return; pausado = sim; reg(sim ? 'pausou' : 'continuou'); $('[data-tecla=p]').textContent = sim ? 'Continuar' : 'Pausar'; document.body.classList.toggle('pausado', sim);
+  if (voo?.ligado) { sim ? ctx.suspend() : ctx.resume(); estado(sim ? 'pausado' : 'ocioso'); vitrola.pausar(sim); return; } // o voo congela no ar e segue de onde parou
   if (sim) { calar(); legenda(''); estado('pausado'); } else estado('ouvindo'); vitrola.pausar(sim); enviar({ tipo: sim ? 'pausar' : 'iniciar' });
 }
 let saindo = false; async function voltarAoMenu() { // salva o que estiver gravando e deixa tudo como na abertura
   if (!iniciado || saindo) return; saindo = true; reg('voltou_ao_menu');
   try {
-    calar(); pausado = false; $('[data-tecla=p]').textContent = 'Pausar'; document.body.classList.remove('pausado'); enviar({ tipo: 'sair' }); vitrola.parar(); if (gravador.ativo) await gravar();
+    if (voo?.ligado) { iniciado = false; ctx.resume(); voo.p.parar(); await espera(0); } calar(); pausado = false; $('[data-tecla=p]').textContent = 'Pausar'; document.body.classList.remove('pausado'); enviar({ tipo: 'sair' }); vitrola.parar(); if (gravador.ativo) await gravar();
     iniciado = false; document.body.classList.remove('ativo', 'gente'); delete document.body.dataset.espelho; legenda(''); $('#ouvido').classList.remove('on'); $('#foto').classList.remove('on'); $('#rotulo').classList.remove('on');
     espelho?.vestir('nenhuma'); espelho?.neve?.(false); amb.neveDentro.visible = false; if (camPerm) { camPerm = false; espelho.desligar(); } magia.guardar(); estado('ocioso'); ir('centro'); plano('medio', 6);
   } finally { saindo = false; }
@@ -208,7 +237,7 @@ if (par.has('solo') && !par.has('teste')) {
 }
 
 // ---------- laço ----------
-const custo = []; let segundos = 0, pior = 0, engasgos = 0; const situacao = () => ({ estado: noel.estado, lugar, andando: noel.andando, espelho: document.body.dataset.espelho, presente: magia.g.visible });
+const custo = []; let segundos = 0, pior = 0, engasgos = 0; const situacao = () => ({ voo: voo?.ligado ? voo.p.fase : undefined, estado: noel.estado, lugar, andando: noel.andando, espelho: document.body.dataset.espelho, presente: magia.g.visible });
 let t = 0, ant = performance.now(), quadros = [], ajuste = 0, lento = 0, par_ = 0; const medidas = { fps: 0, ms: 0 };
 // na TV a webcam vai dentro da imagem, com a mesma moldura. O espelho é desenhado aqui mesmo: a imagem dele só vale até o fim desta tarefa
 let camTex = null; const areaCam = new T.Vector4();
@@ -223,8 +252,8 @@ function webcamNaTv(dt) {
 }
 function quadro(agora) {
   if (agora - ant < (naTv || calmo ? 30 : 14.5)) return; // trava em ~60 qps e deixa folga para a câmera; o vídeo da TV tem 30
-  const bruto = (agora - ant) / 1000, justo = naTv || calmo ? Math.max(.0167, bruto - .0167) : bruto, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = ++par_ % NIVEIS[nivel][4] === 0; // sombra só de vez em quando
-  webcamNaTv(dt); comp.render(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
+  const bruto = (agora - ant) / 1000, justo = naTv || calmo ? Math.max(.0167, bruto - .0167) : bruto, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05), voa = voo?.ligado; if (voa) { t += dt; fim.uniforms.t.value = t % 10; fim.uniforms.preto.value *= Math.exp(-1.6 * dt); } else passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = ++par_ % NIVEIS[nivel][4] === 0; // sombra só de vez em quando
+  webcamNaTv(dt); if (!voa) comp.render(dt); else if (!pausado) voo.desenha(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
   if (segundos >= 5) { const med = k => custo.map(x => x[k]).sort((a, b) => a - b)[custo.length >> 1]; reg('fluidez', { qps: custo.length / segundos, pior_ms: pior * 1000, engasgos, conta_ms: med(0), desenho_cpu_ms: med(1), nitidez_pct: 100 * escala / cheia(), memoria_mb: performance.memory?.usedJSHeapSize / 1048576, ...situacao() }); if (camPerm && espelho) { const c = espelho.metricas(); delete c.modelos; reg('camera_uso', c); } custo.length = 0; segundos = pior = engasgos = 0; }
   if (!par.has('teste') && !par.has('escala') && !par.has('nivel') && !(gravaPalco && gravador.ativo)) vigia(justo, bruto); // o vídeo não aceita trocar de tamanho no meio
   quadros.push(justo); if (quadros.length >= 90) { const m = quadros.slice().sort((a, b) => a - b); medidas.fps = +(quadros.length / quadros.reduce((a, b) => a + b)).toFixed(1); medidas.ms = +(m[45] * 1000).toFixed(1); medidas.p95 = +(m[85] * 1000).toFixed(1); medidas.escala = escala; quadros = []; if (!nivel && !par.has('teste') && !par.has('escala') && !(gravaPalco && gravador.ativo)) { // só cede nitidez se a lentidão durar, e nunca abaixo do piso
@@ -250,7 +279,7 @@ function vigia(b, real = b) {
   let n = nivel; if (pausaDesce <= 0 && (f < 28 || fraco >= 2)) n = Math.min(NIVEIS.length - 1, nivel + (f < 14 ? 2 : 1)); if (n === nivel && nivel > TOPO && pausaSobe <= 0 && (folga >= 4 || pausaDesce > 0 || nivel === NIVEIS.length - 1)) n = nivel - 1;
   if (n === nivel) return; prova = { de: nivel, antes: q, pula: 1, q: [] }; reg('nivel', { de: nivel, para: n, fps: q }); mudaNivel(n);
 }
-function passo(dt) { t += dt; for (const f of amb.tempo) f(t); noel.update(dt); magia.update(dt, t); fa.update(dt); moveCamera(dt); luzes(dt); fim.uniforms.t.value = t % 10; fim.uniforms.preto.value *= Math.exp(-1.6 * dt); for (const p of amb.pontos) p.material.uniforms.alt.value = tela()[1] * escala; }
+function passo(dt) { t += dt; for (const f of amb.tempo) f(t); noel.update(dt); magia.update(dt, t); fa.update(dt); moveCamera(dt); luzes(dt); fim.uniforms.t.value = t % 10; fim.uniforms.preto.value *= Math.exp(-1.6 * dt); fim.uniforms.branco.value *= Math.exp(-2.2 * dt); for (const p of amb.pontos) p.material.uniforms.alt.value = tela()[1] * escala; }
 mudaNivel(par.has('nivel') ? +par.get('nivel') : TOPO);
 for (let i = 0; i < 20; i++) passo(.05); await compila(cena); sobeTexturas(cena);
 { const fora = []; cena.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; fora.push(o); } }); comp.render(.016); fora.forEach(o => o.frustumCulled = true); } // desenha tudo uma vez atrás da capa: sem tranco ao andar
@@ -258,4 +287,4 @@ if (!par.has('semcamera') && !par.has('parado')) { const i = performance.now(), 
 carga(1); document.body.classList.add('pronto');
 { const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); r.domElement.addEventListener('webglcontextlost', () => reg('PROBLEMA', { oque: 'a placa de vídeo reiniciou' })); r.domElement.addEventListener('webglcontextrestored', () => reg('placa_voltou')); reg('tela_pronta', { nivel, carregou_s: performance.now() / 1000, placa: x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), janela: [innerWidth, innerHeight], escala_windows: devicePixelRatio, desenho: [r.domElement.width, r.domElement.height], navegador: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], nucleos: navigator.hardwareConcurrency }); }
 ligar(); if (!par.has('parado')) r.setAnimationLoop(quadro);
-window.palco = { paraTV, get naTv() { return naTv; }, get nivel() { return nivel; }, mudaNivel, pausar, voltarAoMenu, vitrola, gravar, gravador, get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };
+window.palco = { paraTV, get voo() { return voo; }, prepararVoo, get naTv() { return naTv; }, get nivel() { return nivel; }, mudaNivel, pausar, voltarAoMenu, vitrola, gravar, gravador, get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };

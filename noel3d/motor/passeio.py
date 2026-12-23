@@ -11,6 +11,19 @@ from acoes import plano
 
 ONDE = re.compile(r"\bonde (voce|ce) mora\b")
 PERGUNTA = "Então me conta: onde você mora?"
+_PEDE = re.compile(r"\b(quero|queria|vamos|bora|partiu|pode|podemos|leva|da|dar|fazer|faz|cade|comeca|comecar|topo|aceito)\b.*\b(passear|passeio|treno|voar)\b|^(o |um )?(passeio|passear|voar)( (de|no) \w+)?( papai noel| noel)?$")
+_NAO_PEDE = re.compile(r"\b(nao|ganhar|presente|musica|foto)\b")
+_SIM = re.compile(r"\b(sim|quero|claro|vamos|bora|partiu|aceito|topo|pode|com certeza|isso|demorou|ok|simbora|legal|eba|oba)\b")
+
+
+def quer_passear(texto, ultima=""):
+    """Pediu o passeio, ou disse sim ao convite que o Noel acabou de fazer."""
+    t, u = plano(texto), plano(ultima)
+    if _NAO_PEDE.search(t):
+        return False
+    return bool(_PEDE.search(t) or re.search(r"\bpasseio\b", u) and "?" in ultima and "bicicleta" not in u and _SIM.search(t))
+
+
 UFS = {"AC": "Acre", "AL": "Alagoas", "AP": "Amapá", "AM": "Amazonas", "BA": "Bahia", "CE": "Ceará", "DF": "Distrito Federal", "ES": "Espírito Santo", "GO": "Goiás", "MA": "Maranhão", "MT": "Mato Grosso", "MS": "Mato Grosso do Sul",
        "MG": "Minas Gerais", "PA": "Pará", "PB": "Paraíba", "PR": "Paraná", "PE": "Pernambuco", "PI": "Piauí", "RJ": "Rio de Janeiro", "RN": "Rio Grande do Norte", "RS": "Rio Grande do Sul", "RO": "Rondônia", "RR": "Roraima",
        "SC": "Santa Catarina", "SP": "São Paulo", "SE": "Sergipe", "TO": "Tocantins"}
