@@ -2,16 +2,19 @@
 import { reg } from './registro.js';
 const $ = s => document.querySelector(s);
 // Vai direto de um aparelho ao outro pela rede da casa; o servidor só apresenta os dois.
+// Jeitos de comprimir o vídeo, do melhor para o de reserva. A peça de vídeo de alguns aparelhos trava em pouquíssimos dados e a imagem vira blocos: aí passa ao próximo.
+const TIPOS = ['h264.*id=64', 'h264.*id=42', 'vp8', 'vp9'];
 export class ParaTV {
-  constructor(o) { Object.assign(this, o); this.tvs = new Map(); this.ligada = false; // o: { canvas, som(), sinal, mudou(ligada), chegou(m) }
+  constructor(o) { Object.assign(this, o); this.tvs = new Map(); this.ligada = false; this.tipos = this.tipo ? [this.tipo, ...TIPOS] : [...TIPOS]; setInterval(() => this.confereImagem().catch(() => { }), 2000); // o: { canvas, som(), sinal, mudou(ligada), chegou(m) }
     const olha = new MutationObserver(() => { if (this.ligada && !this.junta) this.junta = setTimeout(() => { this.junta = 0; this.diz(this.textos()); }, 30); }); olha.observe(document.body, { attributes: true, attributeFilter: ['data-estado'] }); for (const k of ['#legenda', '#rotulo', '#ouvido', '#estado']) olha.observe($(k), { attributes: true, attributeFilter: ['class'], childList: true, characterData: true, subtree: true }); }
   textos() { const e = document.body.dataset.estado, p = k => [$(k).textContent, $(k).classList.contains('on')], l = p('#legenda'); if (e === 'ouvindo' || e === 'pensando') l[1] = false; return { estado: e, legenda: l, rotulo: p('#rotulo'), ouvido: p('#ouvido'), frase: [$('#estado').textContent.trim(), ['ouvindo', 'pensando', 'pausado', 'carregando'].includes(e)] }; }
   diz(m) { const x = JSON.stringify(m); for (const c of this.tvs.values()) if (c.canal.readyState === 'open') c.canal.send(x); }
-  receber(m) { const c = this.tvs.get(m.tv); if (m.quer) return this.nova(m.tv, m.lista); if (m.saiu) return this.larga(m.tv); if (!c) return; if (m.resposta) return c.pc.setRemoteDescription({ type: 'answer', sdp: m.resposta.sdp.replace(/(a=fmtp:\d+ [^\r\n]*profile-level-id[^\r\n]*)/g, '$1;x-google-start-bitrate=5000;x-google-min-bitrate=1500') }); /* é rede de casa: já começa nítido */ if (m.gelo) return c.pc.addIceCandidate(m.gelo); }
+  receber(m) { const c = this.tvs.get(m.tv); if (m.quer) return this.nova(m.tv, m.lista); if (m.saiu) return this.larga(m.tv); if (!c) return; if (m.resposta) return c.pc.setRemoteDescription({ type: 'answer', sdp: m.resposta.sdp.replace(/(a=fmtp:\d+ [^\r\n]*profile-(?:level-)?id[^\r\n]*)/g, '$1;x-google-start-bitrate=9000;x-google-min-bitrate=3000;x-google-max-bitrate=14000') }); /* é rede de casa: já começa nítido */ if (m.gelo) return c.pc.addIceCandidate(m.gelo); }
   async nova(tv, lista) {
     this.larga(tv, true); const pc = new RTCPeerConnection(), c = { pc, lista, canal: pc.createDataChannel('tv') }; this.tvs.set(tv, c); this.imagem ||= this.canvas.captureStream(30); const v = this.imagem.getVideoTracks()[0]; v.contentHint = 'motion';
-    const tv_ = pc.addTransceiver(v, { direction: 'sendonly', streams: [this.imagem], sendEncodings: [{ maxBitrate: 8e6, maxFramerate: 30 }] }); pc.addTrack(this.som(), this.imagem);
-    try { const cs = RTCRtpReceiver.getCapabilities('video').codecs; tv_.setCodecPreferences([...cs.filter(x => /h264/i.test(x.mimeType)), ...cs.filter(x => !/h264/i.test(x.mimeType))]); } catch { /* fica o padrão do navegador */ } // H.264: quase todo aparelho tem peça própria para ele
+    const tv_ = pc.addTransceiver(v, { direction: 'sendonly', streams: [this.imagem], sendEncodings: [{ maxBitrate: 14e6, maxFramerate: 30 }] }); const jeito = tv_.sender.getParameters(); jeito.degradationPreference = 'maintain-resolution'; tv_.sender.setParameters(jeito).catch(e => reg('tv_falhou', e)); // na tela grande, borrado incomoda mais que um quadro a menos
+    pc.addTrack(this.som(), this.imagem);
+    try { const cs = RTCRtpReceiver.getCapabilities('video').codecs, nota = x => { const i = this.tipos.findIndex(q => new RegExp(q, 'i').test(x.mimeType + ' ' + x.sdpFmtpLine)); return i < 0 ? 99 : i; }; tv_.setCodecPreferences(cs.sort((a, b) => nota(a) - nota(b))); } catch { /* fica o padrão do navegador */ }
     pc.onicecandidate = e => { if (e.candidate) this.sinal({ tv, gelo: e.candidate }); }; c.canal.onopen = () => c.canal.send(JSON.stringify(this.textos())); c.canal.onmessage = e => this.chegou(JSON.parse(e.data));
     pc.onconnectionstatechange = () => { if (this.tvs.get(tv) !== c) return; reg('tv_ligacao', pc.connectionState); if (pc.connectionState === 'failed') this.larga(tv); else this.confere(); };
     await pc.setLocalDescription(); this.sinal({ tv, oferta: pc.localDescription });
@@ -19,7 +22,18 @@ export class ParaTV {
   larga(tv, volta) { const c = this.tvs.get(tv); if (!c) return; this.tvs.delete(tv); c.pc.close(); if (!this.tvs.size && !volta) { this.imagem?.getTracks().forEach(x => x.stop()); this.imagem = null; } this.confere(); }
   confere() { const l = [...this.tvs.values()].some(c => ['connected', 'disconnected'].includes(c.pc.connectionState)); if (l !== this.ligada) { this.ligada = l; this.mudou(l); } }
   get atraso() { return !this.ligada ? 0 : [...this.tvs.values()].some(c => c.lista) ? 900 : 350; } // a TV fala um pouco depois: o microfone espera ela terminar
-  async medida() { for (const c of this.tvs.values()) for (const x of (await c.pc.getStats()).values()) if (x.type === 'outbound-rtp' && x.kind === 'video') return { qps: x.framesPerSecond || 0, tamanho: [x.frameWidth, x.frameHeight], limite: x.qualityLimitationReason, por: x.encoderImplementation, na_placa: x.powerEfficientEncoder, ms: +(1000 * x.totalEncodeTime / (x.framesEncoded || 1)).toFixed(1) }; }
+  async confereImagem() { // vale para celular e computador: blocos na imagem com folga na rede = o compressor travou
+    for (const [tv, c] of this.tvs) {
+      const x = [...(await c.pc.getStats()).values()].find(k => k.type === 'outbound-rtp' && k.kind === 'video'), a = c.olhou; if (!x) continue; c.olhou = x; if (!a || x.framesEncoded - a.framesEncoded < 10) continue;
+      const qp = (x.qpSum - a.qpSum) / (x.framesEncoded - a.framesEncoded), taxa = (x.bytesSent - a.bytesSent) * 8000 / (x.timestamp - a.timestamp), h264 = /AVC|H264|OpenH264|Accelerator|MediaCodec/i.test(x.encoderImplementation || '');
+      c.ruim = h264 && qp > 38 && taxa < x.targetBitrate * .4 ? (c.ruim || 0) + 1 : 0; if (c.ruim < 2 || this.trocas > 2) continue;
+      this.trocas = (this.trocas || 0) + 1; this.tipos.push(this.tipos.shift()); reg('tv_troca', { qp: Math.round(qp), mbps: taxa / 1e6, alvo: x.targetBitrate / 1e6, por: x.encoderImplementation, para: this.tipos[0] }); await this.nova(tv, c.lista);
+    }
+  }
+  async medida() { // qp: quanto a compressão estragou a imagem (até ~28 é limpo; acima de 36 aparecem blocos)
+    for (const c of this.tvs.values()) { const R = [...(await c.pc.getStats()).values()], x = R.find(k => k.type === 'outbound-rtp' && k.kind === 'video'), par = R.find(k => k.type === 'candidate-pair' && k.nominated), a = c.antes || {}; if (!x) continue; c.antes = { q: x.qpSum, n: x.framesEncoded, b: x.bytesSent, t: x.timestamp };
+      return { qps: x.framesPerSecond || 0, tamanho: [x.frameWidth, x.frameHeight], mbps: +((x.bytesSent - (a.b || 0)) * 8 / 1000 / (x.timestamp - (a.t || 0))).toFixed(1), alvo: +(x.targetBitrate / 1e6).toFixed(1), livre: +(par?.availableOutgoingBitrate / 1e6).toFixed(1), qp: Math.round((x.qpSum - (a.q || 0)) / (x.framesEncoded - (a.n || 0))), limite: x.qualityLimitationReason, por: x.encoderImplementation, na_placa: x.powerEfficientEncoder, tipo: R.find(k => k.id === x.codecId)?.sdpFmtpLine }; }
+  }
 }
 export function botaoTv() {
   const d = $('#d-tv'); let pedido = null, abrindo = false; const diz = x => { $('#tv-aviso').textContent = x; };

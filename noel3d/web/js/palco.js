@@ -32,13 +32,15 @@ const bloom = new UnrealBloomPass(new T.Vector2(8, 8), .20, .6, 1.15), fim = new
 comp.addPass(new RenderPass(cena, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); const suave = new FXAAPass(); comp.addPass(suave); comp.addPass(fim);
 // aparelho fraco: tira primeiro o que menos aparece. [nitidez, brilho, suavização, amostras, sombra a cada N quadros]
 const NIVEIS = [[1, 1, 1, 2, 2], [.75, 0, 1, 0, 4], [.65, 0, 0, 0, 10], [.48, 0, 0, 0, 30]]; let nivel = 0;
+// indo para a TV são 30 quadros por segundo em vez de 60: a folga vira nitidez, que é o que aparece na tela grande
+const NITIDEZ_TV = [1, 1, .85, .7], nitidez = () => naTv ? NITIDEZ_TV[nivel] : NIVEIS[nivel][0];
 // chip gráfico embutido e celular já começam leves, para abrir rápido; se faltar fôlego, descem mais
 const PLACA = (g => { const x = g.getExtension('WEBGL_debug_renderer_info'); return x ? '' + g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })(r.getContext()), FRACO = /Intel(?!.*Arc)|Radeon\(TM\) (R\d )?Graphics|Radeon Vega|SwiftShader|Basic Render|Mali|Adreno|PowerVR/i.test(PLACA) || /Android|iPhone|iPad/.test(navigator.userAgent), TOPO = FRACO ? 1 : 0;
-function mudaNivel(n) { nivel = Math.max(0, Math.min(NIVEIS.length - 1, n)); const [e, b, s, a] = NIVEIS[nivel]; bloom.enabled = !!b; suave.enabled = !!s; for (const x of [comp.renderTarget1, comp.renderTarget2]) if (x.samples !== a) { x.samples = a; x.dispose(); } escala = cheia() * e; tamanho();
+function mudaNivel(n) { nivel = Math.max(0, Math.min(NIVEIS.length - 1, n)); const [, b, s, a] = NIVEIS[nivel]; bloom.enabled = !!b; suave.enabled = !!s; for (const x of [comp.renderTarget1, comp.renderTarget2]) if (x.samples !== a) { x.samples = a; x.dispose(); } escala = cheia() * nitidez(); tamanho();
   cena.traverse(o => { if (o.isPointLight && !o.userData.fica) o.visible = !nivel; }); cena.environmentIntensity = nivel ? .42 : .30; } // as luzinhas são o que mais pesa; o ambiente um pouco mais claro compensa
 let largura = 0; // fração da tela ocupada pelo espelho
 function tamanho() { const [w, h] = tela(); r.setPixelRatio(escala); r.setSize(w, h); comp.setPixelRatio(escala); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-addEventListener('resize', () => { escala = cheia() * NIVEIS[nivel][0]; tamanho(); });
+addEventListener('resize', () => { escala = cheia() * nitidez(); tamanho(); });
 
 const carga = v => { $('#carga i').style.width = (v * 100) + '%'; };
 const [gn, an, amb] = await Promise.all([carregador.loadAsync('assets/noel.glb'), fetch('assets/anima.json').then(x => x.json()), montarCena(cena, r, carga)]);
@@ -154,9 +156,9 @@ function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 
 
 // ---------- motor ----------
 const LONGE = 'servidor' in document.documentElement.dataset; // modo servidor: a pessoa acessa de outro aparelho
-let somTV; const paraTV = LONGE ? new ParaTV({ canvas: r.domElement, som: () => (somTV ||= ctx.createMediaStreamDestination()).stream.getAudioTracks()[0], sinal: m => enviar({ tipo: 'rtc', ...m }), chegou: m => vitrola.daTV(m), mudou: l => {
+let somTV; const paraTV = LONGE ? new ParaTV({ canvas: r.domElement, tipo: par.get('video'), som: () => (somTV ||= ctx.createMediaStreamDestination()).stream.getAudioTracks()[0], sinal: m => enviar({ tipo: 'rtc', ...m }), chegou: m => vitrola.daTV(m), mudou: l => {
   const tocava = vitrola.ativa; if (tocava) vitrola.parar(); naTv = l; reg('na_tv', l); document.body.classList.toggle('na-tv', l); if (l) $('#d-tv').close(); vitrola.longe = l ? m => paraTV.diz(m) : null;
-  saida.disconnect(l ? ctx.destination : somTV); saida.connect(l ? somTV : ctx.destination); escala = cheia() * NIVEIS[nivel][0]; tamanho(); // a voz sai em um lugar só
+  saida.disconnect(l ? ctx.destination : somTV); saida.connect(l ? somTV : ctx.destination); mudaNivel(nivel); // a voz sai em um lugar só; a nitidez começa no que o aparelho já aguenta e sobe sozinha
 } }) : null; if (paraTV) setInterval(async () => { if (naTv) reg('tv_envio', await paraTV.medida().catch(() => null)); }, 5000);
 const microfone = LONGE ? new Microfone(b => { if (iniciado && !pausado && ws?.readyState === 1 && ws.bufferedAmount < 65536) ws.send(b); }, m => enviar(m)) : null;
 let ws; function enviar(m) { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }

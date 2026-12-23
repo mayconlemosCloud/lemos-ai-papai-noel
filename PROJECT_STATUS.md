@@ -147,3 +147,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - A música do YouTube toca na página da TV (o navegador não deixa repassar o som dela); o botão de parar fica no aparelho.
 - Se a imagem não chegar, o Papai Noel continua no aparelho. Os dois precisam estar na mesma rede e a tela do aparelho precisa ficar aberta.
 - Medidas no diário: `tv_envio` (aparelho) e `tv_imagem` (TV). Testado entre dois navegadores neste computador; falta a TV real.
+
+## Nitidez na TV (23/12/2026)
+- Causa no teste do usuário: o aparelho mandava 920x518 para uma TV 4K. Agora manda de 1344x756 a 1920x1080, a 30 qps (`NITIDEZ_TV` em `palco.js`).
+- Segundo defeito, intermitente (visto no chip AMD): o compressor trava em ~0,5 Mbps e a imagem vira blocos. Usa H.264 perfil alto e `ParaTV.confereImagem` troca de compressor sozinho, em qualquer aparelho (`tv_troca` no diário).
+- Limites: pela lista do Chrome, no máximo 1920x1080 (código do Chromium). Transmitir a própria aba por botão (`cast:0F5096E8`) só é liberado para Google Docs, Meet e YouTube Music.
+- 4K de verdade: só pela página da TV (código), com aparelho forte; não feito. Celular e TV reais ainda não medidos.
