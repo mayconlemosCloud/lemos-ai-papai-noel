@@ -101,7 +101,7 @@ export class Faiscas { // brilho mágico
 }
 
 // rena viva: respira, balança a cabeça e olha em volta, cada uma no seu ritmo
-function vivifica(rena, s, tempo) {
+export function vivifica(rena, s, tempo) {
   rena.traverse(m => {
     if (!m.isMesh) return; m.material = m.material.clone(); const caixaL = new T.Box3().setFromBufferAttribute(m.geometry.attributes.position), t = caixaL.getSize(new T.Vector3()), b = caixaL.min;
     const u = { rA: { value: 0 }, rB: { value: 0 }, rR: { value: 0 } }; tempo.push(x => { u.rA.value = ruido(x * .32, s) * .32; u.rB.value = ruido(x * .45, s + 5) * .17; u.rR.value = Math.sin(x * 1.7 + s) * .006; });
