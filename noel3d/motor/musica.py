@@ -18,21 +18,26 @@ def _palavras(s):
     return set(re.findall(r"[a-z]{3,}", s)) - {"natal", "musica", "musicas", "uma", "the", "you", "meu", "das"}
 
 
-def escolher(pedido):
-    """As comprovadas que combinam com o pedido, depois a busca, e por fim outra de Natal: nunca fica mudo."""
+def escolher(pedido, mais=False):
+    """O que a pessoa pediu: as comprovadas que combinam, senão a busca. mais=True traz outras versões.
+    Só troca por outra de Natal quando o pedido era de Natal (ou não disse qual)."""
     p = _palavras(pedido)
-    nota = {k: len(p & _palavras(k)) / max(1, len(_palavras(k.split(",")[0]))) for k in CERTAS}
-    melhor = max(nota, key=nota.get)
-    if not p or nota[melhor] >= .6:
-        nome = melhor if p else random.choice(list(CERTAS))
-        lista = CERTAS[nome][:]
-    else:
-        try:
-            lista = buscar(pedido)
-        except Exception:
-            lista = []
-    outras = [v[0] for k, v in CERTAS.items() if v and v[0] not in lista]
-    return lista + random.sample(outras, 2)
+    natal = not p or bool(re.search(r"natal|christmas|noel", pedido, re.I))
+    if not mais:
+        nota = {k: len(p & _palavras(k)) / max(1, len(_palavras(k.split(",")[0]))) for k in CERTAS}
+        melhor = max(nota, key=nota.get)
+        if not p:
+            return CERTAS[random.choice(list(CERTAS))][:]
+        if nota[melhor] >= .6 and len(p & _palavras(melhor)) >= len(p) * .6:
+            return CERTAS[melhor][:]
+        return buscar(pedido)
+    lista = []
+    if p:
+        with ThreadPoolExecutor(3) as ex:
+            grupos = list(ex.map(lambda q: buscar(f"{pedido} {q}"), ("letra", "ao vivo", "cover")))
+        lista = [v for i in range(4) for g in grupos for v in g[i:i + 1]]
+        lista.sort(key=lambda v: -len(p & _palavras(v["titulo"] + " " + v["canal"])))      # primeiro as que têm tudo o que pediram
+    return lista + (random.sample([v[0] for v in CERTAS.values() if v], 2) if natal else [])
 
 
 def _aceita(v):

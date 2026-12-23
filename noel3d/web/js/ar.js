@@ -9,6 +9,8 @@
 
 import { VERTICES, TRIANGULOS } from '../vendor/mediapipe/rosto-canonico.js';
 
+/** '#rrggbb' -> cor linear guardada em CORES, para qualquer cor que a pessoa pedir. */
+const tomLivre = (h) => /^#[0-9a-f]{6}$/i.test(h) && (CORES[h] = [1, 3, 5].map((i) => Math.max(.012, (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2 * .78)));
 export const PECAS = ['gorro', 'chifres', 'nariz', 'barba', 'luvas'];
 const CORES = { vermelho: [0.46, 0.008, 0.014], verde: [0.012, 0.17, 0.048] };
 const F = 1 / Math.tan((63 * Math.PI) / 360); // câmera padrão do módulo de geometria facial
@@ -539,7 +541,7 @@ export class CenaRA {
     if (!PECAS.includes(peca)) throw new Error('Peça desconhecida: ' + peca);
     if (peca === 'gorro') this.vestidas.delete('chifres');
     if (peca === 'chifres') this.vestidas.delete('gorro');
-    const antes = this.vestidas.get(peca), nova = CORES[cor] ? cor : 'vermelho';
+    const antes = this.vestidas.get(peca), nova = CORES[cor] || tomLivre(cor) ? cor : 'vermelho';
     this.vestidas.set(peca, nova);
     if (antes && antes !== nova) for (const k of [...this.estados.keys()]) if (k.endsWith(':' + peca)) this.estados.delete(k); // troca de cor também faz mágica
   }

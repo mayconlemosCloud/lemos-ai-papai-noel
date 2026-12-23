@@ -8,8 +8,9 @@ export class Vitrola {
   async tocar(busca) {
     this.parar(true); const vez = ++this.vez;
     try {
-      const [lista] = await Promise.all([fetch('/musica?q=' + encodeURIComponent(busca)).then(x => x.ok ? x.json() : Promise.reject(new Error('busca ' + x.status))), carregarApi()]);
-      for (const v of lista) { if (vez !== this.vez) return; if (await this.tenta(v, vez)) return; }
+      const pede = mais => fetch('/musica?q=' + encodeURIComponent(busca) + mais).then(x => x.ok ? x.json() : Promise.reject(new Error('busca ' + x.status))), vistos = new Set(), barrou = {}; const outras = pede('&mais=1').catch(() => []); // já procura outras versões enquanto tenta as primeiras
+      const [lista] = await Promise.all([pede(''), carregarApi()]);
+      for (const l of [lista, outras]) for (const v of await l) { if (vez !== this.vez) return; if (vistos.has(v.id) || barrou[v.canal] > 1) continue; vistos.add(v.id); if (await this.tenta(v, vez)) return; barrou[v.canal] = (barrou[v.canal] || 0) + 1; } // bloqueada pela gravadora: tenta outra versão do mesmo pedido
       if (vez === this.vez) throw new Error('nenhum vídeo tocou');
     } catch (e) { if (vez !== this.vez) return; reg('musica_falhou', { busca, erro: e }); this.parar(true); this.avisar({ tipo: 'musica', tocando: false, falhou: true }); }
   }

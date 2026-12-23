@@ -24,7 +24,8 @@ FIM_CURTA = 25                    # 0,80 s: resposta de uma ou duas palavras
 FIM_INCOMPLETA = 50               # 1,60 s: criança pensando no meio da frase
 MAXIMO = 620                      # ~20 s
 
-DICA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Quer ver as renas? Sim!"
+DICA_CURTA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Quer ver as renas? Sim!"
+DICA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Quer ver as renas? Sim! Quero um PlayStation 5, PlayStation 4, Xbox, Nintendo Switch, bicicleta ou boneca."
 
 _FANTASMA = re.compile(r"amara\.org|legendas? (pela|por)|inscreva-se|obrigad[oa] por assistir|assista (ao|o) v[ií]deo|"
                        r"^\W*(m[úu]sica|aplausos|risos)\W*$|conversa com o papai noel sobre", re.I)
@@ -77,9 +78,9 @@ class Transcritor:
         raise RuntimeError("Faster Whisper indisponível")
 
     @staticmethod
-    def _usar(m, audio):
+    def _usar(m, audio, dica=None):
         seg, _ = m.transcribe(audio, language="pt", beam_size=1, temperature=0, condition_on_previous_text=False,
-                              without_timestamps=True, initial_prompt=DICA)
+                              without_timestamps=True, initial_prompt=dica or DICA)
         seg = list(seg)
         if any(audio[:1]) or seg:                          # o aquecimento, em silêncio, não entra no registro
             reg("escuta", "transcreveu", segundos_de_som=round(len(audio) / 16000, 2),
@@ -92,7 +93,7 @@ class Transcritor:
         pico = float(np.abs(audio).max())
         if pico > 1e-4:
             audio = audio * min(12., .5 / pico)            # voz baixa ou distante
-        return self._usar(self.m, audio)
+        return self._usar(self.m, audio) or self._usar(self.m, audio, DICA_CURTA)      # um "sim" curto às vezes só sai na segunda dica
 
 
 # ------------------------------------------------------------- detector

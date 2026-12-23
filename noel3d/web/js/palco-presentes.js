@@ -1,18 +1,13 @@
 // Catálogo da mágica dos presentes: palavra em português -> modelo 3D local.
 import * as T from 'three';
 import { peca } from './palco-cena.js';
+import CAT from './catalogo.json' with { type: 'json' }; // o motor lê a mesma lista
 import { espera } from './noel.js';
+import { CONSOLES, acharConsole, montar } from './palco-consoles.js';
 
-const CAT = {
-  television: 'televisao tv televisor smart tcl', bicycle: 'bicicleta bike', 'teddy-bear': 'urso ursinho pelucia', 'toy-car': 'carrinho', 'doll-house': 'casinha boneca bonecas barbie', 'game-console': 'videogame playstation xbox nintendo console jogo ps5 switch',
-  'acoustic-guitar': 'violao', 'electric-guitar': 'guitarra baixo', 'soccer-ball': 'futebol bola', basketball: 'bola basquete', skateboard: 'skate', smartphone: 'celular telefone iphone smartphone', laptop: 'notebook computador laptop pc', headphones: 'fone fones headset', smartwatch: 'smartwatch', wristwatch: 'relogio',
-  camera: 'camera fotografica', 'camera-drone': 'drone', puppy: 'cachorro cachorrinho filhote cao', cat: 'gato gatinho', 'toy-robot': 'robo', 'book-stack': 'livro livros', 'sports-car': 'carro automovel ferrari', motorcycle: 'moto motocicleta', helicopter: 'helicoptero', 'wooden-toy-train': 'trem trenzinho', 'roller-skates': 'patins patim', 'grand-piano': 'piano teclado',
-  unicorn: 'unicornio', 'baby-dragon': 'dragao', sneaker: 'tenis sapato chuteira', horse: 'cavalo', parrot: 'papagaio passaro', rabbit: 'coelho', 'modern-house': 'casa apartamento mansao', trampoline: 'pula cama elastica trampolim', 't-rex': 'dinossauro', tablet: 'tablet ipad', 'vr-headset': 'oculos virtual vr', 'washing-machine': 'maquina lavar', 'air-fryer': 'airfryer fritadeira air fryer',
-  'birthday-cake': 'bolo torta', 'chocolate-truffle-box': 'chocolate bombom doce doces', 'espresso-machine': 'cafeteira cafe', refrigerator: 'geladeira', bed: 'cama', sofa: 'sofa', 'drum-kit': 'bateria', violin: 'violino', backpack: 'mochila', handbag: 'bolsa', 'jewelry-box': 'joia joias', lipstick: 'batom maquiagem', 'money-bag-stack': 'dinheiro pix grana', necklace: 'colar', 'perfume-bottle': 'perfume', ring: 'anel alianca', suitcase: 'mala viagem',
-  sunglasses: 'oculos sol escuro', 't-shirt': 'camisa camiseta roupa roupas', 'treasure-chest': 'tesouro bau', surfboard: 'prancha surf', 'chess-board-set': 'xadrez', kite: 'pipa', 'rocking-horse': 'cavalinho', 'swing-set': 'balanco', 'toy-blocks': 'blocos lego', 'toy-rocket': 'foguete', 'kick-scooter': 'patinete', scooter: 'lambreta scooter', yacht: 'barco iate lancha', speaker: 'caixa som', microphone: 'microfone karaoke', 'snow-globe': 'globo', 'realistic-snowman': 'boneco neve', nutcracker: 'soldadinho',
-};
 const limpa = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]+/g) || [];
 export function acharItem(...textos) {
+  const c = acharConsole(...textos); if (c) return c;
   let melhor = null, nota = 0;
   for (const [i, tx] of textos.entries()) {
     const p = limpa(tx); if (CAT[p.join('-')]) return p.join('-');
@@ -29,10 +24,11 @@ export class Magica {
   }
   async mostrar(chave, pos) {
     const v = this.vez = (this.vez || 0) + 1; this.limpa(); this.g.position.copy(pos); this.luz.position.set(pos.x, pos.y + 1.1, pos.z); this.g.visible = true; this.quer = 1; this.rodopio = 1;
-    const carga = [peca('assets/itens/gift-box.glb', { rico: 1 }), chave ? peca(`assets/itens/${chave}.glb`, { rico: !/realistic|puppy|cat$|horse$|parrot|rabbit|unicorn|dragon|t-rex/.test(chave) }).catch(() => null) : null];
+    const carga = [peca('assets/itens/gift-box.glb', { rico: 1 }), CONSOLES.includes(chave) ? montar(chave) : chave ? peca(`assets/itens/${chave}.glb`, { rico: !/realistic|puppy|cat$|horse$|parrot|rabbit|unicorn|dragon|t-rex/.test(chave) }).catch(() => null) : null];
     await espera(.9); const [cx, it] = await Promise.all(carga); await this.preparar?.(cx, it); if (v !== this.vez) return; this.rodopio = 0;
     cx.scale.setScalar(.01); this.g.add(cx); this.cx = { o: cx, t: 0 }; this.f.solta(pos.x, .5, pos.z, 120, 1.3); if (!it) { this.cx.fica = true; return; }
-    await espera(1.25); if (v !== this.vez) return; this.f.solta(pos.x, .75, pos.z, 420, 2.9); this.flash = 1; this.g.remove(cx); this.cx = null;
+    await espera(1.25); if (v !== this.vez) return; this.f.solta(pos.x, .75, pos.z, 420, 2.9); this.flash = 1; this.g.remove(cx); this.cx = null; if (CONSOLES.includes(chave)) this.luz.position.set(pos.x - .5, pos.y + 1.7, pos.z + 1.3); // aparelho alto: a luz sai de dentro dele
+    if (/^(t-shirt|kite|smartphone|tablet)$/.test(chave)) it.rotation.x = 1.15; // modelos deitados: ficam de pé para dar para ver
     const b = new T.Box3().setFromObject(it, true), s = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()); const e = Math.min(1.15 / Math.max(s.x, s.z, .01), 1.15 / s.y) * (/puppy|cat$|rabbit|parrot|teddy|toy-|ball/.test(chave) ? .68 : 1); it.position.sub(c); const gi = new T.Group(); gi.add(it); gi.scale.setScalar(.01); this.g.add(gi); this.item = { o: gi, e, t: 0, h: Math.max(.62, s.y * e / 2 + .28) };
   }
   limpa() { if (this.item) this.g.remove(this.item.o); if (this.cx) this.g.remove(this.cx.o); this.item = this.cx = null; }
