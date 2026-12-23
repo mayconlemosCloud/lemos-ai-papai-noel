@@ -17,7 +17,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:9px 0;border-top:1px solid var(
 <header><p><span id="situ">Conectando…</span><small id="atual"></small></p>
 <button id="comecar" class="forte">Abrir o atendimento</button><button id="pulafala">Cortar esta fala</button><button id="calar" class="pare">Calar agora</button></header>
 <main>
-<section><h2>Fila <em id="nfila"></em></h2><ul id="fila" class="rolagem"></ul><div class="botoes"><button data-f="limpar_fila">Esvaziar a fila</button></div></section>
+<section><h2>Comentários <em id="nfila"></em></h2><form class="linha" id="fsorteio"><label for="minutos" style="margin:0;flex:1">Sortear um a cada (minutos, 0 = nunca)</label><input id="minutos" type="number" min="0" max="60" step="0.5" style="flex:0 0 76px"><button>Usar</button></form><p class="vazio" id="sorteio"></p><ul id="fila" class="rolagem"></ul><div class="botoes"><button data-f="limpar_fila">Esvaziar a fila</button></div></section>
 <section><h2>Precisa da sua decisão <em>ele não lê sem você liberar</em></h2><ul id="duvidas" class="rolagem"></ul></section>
 <section><h2>Você no comando</h2>
 <form class="linha" id="fdizer"><input id="dizer" maxlength="220" aria-label="Frase para o Noel falar" placeholder="Escreva e ele fala"><button class="forte">Falar</button></form>
@@ -28,7 +28,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:9px 0;border-top:1px solid var(
 <label><input type="checkbox" id="usaia"> Usar a IA (desligada: só frases prontas)</label><button id="entrar">Entrar com o ChatGPT</button> <span id="login" role="status"></span></section>
 <section><h2>Tudo o que chegou</h2><p class="vazio" id="conta"></p><ul id="eventos" class="rolagem"></ul></section>
 <section><h2>Teste sem live <em>público de mentira</em></h2><div class="botoes" id="cenas"></div><h2 style="margin-top:14px">Mandar um presente de teste</h2><div class="botoes" id="pres"></div>
-<form class="linha" id="fteste" style="margin-top:12px"><input id="tnome" value="Joana" maxlength="30" aria-label="Nome de teste" style="flex:0 1 110px"><input id="ttexto" maxlength="220" aria-label="Comentário de teste" placeholder="Comentário de teste"><button>Enviar</button></form></section>
+<form class="linha" id="fteste" style="margin-top:12px"><input id="tnome" value="Joana" maxlength="30" aria-label="Nome de teste" style="flex:0 1 110px"><input id="ttexto" maxlength="220" aria-label="Comentário de teste" placeholder="Comentário de teste"><button>Enviar</button></form><label><input type="checkbox" id="tpres" checked> Essa pessoa também mandou uma rosa</label></section>
 </main>
 <script>
 const $ = s => document.querySelector(s); let ws, e = {}; const manda = (fazer, d = {}) => ws?.readyState === 1 && ws.send(JSON.stringify({ fazer, ...d }));
@@ -41,17 +41,18 @@ for (const [n, a] of [['Dançar', 'gesto:dancar'], ['Acenar', 'gesto:acenar'], [
 document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => manda(b.dataset.f));
 $('#comecar').onclick = () => manda('comecar'); $('#pulafala').onclick = () => manda('pular_fala'); $('#calar').onclick = () => manda(e.modo === 'pausado' ? 'continuar' : 'calar');
 $('#usaia').onchange = x => manda('ia', { usar: x.target.checked });
-const form = (f, i, fazer, limpa) => $(f).onsubmit = x => { x.preventDefault(); manda(fazer, { texto: $(i).value }); if (limpa) $(i).value = ''; }; form('#fdizer', '#dizer', 'dizer', 1); form('#ftema', '#tema', 'tema');
-$('#fteste').onsubmit = x => { x.preventDefault(); if ($('#ttexto').value.trim()) manda('comentario_teste', { nome: $('#tnome').value, texto: $('#ttexto').value }); $('#ttexto').value = ''; };
+const form = (f, i, fazer, limpa) => $(f).onsubmit = x => { x.preventDefault(); manda(fazer, { texto: $(i).value }); if (limpa) $(i).value = ''; }; $('#fsorteio').onsubmit = x => { x.preventDefault(); manda('sortear', { minutos: $('#minutos').value }); }; form('#fdizer', '#dizer', 'dizer', 1); form('#ftema', '#tema', 'tema');
+$('#fteste').onsubmit = x => { x.preventDefault(); if ($('#ttexto').value.trim()) manda('comentario_teste', { nome: $('#tnome').value, texto: $('#ttexto').value, presente: $('#tpres').checked }); $('#ttexto').value = ''; };
 $('#entrar').onclick = async () => { $('#login').textContent = 'Abrindo a página da OpenAI…'; const ver = async (c, m = 'POST') => (await fetch('/conta' + c, { method: m })).json(); try { let r = await ver('/entrar'); for (let i = 0; i < 150 && !r.erro && !r.conectada; i++) { await new Promise(f => setTimeout(f, 2000)); r = await ver('', 'GET'); if (!r.esperando && !r.conectada) break; } $('#login').textContent = r.erro || (r.conectada ? 'Conta conectada.' : 'Login não concluído.'); } catch (x) { $('#login').textContent = 'Não consegui abrir o login.'; } };
 const lista = (id, itens, faz, vazio) => { const u = $(id), chave = JSON.stringify(itens.map(({ ha, ...x }) => x)); if (u.dataset.k === chave) return; u.dataset.k = chave; u.replaceChildren(...(itens.length ? itens.map(faz) : [el('li', vazio, 'vazio')])); }; // só redesenha se mudou: o botão não foge do clique
-function pessoa(c, duv) { const l = el('li', null, c.ja ? 'ja' : ''); l.append(el('b', c.apelido), c.texto); const s = el('small', (duv ? ` ${c.motivo}.` : '') + ` Ele chama de: ${c.nome}` + (c.iguais ? ` · mais ${c.iguais} com a mesma pergunta` : '')); s.style.display = 'block'; l.append(s);
+function pessoa(c, duv) { const l = el('li', null, c.ja || c.pres ? 'ja' : ''); l.append(el('b', c.apelido), c.texto); const s = el('small', (duv ? ` ${c.motivo}.` : '') + ` Ele chama de: ${c.nome}` + (c.pres ? ` · mandou ${c.pres}: vai ser respondido` : '') + (c.iguais ? ` · mais ${c.iguais} com a mesma pergunta` : '')); s.style.display = 'block'; l.append(s);
   const d = el('div'); d.append(bot(duv ? 'Liberar' : 'Responder agora', () => manda('responder', { n: c.n }), 'forte'), bot('Pular', () => manda('pular', { n: c.n })), bot('Bloquear pessoa', () => manda('bloquear', { uid: c.uid }))); l.append(d); return l; }
 function mostra(x) {
   e = x; const m = { parado: 'Pronto para abrir', ocioso: 'Pronto para abrir', conversa: x.falando ? 'No ar: falando' : 'No ar: atendendo', pausado: 'Calado' }[x.modo] || x.modo;
   $('#situ').textContent = !x.palco ? 'A janela do Papai Noel está fechada' : !x.pronto ? 'Preparando a voz…' : m; $('#atual').textContent = x.atual ? `${x.atual.quem}: ${x.atual.texto}` : '';
   $('#comecar').hidden = x.modo === 'conversa' || x.modo === 'pausado'; $('#comecar').disabled = !x.palco || !x.pronto; $('#calar').textContent = x.modo === 'pausado' ? 'Voltar a falar' : 'Calar agora'; $('#pulafala').disabled = !x.falando;
-  $('#nfila').textContent = x.na_fila ? `${x.na_fila} esperando` : ''; lista('#fila', x.fila, c => pessoa(c), 'Ninguém esperando.'); lista('#duvidas', x.duvidas, c => pessoa(c, 1), 'Nada para decidir.');
+  $('#nfila').textContent = x.na_fila ? `${x.na_fila} recentes` : ''; if (document.activeElement !== $('#minutos') && $('#minutos').dataset.v !== String(x.sortear)) $('#minutos').value = $('#minutos').dataset.v = x.sortear;
+  $('#sorteio').textContent = 'Ele responde quem manda presente. ' + (x.sorteio_em == null ? 'Sorteio desligado.' : x.sorteio_em ? `Próximo sorteio em ${Math.ceil(x.sorteio_em / 60)} min.` : 'Sorteio na próxima brecha.'); lista('#fila', x.fila, c => pessoa(c), 'Nenhum comentário recente.'); lista('#duvidas', x.duvidas, c => pessoa(c, 1), 'Nada para decidir.');
   lista('#ditas', x.ditas.map(t => ({ t })), c => el('li', c.t), 'Ainda não falou.');
   lista('#eventos', x.eventos, c => { const l = el('li', null, c.sit === 'bloqueado' ? 'barrado' : ''); l.append(el('b', c.quem), c.texto); if (c.motivo) l.append(el('small', ` (${c.motivo})`)); return l; }, 'Nada ainda.');
   $('#conta').textContent = `${x.conta.recebidos} comentários · ${x.conta.respondidos} respondidos · ${x.conta.bloqueados} bloqueados · ${x.presentes.presentes} presentes (${x.presentes.moedas.toLocaleString('pt-BR')} moedas)`;

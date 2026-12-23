@@ -96,3 +96,14 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Gorro e luvas em qualquer cor (`acoes.CORES`, com claro/escuro, ou #rrggbb).
 - Música: pesquisa o que foi pedido; bloqueada pela gravadora, tenta letra, ao vivo e cover; só usa Natal se o pedido for de Natal. Medido: 4 a 8 s até tocar.
 - Escuta: dica com nomes de videogames e segunda tentativa quando não entende nada. Conferida em 14 falas gravadas.
+
+## Versão TikTok: SAC do Papai Noel (23/12/2026, branch `tiktok-live`)
+- Abrir: `NoelTikTok.cmd` (porta 8801, perfil de Chrome próprio). Abre o palco em pé e o painel. Não se conecta ao TikTok: o público vem do simulador ou do teste no painel.
+- Código em `noel3d/live/`, `web/js/live.js`, `web/css/live.css`, `web/painel.html`. Herda o motor da festa; câmera, microfone e música ficam desligados, não apagados, para trazer a `main` sem conflito.
+- Regra: ele conta causos o tempo todo. Responde quem manda qualquer presente (o que já escreveu e até 3 comentários em 4 min). Dos outros, sorteia um a cada 3 min (muda no painel). Nunca pede presente nem diz que só responde quem manda.
+- Fica no balcão. Renas ou trenó só com 2min30 sem ninguém, ou quando um comentário atendido pede.
+- Filtro: ofensa, link, contato, política e ordem para a IA não entram; duvidosos e sinais de perigo esperam o painel. Toda fala, inclusive da IA, é conferida antes da voz.
+- IA: no máximo 1 resposta por minuto, para em 95% da cota; o resto são falas prontas. Falta testar com a IA real: precisa entrar com o ChatGPT pelo painel.
+- Risada: feita na voz do Noel; a gravação da festa não permite uso comercial.
+- Testes: `testes/testar_live.py` (regras) e `testes/live_navegador.py` (palco invisível, com fotos).
+- Falta: leitor dos comentários reais do TikTok (só com autorização), gasto real da IA, uma sessão longa.

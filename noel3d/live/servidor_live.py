@@ -8,6 +8,7 @@ import argparse
 import asyncio
 import json
 import os
+import random
 import re
 import sys
 from collections import deque
@@ -35,7 +36,8 @@ cb.INSTRUCOES, cb.ESPERA, cb.FALHA = sac.INSTRUCOES, sac.ESPERA, sac.FALHA
 FORA = {"vestir", "espelho", "foto", "musica"}               # não existem na live
 RISADA = "Rô, rô, rô!"                                       # na voz do Noel: a gravação da festa não permite uso comercial
 RESPIRO = 1.1                                                # s entre uma fala e outra
-OCIOSO = (12., 20., 32.)                                     # s sem comentário até ele puxar conversa, cada vez mais espaçado
+PAUSA = (3.5, 7.5)                                           # s entre um causo e outro enquanto ele fala sozinho
+PASSEIA = 150.                                               # sem ninguém por tanto tempo: pode sair do balcão (renas, bancada, árvore)
 DESCANSA = 300.                                              # sem ninguém por tanto tempo: quase só cuida da oficina
 TURNOS_IA = 15                                               # recomeça a conversa da IA para o contexto não crescer
 BLOQUEADOS = AQUI / "bloqueados.json"
@@ -70,7 +72,12 @@ class MotorLive(sv.Motor):
         self.novos = []
         self.agradeceu = 0                                   # agradecimentos seguidos
         self.ultimo_publico = self.ultimo_fim = self.ultima_vinda = relogio()
-        self.sozinho_n, self.tipo_antes = 0, ""
+        self.sozinho_n, self.tipo_antes, self.pausa = 0, "", 2.
+        self.sortear_min = 3.                                # de quantos em quantos minutos pega um comentário qualquer; 0 = nunca
+        self.ultimo_sorteio = relogio()
+        self.no_balcao = False                               # atendendo: não sai do lugar
+        self.mostrou_renas = False
+        self.passeios = 0                                    # saídas do balcão nesta calmaria
         self.fonte_viva = None                               # "simulação" ou, no futuro, "tiktok"
         self.simulador = sim.Simulador(self.receber)
         if BLOQUEADOS.exists():
@@ -125,12 +132,14 @@ class MotorLive(sv.Motor):
                 sit, motivo = self.fila.entrar(uid, ap, str(e.get("texto", ""))[:500])
                 reg("publico", "comentario", apelido=ap, texto=str(e.get("texto", ""))[:220], situacao=sit, motivo=motivo)
                 if sit in ("ok", "duvida", "repetido"):
-                    self.ultimo_publico, self.sozinho_n = relogio(), 0
+                    self.ultimo_publico = relogio()
                 self._evento("comentario", ap, e.get("texto", ""), sit, motivo)
             elif t == "presente":
                 q = max(1, min(99999, int(e.get("quantidade") or 1)))
                 r = self.presentes.entrar(uid, ap, str(e.get("presente", ""))[:40], e.get("moedas"), q, bool(e.get("fim", True)))
-                self.ultimo_publico, self.sozinho_n = relogio(), 0
+                self.ultimo_publico = relogio()
+                if e.get("fim", True) or q == 1:
+                    self.fila.presenteou(uid, ap, pr.CATALOGO[r["k"]][0] if r["k"] else "presente")
                 if e.get("fim", True):
                     reg("publico", "presente", apelido=ap, presente=e.get("presente"), quantidade=q, moedas=r["moedas"])
                     self._evento("presente", ap, f"{e.get('presente')} x{q}", "ok", "")
@@ -162,7 +171,8 @@ class MotorLive(sv.Motor):
                 falha("ritmo da live", e)
 
     def proxima_fala(self, agora):
-        """Ordem: você (painel) > presente > comentário > boas-vindas > ele sozinho."""
+        """Ordem: você (painel) > agradecer presente > responder quem presenteou > sorteado da vez > causos dele."""
+        self.no_balcao = False
         if self.a_dizer:
             texto, acoes_ = self.a_dizer.popleft()
             self.atender(None)
@@ -170,17 +180,24 @@ class MotorLive(sv.Motor):
             if not texto:
                 asyncio.create_task(self._so_agir(acoes_))
             return
-        # Depois de dois agradecimentos seguidos, um comentário passa na frente: quem não manda presente também é atendido.
-        vez_do_comentario = self.agradeceu >= 2 and self.fila.itens and not self.presentes.urgente()
+        # Depois de dois agradecimentos seguidos, responde alguém: numa chuva de presentes ele não fica só dizendo obrigado.
+        vez_do_comentario = self.agradeceu >= 2 and self.fila.espera_presente() and not self.presentes.urgente()
         if not vez_do_comentario and (g := self.presentes.proxima()):
             self.agradeceu += 1
             r = pr.reacao(g, self.sorteio)
             self.atender({"tipo": "presente", "quem": r["quem"], "texto": r["cartaz"], "festa": r.get("festa", False)})
             reg("live", "agradeceu", quem=r["quem"], cartaz=r["cartaz"], rajadas=len(g))
+            if self.cena.lugar != "centro":
+                t, em, a = r["falas"][0]
+                r["falas"][0] = (t, em, ["ir:centro", *a])
             self.dizer(r["falas"])
             return
         self.agradeceu = 0
-        if c := self.fila.proximo():
+        vendo_renas = self.cena.lugar == "renas" and not self.mostrou_renas       # pediram para vê-las: o sorteio espera
+        hora = not vendo_renas and self.sortear_min > 0 and agora - self.ultimo_sorteio >= self.sortear_min * 60
+        if c := self.fila.proximo(sortear=hora):
+            if c.get("sorteado"):
+                self.ultimo_sorteio = agora
             self.responder_comentario(c, agora)
             return
         if self.novos and agora - self.ultima_vinda > 60:
@@ -194,28 +211,51 @@ class MotorLive(sv.Motor):
 
     def responder_comentario(self, c, agora):
         p = self.fila.pessoa(c["uid"])
-        ia = self.usar_ia and self.conectada and (not self.ia_em or agora - self.ia_em[-1] >= self.intervalo_ia)
+        espera = agora - self.ia_em[-1] if self.ia_em else float("inf")
+        ia = self.usar_ia and self.conectada and espera >= self.intervalo_ia
+        self.no_balcao, self.mostrou_renas = True, False
+        if sac.tema_de(c["texto"]) == "ver_renas":
+            self.pausa = 6.                                  # dá tempo de chegar e de mostrar
+        voltou = self.cena.lugar != "centro" and not sac.fala_de_rena(c["texto"])
         self.atender({"tipo": "comentario", "quem": p.nome if p.nome != filtro.ANONIMO else "Alguém da live", "texto": c["texto"]})
-        self.responder({"evento": "comentario", "uid": c["uid"], "pessoa": p.nome, "texto": c["texto"], "iguais": c["iguais"], "_ia": ia})
+        self.responder({"evento": "comentario", "uid": c["uid"], "pessoa": p.nome, "texto": c["texto"], "iguais": c["iguais"], "mandou_presente": c["pres"], "_ia": ia, "_voltou": voltou, "_sorteado": bool(c.get("sorteado"))})
 
     def sozinho(self, agora):
-        parado = agora - max(self.ultimo_publico, self.ultimo_fim)
-        if parado < OCIOSO[min(self.sozinho_n, 2)]:
+        """O normal da live: ele vai contando causos. Sai do balcão só com a live parada há muito tempo."""
+        quieto = agora - self.ultimo_publico
+        if agora - self.ultimo_fim < (25. if quieto > DESCANSA else self.pausa):
             return
+        self.pausa = random.uniform(*PAUSA)
         self.atender(None)
         self.sozinho_n += 1
-        # Nem toda pausa pede fala: às vezes ele só faz alguma coisa. Sem público há muito tempo, fala uma vez a cada quatro.
-        fala = self.sozinho_n % 4 == 1 if agora - self.ultimo_publico > DESCANSA else self.sozinho_n % 3 != 0
-        if not fala:
-            self.ultimo_fim = agora
-            asyncio.create_task(self._so_agir(self.sorteio("mudo", sac.MUDO)))
+        longe = quieto > PASSEIA
+        self.passeios = self.passeios + 1 if longe else 0
+        if self.cena.lugar == "renas" and not longe and not self.mostrou_renas:
+            self.mostrou_renas = True                        # alguém pediu para vê-las: um causo ali antes de voltar
+            self.dizer([self.sorteio("com_renas", sac.COM_RENAS)])
             return
-        tipo, falas = self.sorteio("sozinho", sac.SOZINHO)
-        if tipo == self.tipo_antes and self.sorteio.restam.get("sozinho"):
-            outro = self.sorteio("sozinho", sac.SOZINHO)
-            self.sorteio.restam["sozinho"].append(next(i for i, x in enumerate(sac.SOZINHO) if x[1] is falas))
+        fala = self.passeios == 1 or (self.sozinho_n % 4 == 1 if quieto > DESCANSA else self.sozinho_n % 4 != 0)
+        if not fala:                                         # nem toda pausa pede fala: às vezes ele só faz um gesto
+            self.ultimo_fim = agora
+            asyncio.create_task(self._so_agir(self.sorteio("mudo_longe", sac.MUDO_PASSEIO) if longe else self.sorteio("mudo", sac.MUDO)))
+            return
+        chave = "sozinho_longe" if longe else "sozinho"
+        lista = [x for x in sac.SOZINHO if (x[0] in sac.PASSEIO) == longe]
+        if self.passeios == 1:                               # a primeira saída é sempre para as renas ou o trenó
+            chave, lista = "renas_primeiro", [x for x in lista if x[0] == "renas"]
+        tipo, falas = self.sorteio(chave, lista)
+        if tipo == self.tipo_antes and self.sorteio.restam.get(chave):
+            outro = self.sorteio(chave, lista)
+            self.sorteio.restam[chave].append(next(i for i, x in enumerate(lista) if x[1] is falas))
             tipo, falas = outro
         self.tipo_antes = tipo
+        if not longe and self.cena.lugar != "centro":
+            falas = [(falas[0][0], falas[0][1], ["ir:centro", *falas[0][2]]), *falas[1:]]
+        # Causo novo da IA só com público e quando ela está sobrando: a vez dela é de quem mandou presente.
+        if self.usar_ia and self.conectada and quieto < PASSEIA and (not self.ia_em or agora - self.ia_em[-1] >= self.intervalo_ia * 2):
+            self.no_balcao = True
+            self.responder({"evento": "sozinho", "assunto": self.tema or self.sorteio("assunto", sac.ASSUNTOS), "ja_contou": list(self.ditas)[:6], "_ia": True, "_prontas": falas})
+            return
         self.dizer(falas)
 
     async def _so_agir(self, brutas):
@@ -236,10 +276,17 @@ class MotorLive(sv.Motor):
     _disse = ()
 
     async def _produzir(self, evento, fila, med):
-        limpo = {k: v for k, v in evento.items() if k not in ("_ia", "uid", "iguais")}
+        limpo = {k: v for k, v in evento.items() if k[0] != "_" and k not in ("uid", "iguais") and v != ""}
+        if evento.get("_voltou"):                            # estava passeando: volta para o balcão antes de atender
+            t, emocao, a = self.sorteio("volta", sac.VOLTA)
+            fila.put_nowait((t, emocao, ["ir:centro", *a]))
+        elif evento.get("_sorteado"):
+            t, emocao, a = self.sorteio("pesca", sac.PESCA)
+            fila.put_nowait((t, emocao, a))
+        evento = {**evento, "_voltou": False, "_sorteado": False}
         if not evento.get("_ia"):
             try:
-                falas, nome, tchau = self.roteiro.responder(evento, self.ultima_fala)
+                falas, nome, tchau = (evento["_prontas"], "", False) if "_prontas" in evento else self.roteiro.responder(evento, self.ultima_fala)
                 for texto, emocao, a in falas:
                     for j, x in enumerate([texto] if vz.chave(texto) in self.cache else self.partir(texto)):
                         fila.put_nowait((x, emocao, a if j == 0 else []))
@@ -249,8 +296,8 @@ class MotorLive(sv.Motor):
             finally:
                 fila.put_nowait(None)                        # sem isto a live ficaria muda
             return
-        p = self.fila.pessoa(evento["uid"])
-        if p.historia:
+        p = self.fila.pessoa(evento["uid"]) if "uid" in evento else None
+        if p and p.historia:
             limpo["conversa_com_ela"] = [{"ela": a, "noel": b} for a, b in p.historia]
         if self.tema:
             limpo["tema_da_live"] = self.tema
@@ -285,6 +332,9 @@ class MotorLive(sv.Motor):
             reg("live", "fala_barrada", texto=texto, motivo=m)
             self._evento("barrada", "Noel", texto, "bloqueado", m)
             return True
+        if self.no_balcao:                                   # atendendo, só sai do balcão se pediram
+            pediu = self.atual["texto"] if self.atual else ""
+            acoes_ = [a for a in acoes_ if not (isinstance(a, str) and a.startswith("ir:")) or a == "ir:centro" or a == "ir:renas" and sac.fala_de_rena(pediu)]
         ok = await super().enviar_fala(vez, texto, emocao, acoes_, som)
         if ok:
             self.ditas.appendleft(texto)
@@ -294,7 +344,7 @@ class MotorLive(sv.Motor):
 
     def abrir_conversa(self):
         self.modo, self.ja_abriu = "conversa", True
-        self.ultimo_publico = relogio()
+        self.ultimo_publico = self.ultimo_sorteio = relogio()
         self.dizer([self.sorteio("aberturas_live", sac.ABERTURAS)], riso=True)
 
     async def do_palco(self, m):
@@ -312,7 +362,7 @@ class MotorLive(sv.Motor):
         cota = self.codex._cota[0] if self.codex._cota else None
         return {"modo": self.modo, "pronto": self.pronto, "palco": len(self.clientes), "estado": self.estado_atual, "falando": bool(self.pendentes), "atual": self.atual,
                 "fila": filas[:25], "na_fila": len(filas), "duvidas": duvidas, "eventos": list(self.eventos)[:30], "ditas": list(self.ditas)[:12], "conta": self.fila.conta,
-                "presentes": self.presentes.total, "tema": self.tema, "cena_sim": self.simulador.cena, "bloqueados": len(self.fila.bloqueados),
+                "presentes": self.presentes.total, "tema": self.tema, "sortear": self.sortear_min, "sorteio_em": max(0, round(self.ultimo_sorteio + self.sortear_min * 60 - agora)) if self.sortear_min else None, "cena_sim": self.simulador.cena, "bloqueados": len(self.fila.bloqueados),
                 "ia": {"conectada": self.conectada, "usar": self.usar_ia, "cota": cota, "limite": cx.LIMITE, "ultima_hora": sum(agora - x < 3600 for x in self.ia_em),
                        "por_minuto": round(60 / self.intervalo_ia, 2), "tokens": self.tokens}}
 
@@ -362,6 +412,8 @@ class MotorLive(sv.Motor):
             self.a_dizer.append(("", [str(m.get("acao"))]))
         elif f == "tema":
             self.tema = " ".join(str(m.get("texto", "")).split())[:160]
+        elif f == "sortear":
+            self.sortear_min = max(0., min(60., float(m.get("minutos") or 0)))
         elif f == "ia":
             self.usar_ia = bool(m.get("usar"))
         elif f == "simular":
@@ -373,6 +425,8 @@ class MotorLive(sv.Motor):
         elif f == "comentario_teste":
             await self.mandar(tipo="live", simulacao=True)
             self.receber({"tipo": "comentario", "uid": "teste:" + str(m.get("nome")), "apelido": str(m.get("nome") or "Teste"), "texto": str(m.get("texto", ""))})
+            if m.get("presente"):
+                self.receber({"tipo": "presente", "uid": "teste:" + str(m.get("nome")), "apelido": str(m.get("nome") or "Teste"), "presente": "Rose", "quantidade": 1, "fim": True})
 
     async def ws_painel(self, req):
         if not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", req.headers.get("Origin", "")):

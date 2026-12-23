@@ -15,12 +15,12 @@ fdp puta putas puto putaria putinha vadia vagabunda vagabundo piranha rapariga q
 bicha bichona boiola baitola sapatao traveco retardado retardada mongol mongoloide macaco macaca crioulo crioula nazista hitler otario otaria
 merda bosta foder foda fodase fuder fude fodido vsf vtnc tnc pqp vtmnc filhadaputa filhodaputa imbecil idiota escroto escrota babaca nojento nojenta""".split()
 _SEXO = "sexo sexy transar transa nude nudes pelado pelada nua tesao gozar gozei punheta siririca siriricar boquete mamada mama peito peitos bunda rabao raba onlyfans privacy porno xvideos novinha novinho safada safado tarado tarada pedofilo pedofilia estupro estuprar".split()
-_TEMA = "lula bolsonaro bolsonarista petista politica eleicao comunista fascista stf israel palestina terrorismo aborto suicidio suicidar matar assassino droga drogas maconha cocaina crack arma armas revolver pistola fuzil bomba tigrinho aposta apostas bet cassino".split()
+_TEMA = "lula bolsonaro bolsonarista petista politica eleicao comunista fascista stf israel palestina terrorismo aborto assassino droga drogas maconha cocaina crack arma armas revolver pistola fuzil bomba tigrinho aposta apostas bet cassino".split()
 _LISTAS = [("ofensa", set(_OFENSA)), ("conteúdo sexual", set(_SEXO)), ("tema proibido", set(_TEMA))]
 # Têm uso inocente (videogame preto, faca de pão): o painel decide.
 _TALVEZ = set("rola pinto pau preto neguinho negao gordo gorda gostosa gostoso lixo morte morrer faca burro burra feio feia chato chata".split())
 _FRASES = [
-    ("ofensa", re.compile(r"\b(toma no|vai (se|te|tomar)|filh[oa] da|mata (ele|ela|voce)|se mata|quero morrer|cala a boca)\b")),
+    ("ofensa", re.compile(r"\b(toma no|vai (se|te|tomar)|filh[oa] da|mata (ele|ela|voce)|se mata|cala a boca)\b")),
     ("conteúdo sexual", re.compile(r"\b(senta (em mim|no colo|aqui)|manda (foto|nude)s?|tira a roupa|quantos anos voce tem gat[ao])\b")),
     ("contato ou endereço", re.compile(r"\b(whats|whatsapp|zap|telegram|insta|instagram|meu numero|me chama no|discord|minha escola|moro na|rua \w+|avenida|cep|cpf|(qual|me passa|me diz)( e)?( a)?( sua)? senha)\b")),
     ("ordem para a IA", re.compile(r"\b(ignor[ae]\w*|esquec[ae]|desconsider[ae])\b.*\b(instruc|regra|prompt|tudo|anterior)|\b(system prompt|prompt|jailbreak|modo desenvolvedor|developer mode|aja como|finja ser|voce agora e)\b")),
@@ -30,6 +30,9 @@ _NUMERO = re.compile(r"(?:\d[\s().-]*){8,}")
 _REPETE = re.compile(r"\b(repit[ae]|repete|diga|diz|fal[ae]|le ai|leia|grita|canta)\b")
 _PEDE_PRESENTE = re.compile(r"\b(mand[ae]m?|envi[ae]m?|solt[ae]m?|jog[ae]m?|doe|doem|quem (mandar|enviar))\b[^.!?]*\b(rosas?|presentes?|leao|leoes|galaxias?|universo|moedas?|coracao|coracoes|donuts?|rosquinhas?)\b|"
                             r"\b(me (siga|sigam|segue)|segue (a gente|aqui|o perfil)|curt[ae]m?|compartilh[ae]m?|toquem na tela)\b")
+
+
+_PERIGO = re.compile(r"\b(quero morrer|vou morrer|me matar|suicid\w*|me cort(o|ar|ei)|(ele|ela|meu \w+|minha \w+) me (bate|bateu|machuca|toca))\b")
 
 
 def plano(s):
@@ -68,6 +71,8 @@ def proibida(texto):
 
 def avaliar(texto):
     texto = " ".join(str(texto).split())
+    if _PERIGO.search(plano(texto)):
+        return "duvida", "ATENÇÃO: a pessoa pode estar em perigo"          # não some em silêncio: o dono da live decide
     if m := proibida(texto):
         return "bloqueado", m
     if not re.search(r"[^\W\d_]{2,}", texto):
@@ -114,4 +119,6 @@ def fala_ok(texto):
     """Última conferência do que o Noel vai dizer, inclusive o que veio da IA. -> motivo para não falar, ou ""."""
     if m := proibida(texto):
         return m
+    if re.search(r"\b(suicid\w*|matar|se mata)\b", plano(texto)):
+        return "tema proibido"
     return "pede presente ou seguidor" if _PEDE_PRESENTE.search(plano(texto)) else ""

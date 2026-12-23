@@ -1,4 +1,6 @@
-"""Quem o Noel atende agora. Cada pessoa tem um comentário na fila e a própria conversa guardada."""
+"""Quem o Noel atende. Responde quem mandou presente; dos outros comentários, só um sorteado de tempos em tempos.
+Cada pessoa tem um comentário na fila e a própria conversa guardada."""
+import random
 import re
 import time
 from collections import OrderedDict, deque
@@ -6,8 +8,8 @@ from collections import OrderedDict, deque
 import filtro
 
 VALIDADE = 120.          # comentário mais velho que isso já perdeu a graça
-EM_CONVERSA = 90.        # tempo em que a pessoa ainda é "a que está conversando"
-SEGUIDAS = 3             # respostas seguidas para a mesma pessoa quando há gente esperando
+DIREITO = 240.           # depois do presente, por quanto tempo os comentários da pessoa são respondidos
+RESPOSTAS = 3            # e quantos deles, no máximo
 MAXIMO = 60
 
 
@@ -19,6 +21,8 @@ class Pessoa:
         self.respondida = -1e9                   # quando o Noel falou com ela pela última vez
         self.perguntou = False                   # o Noel terminou com uma pergunta: vale esperar a resposta
         self.vezes = 0
+        self.guardado = None                     # último comentário aceito: o presente pode chegar depois dele
+        self.presente, self.direito_ate, self.direitos = "", -1e9, 0
 
 
 class Fila:
@@ -29,8 +33,6 @@ class Fila:
         self.duvidas = OrderedDict()             # n -> comentário que só o painel libera
         self.bloqueados = set()
         self.n = 0
-        self.ultimo = None                       # uid da última pessoa atendida
-        self.seguidas = 0
         self.conta = dict(recebidos=0, bloqueados=0, repetidos=0, velhos=0, respondidos=0)
 
     def pessoa(self, uid, apelido=""):
@@ -54,62 +56,74 @@ class Fila:
             self.conta["bloqueados"] += sit == "bloqueado"
             return sit, motivo
         self.n += 1
-        c = {"n": self.n, "uid": uid, "texto": texto[:220], "quando": self.agora(), "motivo": motivo, "iguais": 0, "ja": False}
-        self.pessoa(uid, apelido)
+        c = {"n": self.n, "uid": uid, "texto": texto[:220], "quando": self.agora(), "motivo": motivo, "iguais": 0, "ja": False, "pres": ""}
+        p = self.pessoa(uid, apelido)
+        if self.tem_direito(p):
+            c["pres"] = p.presente
         if sit == "duvida":
             self.duvidas[self.n] = c
             while len(self.duvidas) > 12:
                 self.duvidas.popitem(last=False)
             return sit, motivo
+        p.guardado = c
         chave = re.sub(r"\W+", "", filtro.plano(texto))
         for x in self.itens.values():
-            if re.sub(r"\W+", "", filtro.plano(x["texto"])) == chave:
-                x["iguais"] += x["uid"] != uid
+            if re.sub(r"\W+", "", filtro.plano(x["texto"])) == chave and x["uid"] != uid and not c["pres"]:
+                x["iguais"] += 1
                 self.conta["repetidos"] += 1
                 return "repetido", "igual a outro"
         velho = next((x for x in self.itens.values() if x["uid"] == uid), None)
         if velho:                                # mandou em pedaços: fica o mais novo, no lugar do antigo
             junto = f"{velho['texto']} {texto}"
-            velho.update(texto=junto if len(junto) <= 140 and self.agora() - velho["quando"] < 12 else texto[:220], quando=self.agora())
+            velho.update(texto=junto if len(junto) <= 140 and self.agora() - velho["quando"] < 12 else texto[:220], quando=self.agora(), pres=c["pres"] or velho["pres"])
+            p.guardado = velho
             return "ok", ""
         self.itens[self.n] = c
         while len(self.itens) > MAXIMO:
-            self.itens.pop(min(self.itens, key=lambda n: (self.itens[n]["ja"], self.nota(self.itens[n]), n)))
+            self.itens.pop(min(self.itens, key=lambda n: (self.itens[n]["ja"], bool(self.itens[n]["pres"]), n)))
             self.conta["velhos"] += 1
         return "ok", ""
 
     def limpar(self):
         for grupo in (self.itens, self.duvidas):
-            for n in [n for n, c in grupo.items() if self.agora() - c["quando"] > VALIDADE and not c["ja"]]:
+            for n in [n for n, c in grupo.items() if self.agora() - c["quando"] > (DIREITO if c["pres"] else VALIDADE) and not c["ja"]]:
                 del grupo[n]
                 self.conta["velhos"] += 1
 
-    def nota(self, c):
-        """Quem já conversa > pergunta > gente nova. Presente não entra na conta."""
-        p, t = self.pessoas[c["uid"]], filtro.plano(c["texto"])
-        s = 0
-        if self.agora() - p.respondida < EM_CONVERSA:
-            s += 8 if p.perguntou else 3
-        elif not p.vezes:
-            s += 2
-        if "?" in t or re.match(r"(papai )?(noel )?(cade|quando|quem|como|por ?que|qual|onde|voce|vc)\b", t):
-            s += 2
-        if re.search(r"\b(ganhei|pedi|queria|veio|reclama|meia|presente|noel)\b", t):
-            s += 2
-        s += min(2, c["iguais"]) - (3 if len(t.split()) < 2 else 0)
-        return s + min(2., (self.agora() - c["quando"]) / 40)     # quem espera sobe devagar
+    def tem_direito(self, p):
+        return p.direitos > 0 and self.agora() < p.direito_ate
 
-    def proximo(self):
+    def presenteou(self, uid, apelido, presente):
+        """Mandou qualquer presente: o comentário que já tinha escrito e os próximos passam a ser respondidos."""
+        p = self.pessoa(uid, apelido)
+        p.presente, p.direito_ate, p.direitos = presente, self.agora() + DIREITO, RESPOSTAS
+        c = p.guardado
+        if c and self.agora() - c["quando"] < DIREITO and uid not in self.bloqueados:
+            c["pres"] = presente
+            self.itens[c["n"]] = c
+
+    def espera_presente(self):
+        return any(c["pres"] or c["ja"] for c in self.itens.values())
+
+    def proximo(self, sortear=False):
+        """Liberado no painel > quem mandou presente, por ordem de chegada > um qualquer, se for hora de sortear."""
         self.limpar()
-        if not self.itens:
+        quem = [c for c in self.itens.values() if c["ja"]] or [c for c in self.itens.values() if c["pres"]]
+        if quem:
+            c = min(quem, key=lambda c: c["n"])
+        elif sortear and self.itens:
+            quem = list(self.itens.values())
+            # Sorteio de verdade; só evita "oi" solto e quem já foi atendido há pouco, quando há outros.
+            for bom in (lambda c: len(c["texto"].split()) > 1, lambda c: self.agora() - self.pessoas[c["uid"]].respondida > 600):
+                quem = [c for c in quem if bom(c)] or quem
+            c = {**random.choice(quem), "sorteado": True}
+        else:
             return None
-        quem = list(self.itens.values())
-        if self.seguidas >= SEGUIDAS and any(c["uid"] != self.ultimo for c in quem):
-            quem = [c for c in quem if c["uid"] != self.ultimo or c["ja"]]
-        c = max(quem, key=lambda c: (c["ja"], self.nota(c), -c["n"]))
-        del self.itens[c["n"]]
-        self.seguidas = self.seguidas + 1 if c["uid"] == self.ultimo else 1
-        self.ultimo = c["uid"]
+        self.itens.pop(c["n"], None)
+        p = self.pessoa(c["uid"])
+        p.guardado = None
+        if c["pres"]:
+            p.direitos -= 1
         self.conta["respondidos"] += 1
         return c
 
@@ -139,6 +153,6 @@ class Fila:
         def v(c):
             p = self.pessoas[c["uid"]]
             return {"n": c["n"], "uid": c["uid"], "apelido": p.apelido, "nome": p.nome, "texto": c["texto"], "motivo": c["motivo"],
-                    "iguais": c["iguais"], "ha": round(self.agora() - c["quando"]), "ja": c["ja"]}
-        ordem = sorted(self.itens.values(), key=lambda c: (c["ja"], self.nota(c), -c["n"]), reverse=True)
+                    "iguais": c["iguais"], "pres": c["pres"], "ha": round(self.agora() - c["quando"]), "ja": c["ja"]}
+        ordem = sorted(self.itens.values(), key=lambda c: (not c["ja"], not c["pres"], c["n"]))
         return [v(c) for c in ordem], [v(c) for c in self.duvidas.values()]

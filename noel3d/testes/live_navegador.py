@@ -62,6 +62,11 @@ async def principal():
                     await asyncio.sleep(.4)
                 print(f"palco aberto em {time.time() - t0:.1f}s")
             painel = await s.ws_connect(BASE + "/painel/ws", headers={"Origin": BASE})
+
+            async def escoar():                              # sem ler, o servidor derruba a ligação por falta de resposta
+                async for _ in painel:
+                    pass
+            escoa = asyncio.create_task(escoar())
             for seg, comando, foto in passos:
                 if isinstance(comando, str):
                     await cmd("Runtime.evaluate", expression=comando)      # texto: roda direto na página
@@ -74,7 +79,7 @@ async def principal():
             if "painel" not in URL:
                 print("fluidez", (await cmd("Runtime.evaluate", expression="JSON.stringify(palco.medidas)"))["result"].get("value"))
             print("erros na página:", erros or "nenhum")
-            leitor.cancel(); await painel.close(); await cdp.close()
+            leitor.cancel(); escoa.cancel(); await painel.close(); await cdp.close()
     finally:
         ch.kill()                                            # só o navegador que este teste abriu
 

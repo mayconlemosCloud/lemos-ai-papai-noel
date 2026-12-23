@@ -172,7 +172,7 @@ def reacao(rajadas, sorteio):
         "galaxia": ("galaxia", "surpreso", ["neve:on", "gesto:dancar", A("confete")]),
         "carro": ("carro", "surpreso", ["presente:carro esportivo:Trenó novo", A("confete")]),
         "leao": ("leao", "surpreso", ["gesto:comemorar", "neve:on", A("confete")]),
-        "universo": ("universo", "surpreso", ["presente:treno:Trenó espacial", "neve:on", A("confete")]),
+        "universo": ("universo", "surpreso", ["neve:on", A("confete")]),
     }.get(k) or (("pequeno", "alegre", ["gesto:acenar"]) if v < 99 else ("medio", "alegre", ["gesto:comemorar"]) if v < GRANDE else
                  ("grande", "alegre", ["gesto:dancar", A("confete")]) if v < 5000 else ("enorme", "surpreso", ["neve:on", "gesto:dancar", A("confete")]))
     # Muitos presentes baratos somando bastante também ganham festa.
