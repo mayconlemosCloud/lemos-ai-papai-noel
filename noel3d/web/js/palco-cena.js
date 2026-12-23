@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { ruido } from './noel.js';
+import { lerMalhas, usarMalhas, ligarMalhas } from './malhas.js';
 
 export const carregador = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const TX = new T.TextureLoader();
@@ -41,8 +42,11 @@ function vidroLeve(m, M) {
   M.customProgramCacheKey = () => 'vidroLeve';
 }
 
+// todo modelo entra por aqui: carrega junto as versões leves da malha
+export async function modelo(url) { const [q, x] = await Promise.all([carregador.loadAsync(url), lerMalhas(url)]); usarMalhas(q, x); return q; }
+
 export async function peca(url, o = {}) {
-  const g = (await carregador.loadAsync(url)).scene; g.traverse(m => {
+  const g = (await modelo(url)).scene; g.traverse(m => {
     if (!m.isMesh) return; m.castShadow = o.sombra !== false; m.receiveShadow = true; const M = m.material; M.envMapIntensity = .8;
     if (M.transmission) vidroLeve(m, M);
     if (o.rico) M.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.45);diffuseColor.rgb=max(c,0.)*mix(.45,1.,l);}'); };
@@ -157,7 +161,7 @@ export async function montarCena(cena, renderer, avanco = () => { }) {
   // pátio
   const renas = []; for (const [i, a] of [[8.35, -.35, -.55, 1], [9.75, -1.25, -.25, 1.08], [6.05, -1.55, .5, .98]].entries()) itens.push(peca(I('reindeer'), { p: [a[0], 0, a[1]], g: a[2], e: a[3] }).then(q => { vivifica(q, i * 3.3 + 1, tempo); renas.push(q); add(q); }));
   p(I('realistic-santa-sleigh'), { p: [11.6, 0, -1.3], g: -.35, e: 1.2 }); p(I('reindeer-stable'), { p: [8.4, 0, -9.2], g: .05, e: .85, rico: 1 }); p(I('christmas-lamp-post'), { p: [7.0, 0, -2.6], rico: 1 }); p(I('realistic-snowman'), { p: [5.75, 0, -3.6], g: .3 }); p(I('snowy-cabin'), { p: [-2.5, .2, -13], g: .3, rico: 1 });
-  itens.push(peca(I('snowy-pine-tree'), { rico: 1 }).then(q => { for (const [X, Z, e] of [[-1.2, -15, .8], [2.6, -17, 1], [-4, -18, .9], [4.9, -7.4, .6], [15, -5, 1.05], [13.6, -8, 1.2], [17, -9, 1.3], [4.6, -13, 1.1], [.6, -22, 1.1], [20, -6, 1.2], [-6, -11, 1.3], [11.5, -15, 1.5]]) { const c = q.clone(); c.position.set(X, Math.max(0, -Z - 9) * .11 - .05, Z); c.scale.setScalar(e); c.rotation.y = rnd(0, 6); c.traverse(m => m.castShadow = false); add(c); } }));
+  itens.push(peca(I('snowy-pine-tree'), { rico: 1 }).then(q => { for (const [X, Z, e] of [[-1.2, -15, .8], [2.6, -17, 1], [-4, -18, .9], [4.9, -7.4, .6], [15, -5, 1.05], [13.6, -8, 1.2], [17, -9, 1.3], [4.6, -13, 1.1], [.6, -22, 1.1], [20, -6, 1.2], [-6, -11, 1.3], [11.5, -15, 1.5]]) { const c = q.clone(); c.position.set(X, Math.max(0, -Z - 9) * .11 - .05, Z); c.scale.setScalar(e); c.rotation.y = rnd(0, 6); c.traverse(m => m.castShadow = false); ligarMalhas(c); add(c); } }));
   let k = 0; const falhas = []; await Promise.all(itens.map(i => i.catch(e => falhas.push(String(e))).then(() => avanco(.35 + .55 * ++k / itens.length)))); if (falhas.length) console.error('peças ausentes', falhas);
   // luzinhas: árvore, vigas e porta
   const pts = [], cor = [], pal = [[1, .62, .2], [1, .75, .4], [1, .25, .12], [.3, .8, .4], [.4, .6, 1]]; const luz = (a, b, c, i) => { pts.push(a, b, c); cor.push(...pal[i ?? (Math.random() * 5 | 0)]); };
