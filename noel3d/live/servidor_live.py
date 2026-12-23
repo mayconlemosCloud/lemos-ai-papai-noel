@@ -80,7 +80,7 @@ class MotorLive(sv.Motor):
         self.agradeceu = 0                                   # agradecimentos seguidos
         self.ultimo_publico = self.ultimo_fim = self.ultima_vinda = relogio()
         self.sozinho_n, self.tipo_antes, self.pausa = 0, "", 2.
-        self.sortear_min = 3.                                # de quantos em quantos minutos pega um comentário qualquer; 0 = nunca
+        self.sortear_min = 1.                                # de quantos em quantos minutos pega um comentário qualquer; 0 = nunca
         self.ultimo_sorteio = relogio()
         self.musica_fundo = {"ligada": True, "volume": 50}   # toca no palco, sempre abaixo da voz
         self.ver_menu = False                                # lista nossa na tela: desligada desde a restrição do TikTok (23/12/2026, "engajamento artificial")
@@ -147,7 +147,13 @@ class MotorLive(sv.Motor):
                 if sit in ("ok", "repetido"):
                     p = self.fila.pessoa(uid, ap)
                     p.cidade = voo.achar_cidade(str(e["texto"])[:500]) or p.cidade
-                    if self.viajantes.ouviu(uid, str(e["texto"])[:500]):     # era a resposta do passeio: não vira outra conversa
+                    vai = self.viajantes.ouviu(uid, str(e["texto"])[:500])
+                    if not vai and self.modo == "conversa" and (lugar := voo.cidade_do_convite(str(e["texto"])[:500])):
+                        p.cidade = lugar
+                        if vai := self.viajantes.convidar(uid, p.nome, lugar, relogio()):
+                            reg("live", "embarcou", quem=p.nome, situacao="comentou a cidade")
+                            asyncio.create_task(self.mandar(tipo="live", preparar=1))
+                    if vai:                                  # era a cidade do passeio: não vira outra conversa
                         self.fila.itens = type(self.fila.itens)((n, c) for n, c in self.fila.itens.items() if c["uid"] != uid)
                         p.guardado = None
                 self._evento("comentario", ap, e.get("texto", ""), sit, motivo)
@@ -310,6 +316,11 @@ class MotorLive(sv.Motor):
             self.dizer([self.sorteio("com_renas", sac.COM_RENAS)])
             return
         fala = self.passeios == 1 or (self.sozinho_n % 4 == 1 if quieto > DESCANSA else self.sozinho_n % 4 != 0)
+        if self.sozinho_n % 4 == 0 and quieto <= DESCANSA:   # de vez em quando puxa conversa, sem falar de presente
+            t, em, a = self.sorteio("puxa", sac.PUXA)
+            self.dizer([(t, em, ["ir:centro", *a] if self.cena.lugar != "centro" else a)])
+            self.pausa = 9.                                  # dá tempo de a pessoa escrever
+            return
         if not fala:                                         # nem toda pausa pede fala: às vezes ele só faz um gesto
             self.ultimo_fim = agora
             asyncio.create_task(self._so_agir(self.sorteio("mudo_longe", sac.MUDO_PASSEIO) if longe else self.sorteio("mudo", sac.MUDO)))

@@ -123,6 +123,18 @@ f1, f2 = _F(), _F(); b = ("b", "alegre", ["presente:bolo:x"])
 for f, m in ((f1, ("r", "alegre", [])), (f2, ("r", "alegre", ["presente:bola:y"]))):
     c = brinde.ComBrinde(f, b); c.put_nowait(m); c.put_nowait(("", False)); c.put_nowait(None)
 ve("sorteado: um presente, nem zero nem dois", f1 == [("r", "alegre", []), b, ("", False), None] and len(f2) == 3, (f1, f2))
+# convite para comentar: a cidade no comentário vira passeio, sem presente
+import voo
+for t, c in (("Recife", "Recife"), ("niterói rj", "Niterói"), ("sou de Curitiba", "Curitiba"), ("feliz natal", None), ("adorei a live", None), ("quero uma bola de futebol pro meu filho", None)):
+    a = voo.cidade_do_convite(t); ve(f"convite: '{t}'", (a and a["nome"]) == c, a)
+async def _vai():
+    import servidor_live as sl
+    m = sl.MotorLive(); m.modo = "conversa"
+    for u, t in (("a", "Recife"), ("a", "Curitiba"), ("b", "sou de Niterói"), ("c", "Manaus"), ("d", "adorei")):
+        m.receber({"tipo": "comentario", "uid": u, "apelido": "Ana", "texto": t})
+    return [v["lugar"]["nome"] for v in m.viajantes.lista], [c["texto"] for c in m.fila.itens.values()]
+r = asyncio.run(_vai()); ve("um voo por pessoa, dois na espera, o resto vira conversa", r == (["Recife", "Niterói"], ["Curitiba", "Manaus", "adorei"]), r)
+ve("quem puxa conversa não fala de presente nem de seguidor", not [f for f in sac.PUXA if fi.fala_ok(f[0]) or re.search(r"presente|curt|segu|moeda", fi.plano(f[0]))])
 # passeio de trenó
 import voo
 for t, q, c in (("sou de Niterói RJ", 0, "Niterói"), ("moro em bh", 0, "Belo Horizonte"), ("Campina Grande", 1, "Campina Grande"), ("aqui é de São Paulo!!", 0, "São Paulo"), ("oi papai noel feliz natal", 1, None),

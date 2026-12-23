@@ -261,6 +261,15 @@ SOZINHO = [
     ("descanso", [("Vou sentar um pouquinho. Férias, dia um: três reclamações e nenhuma soneca.", "carinhoso", ["ir:poltrona"])]),
     ("descanso", [("Que lareira boa. É a única chaminé em que eu não preciso entrar.", "carinhoso", ["ir:lareira"])]),
 ]
+# Puxa conversa. Nunca fala de presente do TikTok, curtida ou seguidor, e só promete o que acontece de verdade.
+PUXA = [("De que cidade você tá me vendo? Escreve aí, que o trenó tá com o motor quente!", "curioso", ["gesto:chamar"]),
+        ("Me conta a sua cidade! Se as renas toparem, eu passo aí agora.", "alegre", ["gesto:apontar"]),
+        ("Quero dar uma volta de trenó e não sei para onde. Escreve a sua cidade e me ajuda!", "alegre", ["gesto:pensar"]),
+        ("Como foi o seu Natal? Pode reclamar, que hoje eu tô pago para ouvir. Aliás, nem pago.", "carinhoso", []),
+        ("Panetone com passas ou sem passas? Pensa bem, que isso já separou família.", "curioso", ["gesto:pensar"]),
+        ("Qual foi a coisa mais estranha que apareceu embaixo da sua árvore? Aqui foi um duende dormindo.", "riso", []),
+        ("Rabanada ou pudim? Eu respondo os dois, mas quero saber de você.", "alegre", []),
+        ("Tem alguém aí ou eu tô contando piada para a lareira? Ela ri, mas é estalo.", "riso", ["gesto:acenar"])]
 MUDO = [["gesto:pensar"], ["gesto:acenar"], ["neve:on"], ["neve:off"], ["gesto:rir"], ["gesto:chamar"]]
 MUDO_PASSEIO = [["ir:lareira"], ["ir:poltrona"], ["ir:centro"], ["ir:arvore"], ["ir:bancada"], ["ir:renas"], ["gesto:pensar"]]
 CHEGOU = [("{ns}, sejam bem-vindos! Peguem uma senha e uma cadeira.", "alegre", ["gesto:acenar"]), ("Chegou gente! {ns}, o balcão de reclamações é aqui mesmo.", "alegre", ["gesto:chamar"])]
@@ -393,10 +402,11 @@ class RoteiroSAC:
 
 
 ABERTURAS, VOLTA, REGRAS, LISTA, SEM3D, COR, QUE_COR, FECHA, IGUAIS, PESCA, COM_RENAS, SOZINHO, CHEGOU = map(soltar, (ABERTURAS, VOLTA, REGRAS, LISTA, SEM3D, COR, QUE_COR, FECHA, IGUAIS, PESCA, COM_RENAS, SOZINHO, CHEGOU))
+PUXA = soltar(PUXA)
 SEGUE = {k: soltar(v) for k, v in SEGUE.items()}
 ESPERA, FALHA = [[filtro.soltar(t) for t in l] for l in (ESPERA, FALHA)]
 
 
 def fixas():
     """Falas sem nome dentro: ficam gravadas e saem sem espera."""
-    return ([f[0] for f in ABERTURAS] + ESPERA + FALHA + [f[0] for f in VOLTA + PESCA + COM_RENAS] + [f[0] for _, fs in SOZINHO for f in fs])
+    return ([f[0] for f in ABERTURAS] + ESPERA + FALHA + [f[0] for f in VOLTA + PESCA + COM_RENAS + PUXA] + [f[0] for _, fs in SOZINHO for f in fs])

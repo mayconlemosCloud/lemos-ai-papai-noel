@@ -47,9 +47,14 @@ def achar_cidade(texto, perguntou=False):
     return None
 
 
+def cidade_do_convite(texto):
+    """A tela convida a escrever a cidade: comentário curto ("Recife", "Niterói RJ") já vale como resposta."""
+    return achar_cidade(texto, len(texto.split()) <= 5)
+
+
 class Viajantes:
     def __init__(self):
-        self.lista, self.voltou = [], -1e9
+        self.lista, self.voltou, self.ja_foi = [], -1e9, set()
 
     def livre(self, agora):
         return agora - self.voltou >= PAUSA
@@ -61,6 +66,13 @@ class Viajantes:
         primeiro = self.livre(agora) and not self.lista
         self.lista.append({"uid": uid, "nome": nome, "lugar": lugar, "prazo": agora + PRAZO})
         return ("voa" if lugar else "pergunta") if primeiro else "proximo"
+
+    def convidar(self, uid, nome, lugar, agora):
+        """Quem comentou a cidade, sem presente nenhum: um voo por pessoa, e no máximo dois na espera."""
+        if uid in self.ja_foi or len(self.lista) >= 2 or not self.entrar(uid, nome, lugar, agora):
+            return False
+        self.ja_foi.add(uid)
+        return True
 
     def ouviu(self, uid, texto):
         v = next((v for v in self.lista if v["uid"] == uid and not v["lugar"]), None)
