@@ -53,17 +53,20 @@ PARA_ELE = re.compile(r"\bnoel\b|\b(para|pare|parar|desliga|desligar|chega|troca
 
 
 class Motor:
-    def __init__(self, simulado=False, microfone=True, whisper=None, fonte=None, onde_voz=None, base=None, casa=None):
+    def __init__(self, simulado=False, microfone=True, whisper=None, fonte=None, onde_voz=None, base=None, casa=None, leve=False):
         self.simulado, self.microfone, self.fonte = simulado, microfone, fonte
         self.clientes = set()
         self.tvs = set()                          # telas que são só TV: mostram e tocam; o microfone fica no celular
         self.base = base                          # modo servidor: a visita usa a voz e a escuta que já estão carregadas
         self.caixa = {"c": None}                  # código da conversa nos registros
         self.som_do_navegador = None              # modo servidor: por aqui entra a voz da pessoa
-        if not base:
+        if leve:                                  # servidor simples, sem placa de vídeo
+            whisper, onde_voz = whisper or "cpu", onde_voz or "cpu"
+            imagens.DESCANSA = 120
+        elif not base:
             vz.preparar_gpu()
-        self.voz = base.voz if base else vz.Voz(4, onde_voz)
-        self.transcritor = base.transcritor if base else es.Transcritor(whisper)
+        self.voz = base.voz if base else vz.Voz(2 if leve else 4, onde_voz)
+        self.transcritor = base.transcritor if base else es.Transcritor(whisper, threads=2 if leve else 4)
         self.codex = cx.Codex(casa or AQUI.parent / ".conta")      # login feito pela tela, separado do Codex do computador
         self.conectada = False
         self.luna = cb.Luna(self.codex)
@@ -1002,6 +1005,7 @@ def principal():
     p.add_argument("--whisper", choices=["cpu", "cuda"])
     p.add_argument("--voz", choices=["cpu", "cuda"])
     p.add_argument("--servidor", action="store_true", help="cada pessoa que abrir o endereço tem o seu Papai Noel, com o microfone e o login dela")
+    p.add_argument("--leve", action="store_true", help="sem placa de vídeo e com menos memória: mesma escuta e mesma voz, recorte carregado só quando precisa")
     p.add_argument("--endereco", action="append", default=[], help="nome pelo qual as pessoas acessam (ex.: noel.exemplo.com.br)")
     a = p.parse_args()
     for s in (sys.stdout, sys.stderr):
@@ -1010,11 +1014,11 @@ def principal():
     abrir_registro(opcoes=vars(a), python=sys.version.split()[0])
     vigiar_computador()
     if a.servidor:
-        m = Motor(a.simulado, False, a.whisper, onde_voz=a.voz)
+        m = Motor(a.simulado, False, a.whisper, onde_voz=a.voz, leve=a.leve)
         m.so_escuta = True
         casa = visitas.Visitas(lambda pasta: Motor(a.simulado, base=m, casa=pasta), WEB, m, a.endereco)
     else:
-        m, casa = Motor(a.simulado, not a.sem_microfone, a.whisper, onde_voz=a.voz), None
+        m, casa = Motor(a.simulado, not a.sem_microfone, a.whisper, onde_voz=a.voz, leve=a.leve), None
     try:
         web.run_app(m.app(casa), host="127.0.0.1", port=a.porta, print=None, shutdown_timeout=2)
     except OSError as e:

@@ -119,3 +119,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Testado simulando acesso de fora (dois navegadores limpos, nome `noel.teste`): duas conversas ao mesmo tempo, sem mistura. Falha vista: "Ana" virou "Renas" na escuta.
 - Sem placa de vídeo, aquecido, neste notebook: escuta small 2,0 a 2,5 s, base 0,65 a 0,8 s (erra mais); voz cerca de 1,25 s. Não precisa de placa para começar. A medição anterior (3 a 8 s) foi feita com o computador ocupado.
 - `/conversas` fica fechado no modo servidor. Falta: aviso de privacidade, limite de uso, empacotar para Linux.
+
+## Mais leve, sem piorar (23/12/2026)
+- Regra do usuário: otimizar não pode reduzir qualidade; preferir o aparelho da pessoa.
+- `--leve`: sem placa de vídeo, mesma voz e mesma escuta (small); o recortador de fotos sai da memória após 2 min sem uso.
+- Recusados por medição: escuta base (erra mais), voz int8 (mais lenta, quase o mesmo tamanho), janela de 15 s (sem ganho).
+- Dica da escuta com nomes: "Ana" deixou de virar "Renas"; 12 de 14 frases certas contra 11 antes; ruído continua sem gerar texto.
+- Reconhecimento de fala do próprio navegador: não deu texto no Chrome/Edge automáticos; falta testar em celular real.

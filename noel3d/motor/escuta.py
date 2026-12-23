@@ -25,7 +25,7 @@ FIM_INCOMPLETA = 50               # 1,60 s: criança pensando no meio da frase
 MAXIMO = 620                      # ~20 s
 
 DICA_CURTA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Quer ver as renas? Sim!"
-DICA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Quer ver as renas? Sim! Quero um PlayStation 5, PlayStation 4, Xbox, Nintendo Switch, bicicleta ou boneca."
+DICA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Meu nome é Ana. Eu me chamo João. Quer ver as renas? Sim! Quero um PlayStation 5, PlayStation 4, Xbox, Nintendo Switch, bicicleta ou boneca."
 
 _FANTASMA = re.compile(r"amara\.org|legendas? (pela|por)|inscreva-se|obrigad[oa] por assistir|assista (ao|o) v[ií]deo|"
                        r"^\W*(m[úu]sica|aplausos|risos)\W*$|conversa com o papai noel sobre", re.I)
@@ -56,8 +56,8 @@ def valida(texto):
 
 # ----------------------------------------------------------- transcrição
 class Transcritor:
-    def __init__(self, forcar=None):
-        self.forcar = forcar
+    def __init__(self, forcar=None, modelo="small", threads=4):
+        self.forcar, self.modelo, self.threads = forcar, modelo, threads
         self.m = None
         self.onde = None
 
@@ -69,7 +69,7 @@ class Transcritor:
         opcoes = [("cuda", "int8_float16"), ("cpu", "int8")]
         for disp, tipo in [o for o in opcoes if self.forcar in (None, o[0])]:
             try:
-                m = WhisperModel("small", device=disp, compute_type=tipo, cpu_threads=4, local_files_only=True)
+                m = WhisperModel(self.modelo, device=disp, compute_type=tipo, cpu_threads=self.threads, local_files_only=True)
                 self._usar(m, np.zeros(16000, "f4"))      # aquece e prova que as DLLs funcionam
                 self.m, self.onde = m, disp
                 return

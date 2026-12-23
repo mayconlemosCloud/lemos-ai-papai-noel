@@ -21,6 +21,7 @@ UA = {"User-Agent": "Mozilla/5.0 (compatible; brinquedo-educativo/0.1)", "Accept
 VAZIAS = set("um uma uns umas o a os as de do da dos das com para pra pro em no na e que meu minha novo nova grande pequeno pequena".split())
 PROIBIDAS = re.compile(r"\b(arma|armas|revolver|pistola|fuzil|espingarda|metralhadora|municao|faca|punhal|bomba|granada|droga|drogas|maconha|cocaina|cigarro\w*|vape|cerveja\w*|vodka|whisky|cachaca|sex\w*|porn\w*|nu|nua|nude\w*|pelad\w*|erotic\w*|lingerie|calcinha|vibrador|preservativo|camisinha|sangue|cadaver|morto|morta|suicid\w*|nazi\w*)\b")
 _sessao, _trava, _cache, _erros = None, threading.Lock(), {}, []
+DESCANSA, _usado, _vigia = 0, 0., None       # modo leve: segundos sem uso até o recortador sair da memória (0 = fica)
 _fila, _pedidos = ThreadPoolExecutor(1), {}
 
 
@@ -111,21 +112,36 @@ def _baixa(c):
         return None
 
 
+def _descansar():
+    global _sessao, _vigia
+    while True:
+        time.sleep(min(10, DESCANSA))
+        with _trava:
+            if time.monotonic() - _usado > DESCANSA:
+                _sessao = _vigia = None
+                return
+
+
 def carregar():
-    global _sessao
+    global _sessao, _usado, _vigia
     with _trava:
+        _usado = time.monotonic()
         if _sessao is None and MODELO.exists():
             import onnxruntime as ort
             o = ort.SessionOptions()
             o.intra_op_num_threads = 4
             o.enable_cpu_mem_arena = False
             _sessao = ort.InferenceSession(str(MODELO), o, providers=["CPUExecutionProvider"])
+            if DESCANSA and not _vigia:
+                _vigia = threading.Thread(target=_descansar, daemon=True)
+                _vigia.start()
     return _sessao is not None
 
 
 def _recorta(im):
     x = np.asarray(im.resize((1024, 1024), Image.BILINEAR)).astype("f4")
     x = (x / max(x.max(), 1e-6) - .5).transpose(2, 0, 1)[None]
+    carregar()                                                 # pode ter saído da memória
     with _trava:
         m = _sessao.run(None, {_sessao.get_inputs()[0].name: x})[0][0, 0]
     m = np.clip(((m - m.min()) / (np.ptp(m) + 1e-6) - .12) / .76, 0, 1)
