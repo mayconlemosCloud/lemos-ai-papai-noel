@@ -153,3 +153,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Segundo defeito, intermitente (visto no chip AMD): o compressor trava em ~0,5 Mbps e a imagem vira blocos. Usa H.264 perfil alto e `ParaTV.confereImagem` troca de compressor sozinho, em qualquer aparelho (`tv_troca` no diário).
 - Limites: pela lista do Chrome, no máximo 1920x1080 (código do Chromium). Transmitir a própria aba por botão (`cast:0F5096E8`) só é liberado para Google Docs, Meet e YouTube Music.
 - 4K de verdade: só pela página da TV (código), com aparelho forte; não feito. Celular e TV reais ainda não medidos.
+
+## Vidro do lustre leve (23/12/2026)
+- O vidro usava `transmission`, que faz o three.js desenhar a cena inteira outra vez a cada quadro. Trocado por `vidroLeve()` em `noel3d/web/js/palco-cena.js`: mesma textura, cor e máscara, sem o segundo desenho.
+- Medido (1280x720, nível 1): plano aberto de 3,29 para 2,14 milhões de triângulos e de 407 para 272 desenhos; médio de 2,37 para 1,67 milhão. Fotos antes/depois em 6 enquadramentos: só muda um brilho fraco da lâmpada atrás do vidro.
+- Celular: ganho ainda não medido.
+- Próximos, um por vez: webcam no tamanho exibido, cortes na tela do celular, webcam na TV, sombra com malha leve, malhas mais leves, devolver nitidez.

@@ -27,9 +27,24 @@ function caixa(w, h, d, mat, x, y, z, esc = 1, gira = false) {
   const m = new T.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
 }
 
+// Vidro com a mesma conta do three.js, mas sem "transmission": com ela a cena inteira é desenhada outra vez a cada quadro.
+// O fundo passa direto pelo vidro (sem refração), pintado pela cor dele e pela mesma máscara.
+function vidroLeve(m, M) {
+  const mapa = M.transmissionMap, k = M.transmission; M.transmission = 0; M.transmissionMap = null;
+  M.transparent = true; M.depthWrite = false; M.blending = T.CustomBlending; M.blendSrc = T.OneFactor; M.blendDst = T.OneMinusSrcAlphaFactor;
+  m.renderOrder = -1;                                  // antes das luzinhas, como era
+  M.onBeforeCompile = s => {
+    s.uniforms.vidroT = { value: mapa }; s.uniforms.vidroK = { value: k };
+    s.fragmentShader = 'uniform sampler2D vidroT; uniform float vidroK;\n' + s.fragmentShader.replace('#include <transmission_fragment>',
+      `float vT = vidroK${mapa ? ' * texture2D(vidroT, vMapUv).r' : ''}; totalDiffuse *= 1. - vT; diffuseColor.a = 1. - vT * dot(diffuseColor.rgb, vec3(.3333));`);
+  };
+  M.customProgramCacheKey = () => 'vidroLeve';
+}
+
 export async function peca(url, o = {}) {
   const g = (await carregador.loadAsync(url)).scene; g.traverse(m => {
     if (!m.isMesh) return; m.castShadow = o.sombra !== false; m.receiveShadow = true; const M = m.material; M.envMapIntensity = .8;
+    if (M.transmission) vidroLeve(m, M);
     if (o.rico) M.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.45);diffuseColor.rgb=max(c,0.)*mix(.45,1.,l);}'); };
     if (o.estofado) M.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{float l=dot(diffuseColor.rgb,vec3(.333));diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.1,.8,.6),vec3(.34,.022,.026)*l*1.7,smoothstep(.12,.3,l));}'); };
   });
