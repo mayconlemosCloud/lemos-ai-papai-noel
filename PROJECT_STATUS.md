@@ -31,3 +31,8 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Fica só neste computador, fora do git. Contém textos das conversas; nunca áudio ou imagem.
 - Ler: `outputs/Ver-Registro.cmd` (resumo da última sessão).
 - Travamentos já corrigidos com ele: carga da câmera e primeiro desenho passaram para a capa; a luz do presente fica sempre acesa com brilho zero (esconder luz refaz todos os materiais).
+
+## Gravação de vídeo (23/12/2026)
+- Tecla **G** (ou botão "Gravar ou parar", que aparece ao mexer o mouse) grava o palco + voz do Noel + microfone em MP4, em `Vídeos\Papai Noel`. Código: `noel3d/web/js/gravador.js` e rota `/gravacao` em `servidor.py`.
+- Motivo: a Barra de Jogos (Win+G) não captou o microfone nas gravações do usuário.
+- Medido em teste: 1920x1080, ~26 quadros/s no vídeo, palco a 60 qps (modo simulado, sem câmera); microfone real com sinal. Falta conferir a voz do usuário e com a câmera ligada.

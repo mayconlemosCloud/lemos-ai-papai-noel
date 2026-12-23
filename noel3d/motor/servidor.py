@@ -624,6 +624,25 @@ class Motor:
             raise web.HTTPNotFound()
         return web.Response(body=som, content_type="audio/wav", headers={"Cache-Control": "no-store"})
 
+    async def gravacao(self, req):
+        """Junta os pedaços do vídeo que o palco grava. Só o próprio palco pode enviar."""
+        nome, origem = req.match_info["nome"], req.headers.get("Origin", "")
+        if not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", origem):
+            raise web.HTTPForbidden()
+        pasta = Path.home() / "Videos" / "Papai Noel"
+        arq = pasta / f"Papai Noel {nome}"
+        parte = int(req.query.get("parte", "0"))
+        if parte == 0:
+            pasta.mkdir(parents=True, exist_ok=True)
+        if (parte == 0) == arq.exists():
+            raise web.HTTPConflict()                         # nunca escreve por cima de outro vídeo
+        with open(arq, "ab") as f:
+            async for bloco in req.content.iter_chunked(1 << 20):
+                f.write(bloco)
+        if req.query.get("fim"):
+            reg("motor", "video_salvo", arquivo=str(arq), mb=round(arq.stat().st_size / 1e6, 1))
+        return web.json_response({"arquivo": str(arq), "mb": round(arq.stat().st_size / 1e6, 1)})
+
     async def saude(self, req):
         return web.json_response({"pronto": self.pronto, "modo": self.modo, "estado": self.estado_atual, "simulado": self.simulado,
                                   "whisper": self.transcritor.onde, "voz": self.voz.onde, "turnos_ia": self.codex.turnos,
@@ -658,10 +677,11 @@ class Motor:
                 x.cancel()
             await self.codex.fechar()
 
-        a = web.Application(middlewares=[local])
+        a = web.Application(middlewares=[local], client_max_size=1 << 28)
         a.router.add_get("/", raiz)
         a.router.add_get("/ws", self.ws)
         a.router.add_get("/saude", self.saude)
+        a.router.add_post(r"/gravacao/{nome:[0-9_-]+\.(?:mp4|webm)}", self.gravacao)
         a.router.add_get("/audio/{id}.wav", self.audio)
         a.router.add_static("/", WEB)
         a.on_startup.append(ligar)

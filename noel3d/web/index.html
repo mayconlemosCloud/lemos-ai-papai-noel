@@ -37,6 +37,7 @@ body.ativo[data-espelho] #espelho{opacity:1}body[data-espelho=grande] #espelho{w
 #comandos button{font:15px 'Segoe UI',sans-serif;padding:.6em 1em;border:1px solid #fff4;border-radius:6px;background:rgba(8,14,26,.75);color:#fff;cursor:pointer}#comandos button:hover{background:#26344e}
 #previa{position:fixed;z-index:7;left:0;right:0;bottom:0;display:none;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;padding:10px;background:rgba(5,8,15,.72);font:15px "Segoe UI",sans-serif}body.ativo #previa{display:flex}body.ativo:has(#previa){cursor:default}#previa b{margin-right:8px;color:var(--ouro)}#previa button{font:inherit;padding:.5em .9em;border:1px solid #fff4;border-radius:6px;background:#14203a;color:#fff;cursor:pointer}#previa button:hover{background:#2b3f66}body:has(#previa) #comandos{display:none}
 @media (prefers-reduced-motion:reduce){#estado i{animation:none!important}}
+#gravacao{position:fixed;z-index:5;left:50%;top:1.2vw;transform:translateX(-50%);display:none;color:#fff;font:600 max(13px,.9vw)/1 system-ui;padding:.6em .9em;border-radius:.5em;background:#0009}#gravacao::before{content:'';display:inline-block;width:.75em;height:.75em;margin-right:.55em;border-radius:50%;background:#ff3b30}body.gravando #gravacao{display:block}
 </style>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
 </head><body>
@@ -46,7 +47,7 @@ body.ativo[data-espelho] #espelho{opacity:1}body[data-espelho=grande] #espelho{w
 <div id="capa"><h1>Papai Noel<br>está em casa</h1><p>Chegue perto e converse com ele. A imagem da câmera fica só neste notebook.</p><button id="comecar">Entrar na oficina</button></div>
 <div id="carga"><i></i></div>
 <div id="rotulo"></div><div id="ouvido"></div><div id="legenda"></div><div id="estado"><i></i><span></span></div><div id="aviso" role="status"></div>
-<div id="comandos"><button data-tecla="e">Espelho</button><button data-tecla="p">Pausar ou retomar</button><button data-tecla="r">Novo convidado</button></div>
+<div id="gravacao">Gravando</div><div id="comandos"><button data-tecla="g">Gravar ou parar</button><button data-tecla="e">Espelho</button><button data-tecla="p">Pausar ou retomar</button><button data-tecla="r">Novo convidado</button></div>
 <div id="conta"></div><div id="flash"></div><div id="foto"><img alt="Foto de Natal"><a>Salvar a foto</a></div>
 <script type="module" src="js/palco.js"></script>
 </body></html>
