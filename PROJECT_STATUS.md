@@ -50,3 +50,8 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Botão da casinha (ou tecla M) volta à tela inicial, salva a gravação em curso, desliga câmera e música e zera a conversa.
 - O aviso "Falas fixas, sem IA" não aparece mais na tela; fica no registro (`sem_ia`).
 - Som do vídeo: voz do Noel direto do sistema (99,8% igual ao original), microfone fechado enquanto ele fala e nivelado; som da página só com música.
+
+## Modo sem IA refeito (23/12/2026)
+- Causa da conversa embolada das 13:34: cota em 95%, então as 11 respostas vieram do roteiro fixo, que sorteava perguntas e ignorava respostas ("PlayStation 5" virou "renas ou luvas?").
+- `Roteiro` em `motor/cerebro.py` agora lê a última pergunta do Noel, entende nome, presente (qualquer objeto), sim e não, e segue uma ordem de convites sem repetir o que já foi feito.
+- Teste sem abrir a tela: `python noel3d/testes/testar_roteiro.py`.

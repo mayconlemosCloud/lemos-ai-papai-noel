@@ -4,7 +4,7 @@ import random
 import re
 
 import codex as cx
-from acoes import EMOCOES, plano
+from acoes import EMOCOES, improprio, plano
 
 INSTRUCOES = """Você é o Papai Noel, anfitrião de uma atração mágica de Natal numa festa de família brasileira, com crianças e adultos. Você aparece em 3D numa TV, anda pela sua oficina e conversa por voz. Responda sempre em português do Brasil, falado, caloroso e brincalhão.
 
@@ -172,28 +172,34 @@ TCHAU = "Um abraço bem apertado e um feliz Natal pra você!"
 
 ROTEIRO = [
     (r"\b(tchau|ate logo|adeus|vou embora|ate o ano)\b", [(TCHAU, "carinhoso", ["gesto:acenar"])], True),
-    (r"\b(mao|maos|bracos)\b.*(cima|levant)|\[maos\]", [("Olha a neve caindo! Que mágica poderosa! Quer escolher um gorro, vermelho ou verde?", "surpreso", ["neve:on", "gesto:comemorar"])], False),
-    (r"\bgorro\b.*\bverde\b|\bverde\b", [("Gorro verde no capricho! Ficou parecendo um ajudante da oficina. Vamos tirar uma foto?", "alegre", ["vestir:gorro:verde"])], False),
-    (r"\bgorro\b|\bvermelho\b", [("Gorro vermelho, igual ao meu! Vamos tirar uma foto?", "alegre", ["vestir:gorro:vermelho"])], False),
+    (r"\b(para|pare|parar|desliga|chega)\b.*\bmusica\b", [("Pronto, desliguei a vitrola!", "alegre", ["musica:parar"])], False),
+    (r"\b(mao|maos|bracos)\b.*(cima|levant)|\[maos\]", [("Olha a neve caindo! Que mágica poderosa!", "surpreso", ["neve:on", "gesto:comemorar"])], False),
+    (r"\bverde\b", [("Gorro verde no capricho! Ficou parecendo um ajudante da oficina.", "alegre", ["vestir:gorro:verde"])], False),
+    (r"\bgorro\b|\bvermelho\b", [("Gorro vermelho, igual ao meu!", "alegre", ["vestir:gorro:vermelho"])], False),
     (r"\bluva", [("Luvas mágicas saindo! Agora levante as mãos bem alto!", "surpreso", ["vestir:luvas"])], False),
     (r"\bfoto\b", [("Preparem o sorriso! Olhando para mim!", "alegre", ["foto"])], False),
     (r"\brena", [("Então vamos lá! Venha conhecer as minhas renas!", "alegre", ["ir:renas"]), ("Elas adoram cenoura. Qual nome você daria para esta aqui?", "curioso", ["gesto:apontar"])], False),
-    (r"televisao|\btv\b", [("Uma televisão? Olha a mágica!", "surpreso", ["presente:televisao:Uma TV gigante"]), ("Vai para a lista de desejos! Você ia assistir o quê primeiro?", "curioso", [])], False),
-    (r"bicicleta|\bbike\b", [("Uma bicicleta? Olha a mágica!", "surpreso", ["presente:bicicleta:Bicicleta"]), ("Vai para a lista de desejos! Qual cor você prefere?", "curioso", [])], False),
-    (r"boneca|boneco", [("Olha que surpresa apareceu aqui!", "surpreso", ["presente:boneca:Boneca"]), ("Que nome combina com ela?", "curioso", [])], False),
-    (r"carrinho|\bcarro\b", [("Lá vem ele acelerando!", "surpreso", ["presente:carrinho:Carrinho"]), ("Vai para a lista de desejos! Ele corre muito?", "curioso", [])], False),
-    (r"\b(para|pare|parar|desliga|chega)\b.*\bmusica\b", [("Pronto, desliguei a vitrola!", "alegre", ["musica:parar"])], False),
-    (r"\bmusica\b", [("Deixa comigo! Essa é das boas!", "alegre", ["musica:Bate o Sino", "gesto:dancar"])], False),
-    (r"\b(danca|dancar)\b", [("Então vamos dançar! Quem me acompanha?", "alegre", ["ir:centro", "gesto:dancar"])], False),
-    (r"\b(obrigad[oa])\b", [("Eu que agradeço! O que você mais gosta no Natal?", "carinhoso", [])], False),
-    (r"\b(quem e voce|seu nome)\b", [("Sou o Papai Noel! E você, como gosta de ser chamado?", "alegre", [])], False),
+    (r"\bmusica\b|\b(danca|dancar)\b", [("Deixa comigo! Essa é das boas!", "alegre", ["musica:Bate o Sino", "gesto:dancar"])], False),
 ]
-SOLTAS = [
-    ("Que legal! Você prefere ver as renas ou experimentar umas luvas mágicas?", "curioso", ["gesto:pensar"]),
-    ("Adorei! E o que você gostaria de ganhar de presente?", "curioso", ["ir:arvore"]),
-    ("Muito bem! Quer um gorro vermelho ou um gorro verde?", "alegre", ["ir:centro"]),
-    ("Combinado! Quem consegue levantar as mãos bem alto?", "alegre", ["gesto:comemorar"]),
-]
+# Convites, na ordem da visita. Cada um só volta depois que os outros já foram feitos.
+CONVITES = {
+    "presente": ("O que você gostaria de ganhar de presente?", "curioso", ["ir:arvore"]),
+    "renas": ("Quer conhecer as minhas renas?", "alegre", []),
+    "luvas": ("Quer experimentar umas luvas mágicas?", "curioso", []),
+    "gorro": ("Quer um gorro vermelho ou um gorro verde?", "alegre", []),
+    "musica": ("Que tal uma música de Natal para a gente dançar?", "alegre", []),
+    "foto": ("Vamos tirar uma foto de lembrança?", "alegre", []),
+}
+DE_NOVO = ("Quer pedir outro presente ou ouvir mais uma música?", "curioso", [])
+REACOES = [("Ah, que bacana!", "alegre", ["gesto:concordar"]), ("Gostei de ouvir isso!", "alegre", ["gesto:concordar"]), ("Que legal!", "alegre", [])]
+AVULSAS = [("Já anotei na lista de desejos!", "alegre", []), ("Sem problema!", "carinhoso", []), ("Tudo ótimo por aqui!", "alegre", []),
+           ("E você, como se chama?", "curioso", []), ("Eu que agradeço!", "carinhoso", []), ("Sou o Papai Noel, o dono desta oficina!", "alegre", []),
+           ("Boa pergunta! Vou pensar nela com carinho.", "curioso", ["gesto:pensar"]), ("Que nome lindo para uma rena!", "alegre", ["gesto:comemorar"]),
+           ("Isso não cabe no meu trenó! Que tal um carrinho bem veloz?", "surpreso", ["presente:carrinho:Um carrinho"]),
+           ("Sem pressa! Que tal um trenzinho de madeira? Olha a mágica!", "alegre", ["presente:trenzinho:Um trenzinho"]),
+           ("Olha só, era um baú do tesouro!", "surpreso", ["presente:bau:Um baú do tesouro"]), ("Ficou lindo! A árvore adorou.", "alegre", ["ir:arvore"]),
+           ("Boa escolha! Vou avisar as renas para prepararem o trenó.", "alegre", ["gesto:comemorar"]), ("Olha esse sorriso! O trenó já quer voar!", "riso", [])]
+SOLTAS = [*CONVITES.values(), DE_NOVO, *REACOES, *AVULSAS]
 
 
 class Sorteio:
@@ -209,25 +215,130 @@ class Sorteio:
         return lista[r.pop()]
 
 
+_SIM = re.compile(r"\b(sim|quero|queremos|claro|vamos|bora|pode|ok|ta|esta bem|beleza|aceito|uhum|aham|certeza|gostaria|isso|manda|eba|legal)\b")
+_NAO = re.compile(r"\b(nao|nem|depois|nada|nenhum)\b")
+_PEDIU = re.compile(r"\b(quero|queria|gostaria|vou querer|me da)\b.*\b(um|uma|uns|umas|ganhar|presente)\b|\bde presente\b|"
+                    r"\b(playstation|xbox|videogame|bicicleta|bike|boneca|carrinho|bola|televisao|tv|celular|lego|patins|skate|patinete|cachorrinho|ursinho)\b")
+_ANTES = re.compile(r"^(?:(?:e|a[ií]|ah|eh|hum+|bom|olha|acho que|ent[ãa]o|papai noel|noel|eu|sim|pode ser|podia ser|pode|quero|queria|gostaria de|gostaria|"
+                    r"vou querer|ganhar|pedir|me d[áa]|de presente|seria|[ée]|s[óo]|talvez|ter|outro presente)\b[\s,.…]*)+", re.I)
+_DEPOIS = re.compile(r"[\s,.…!?]*\b(?:de presente|de natal|por favor|papai noel|noel|mesmo|n[ée]|t[áa])[\s,.…!?]*$", re.I)
+_NOME = re.compile(r"\b(?:meu nome e|chamo(?: de)?|eu sou|aqui e)\s+(?:o |a )?([a-z]{2,15})")
+_NAO_NOME = set("bem sim nao oi ola aqui eu papai noel tudo gente e ai opa bom boa dia tarde noite voce quem o a de um uma ok ta legal fa muito seu".split())
+
+
+def objeto(texto):
+    """'Pode ser um... um Playstation 5.' -> 'um Playstation 5'"""
+    s = _DEPOIS.sub("", _ANTES.sub("", texto.strip()))
+    s = re.sub(r"\b(uma?)\b[\s.…,]+(?=\1\b)", "", s, flags=re.I).replace(":", " ")
+    s = re.split(r"[,.!?…]| porque | pra | para ", s.strip(" ,.!?…"))[0].strip()
+    return " ".join(s.split()[:5])
+
+
 class Roteiro:
-    """Falas fixas por palavra-chave. Não é IA: usado no --simulado e quando a cota acaba."""
+    """Falas fixas, sem IA: usado no --simulado e quando a cota acaba. Lembra o que o Noel acabou de perguntar."""
 
     def __init__(self, sorteio):
         self.sorteio = sorteio
+        self.zerar()
 
-    def responder(self, evento):
-        t = plano(evento.get("texto", ""))
-        if evento["evento"] == "gesto":
-            t = "maos levantadas" if evento.get("gesto") == "maos_para_cima" else t
+    def zerar(self):
+        self.feitos, self.oferecidos, self.nome = set(), [], ""
+
+    def convite(self, fora=""):
+        resta = [k for k in CONVITES if k not in self.feitos and k != fora]
+        if not resta:
+            return DE_NOVO
+        k = min(resta, key=lambda k: self.oferecidos.count(k))
+        self.oferecidos.append(k)
+        return CONVITES[k]
+
+    def _fecha(self, falas, segue=True):
+        for _, _, acoes in falas:
+            for a in acoes:
+                p = a.split(":")
+                k = {"vestir": p[1] if len(p) > 1 else "", "ir": p[1] if len(p) > 1 else ""}.get(p[0], p[0])
+                if k in CONVITES:
+                    self.feitos.add(k)
+        return list(falas) + ([self.convite()] if segue and "?" not in falas[-1][0] else [])
+
+    def _do_tema(self, tema):
+        rx = {"maos": "[maos]", "renas": "renas", "luvas": "luvas", "gorro": "gorro", "musica": "musica", "foto": "foto"}[tema]
+        falas = next(f for r, f, _ in ROTEIRO if re.search(r, rx))
+        return self._fecha(falas, tema in ("maos", "gorro"))
+
+    def _presente(self, texto):
+        o = objeto(texto)
+        p = plano(o)
+        if not p or re.search(r"\b(nao sei|sei la|qualquer coisa|surpresa)\b", plano(texto)):
+            return self._fecha([AVULSAS[9]])
+        if improprio(p):
+            return self._fecha([AVULSAS[8]], False)
+        o = o[0].upper() + o[1:]
+        return self._fecha([(f"{o}? Olha a mágica!", "surpreso", [f"presente:{p}:{o}"]), AVULSAS[0]])
+
+    def responder(self, evento, ultima=""):
+        texto = evento.get("texto", "")
+        t, u = plano(texto), plano(ultima)
+        if evento["evento"] == "gesto" and evento.get("gesto") == "maos_para_cima":
+            return self._do_tema("maos"), "", False
         if evento["evento"] == "silencio":
-            return [self.sorteio("silencio", SILENCIO)], "", False
-        nome = ""
-        m = re.search(r"\b(?:meu nome e|me chamo|eu sou (?:o|a))\s+([a-z]{2,15})", t)
-        if m:
-            nome = m[1].capitalize()
-            return [(f"Que alegria, {nome}!", "alegre", ["gesto:acenar"]),
-                    ("Você prefere ir ver as renas ou ganhar luvas mágicas?", "curioso", [])], nome, False
-        for rx, falas, tchau in ROTEIRO:
+            return [self.convite()] if len(self.feitos) < len(CONVITES) else [self.sorteio("silencio", SILENCIO)], "", False
+        for rx, falas, tchau in ROTEIRO[:2]:
             if re.search(rx, t):
-                return falas, "", tchau
-        return [self.sorteio("soltas", SOLTAS)], "", False
+                return list(falas), "", tchau
+        # 1. a pessoa disse o nome
+        m = _NOME.search(t)
+        nome = m[1] if m and m[1] not in _NAO_NOME else ""
+        if not nome and re.search(r"\bse chama\b|\bchamado\b|\bquem (e|vem)\b", u):
+            p = [x for x in t.split() if x not in _NAO_NOME and x not in ("meu", "nome", "me", "chamo", "chama")]
+            nome = p[0] if len(p) == 1 or 1 < len(p) and len(t.split()) <= 2 else ""
+        if nome:
+            self.nome = next((x for x in re.findall(r"\w+", texto) if plano(x) == nome), nome).capitalize()   # com acento
+            return [(f"Que alegria, {self.nome}!", "alegre", ["gesto:acenar"]), self.convite()], self.nome, False
+        nao, sim = _NAO.search(t), _SIM.search(t)
+        esperava = "presente" if re.search(r"\b(ganhar|presente)\b", u) else ""
+        tema = next((f for r, f, _ in ROTEIRO[2:] if re.search(r, t)), None)
+        # 2. respondeu o que quer ganhar (ou pediu por conta própria)
+        if not tema and (esperava and not (nao and not re.search(r"\bsei\b", t)) and not re.search(r"\?\s*$", texto) or _PEDIU.search(t)):
+            if not (esperava and sim and not plano(objeto(texto))):
+                return self._presente(texto), "", False
+        # 3. pediu algo que ele sabe fazer
+        if tema and not nao:
+            return self._fecha(tema, any(a.startswith(("neve", "vestir:gorro")) for a in tema[0][2])), "", False
+        # 4. resposta à última pergunta
+        if "maos" in u and "levant" in u and (sim or re.search(r"levant|pronto|assim|consegu|olha", t)):
+            return self._do_tema("maos"), "", False
+        if "qual nome" in u and not nao:
+            o = objeto(texto)
+            return self._fecha([(f"{o[0].upper() + o[1:]}!", "surpreso", []), AVULSAS[7]] if o else [AVULSAS[7]]), "", False
+        if "cor de enfeite" in u:
+            return self._fecha([AVULSAS[11]]), "", False
+        if "voar no treno" in u:
+            return self._fecha([AVULSAS[12]]), "", False
+        if nao:
+            for k in CONVITES:
+                if k in u or k == "musica" and "dancar" in u:
+                    self.feitos.add(k)
+            return self._fecha([AVULSAS[1]]), "", False
+        if sim:
+            if "caixa misteriosa" in u or "o que tem dentro" in u:
+                return self._fecha([AVULSAS[10]]), "", False
+            if "vamos testar" in u:
+                return self._fecha([AVULSAS[13]]), "", False
+            for k in ("renas", "luvas", "gorro", "musica", "foto"):
+                if k in u and "outro presente" not in u:
+                    return self._do_tema(k), "", False
+            if esperava:
+                return [CONVITES["presente"]], "", False
+        # 5. conversa
+        if re.search(r"\bobrigad[oa]\b", t):
+            return self._fecha([AVULSAS[4]]), "", False
+        if re.search(r"\b(quem e voce|seu nome)\b", t):
+            return self._fecha([AVULSAS[5]] + ([] if self.nome else [AVULSAS[3]])), "", False
+        if re.search(r"\b(que|o que|tem) mais\b|\boutra coisa\b|\bmais alguma\b", t):
+            return [self.convite()], "", False
+        if re.search(r"\b(tudo bem|tudo bom|como vai|como voce esta)\b", t):
+            return self._fecha([AVULSAS[2]] + ([] if self.nome else [AVULSAS[3]])), "", False
+        if re.search(r"\?\s*$", texto) and re.match(r"(quem|que|o que|como|por ?que|quant[oa]s?|onde|quando|qual|voce)\b", t):
+            return self._fecha([AVULSAS[6]]), "", False
+        return self._fecha([self.sorteio("reacoes", REACOES)]), "", False

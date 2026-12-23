@@ -73,6 +73,7 @@ class Motor:
 
     def reiniciar_memoria(self):
         self.cena = Cena()
+        self.roteiro.zerar()
         self.musica = None                        # título do que está tocando
         self.nomes = []
         self.historia = deque(maxlen=8)
@@ -361,7 +362,7 @@ class Motor:
                     fila.put_nowait("A IA não respondeu. Confira a internet")
                     fila.put_nowait((self.sorteio("falha", cb.FALHA), "surpreso", []))
                 return
-            falas, nome, tchau = self.roteiro.responder(evento)
+            falas, nome, tchau = self.roteiro.responder(evento, self.ultima_fala)
             # O motivo (cota ou conexão) fica só no registro: na tela, quebraria a magia da festa.
             for f in falas:
                 partes = [f[0]] if vz.chave(f[0]) in self.cache else self.partir(f[0])

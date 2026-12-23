@@ -17,6 +17,10 @@ def plano(s):
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
+def improprio(s):
+    return bool(_IMPROPRIO.search(plano(s)))
+
+
 def interpretar(txt):
     """Uma ação compacta -> dict do contrato, ou None."""
     p = [x.strip() for x in str(txt).split(":", 2)]
