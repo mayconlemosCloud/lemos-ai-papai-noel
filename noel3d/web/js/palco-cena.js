@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { ruido } from './noel.js';
+import { lerMalhas, usarMalhas, ligarMalhas } from './malhas.js';
 
 export const carregador = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const TX = new T.TextureLoader();
@@ -27,9 +28,31 @@ function caixa(w, h, d, mat, x, y, z, esc = 1, gira = false) {
   const m = new T.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
 }
 
+// Vidro com a mesma conta do three.js, mas sem "transmission": com ela a cena inteira é desenhada outra vez a cada quadro.
+// O fundo passa direto pelo vidro (sem refração), pintado pela cor dele e pela mesma máscara.
+function vidroLeve(m, M) {
+  const mapa = M.transmissionMap, k = M.transmission; M.transmission = 0; M.transmissionMap = null;
+  M.transparent = true; M.depthWrite = false; M.blending = T.CustomBlending; M.blendSrc = T.OneFactor; M.blendDst = T.OneMinusSrcAlphaFactor;
+  m.renderOrder = -1;                                  // antes das luzinhas, como era
+  M.onBeforeCompile = s => {
+    s.uniforms.vidroT = { value: mapa }; s.uniforms.vidroK = { value: k };
+    s.fragmentShader = 'uniform sampler2D vidroT; uniform float vidroK;\n' + s.fragmentShader.replace('#include <transmission_fragment>',
+      `float vT = vidroK${mapa ? ' * texture2D(vidroT, vMapUv).r' : ''}; totalDiffuse *= 1. - vT; diffuseColor.a = 1. - vT * dot(diffuseColor.rgb, vec3(.3333));`);
+  };
+  M.customProgramCacheKey = () => 'vidroLeve';
+}
+
+// todo modelo entra por aqui: carrega junto as versões leves da malha
+const unicos = new Map(); // modelos que aparecem mais de uma vez: um só na memória, cada uso ganha a sua cópia leve
+export async function modelo(url, unico) {
+  if (unico) { if (!unicos.has(url)) { const p = modelo(url); unicos.set(url, p); p.catch(() => unicos.delete(url)); } const q = await unicos.get(url), scene = q.scene.clone(); ligarMalhas(scene); return { scene, animations: q.animations }; }
+  const [q, x] = await Promise.all([carregador.loadAsync(url), lerMalhas(url)]); usarMalhas(q, x); return q;
+}
+
 export async function peca(url, o = {}) {
-  const g = (await carregador.loadAsync(url)).scene; g.traverse(m => {
+  const g = (await modelo(url, o.unico)).scene; g.traverse(m => {
     if (!m.isMesh) return; m.castShadow = o.sombra !== false; m.receiveShadow = true; const M = m.material; M.envMapIntensity = .8;
+    if (M.transmission) vidroLeve(m, M);
     if (o.rico) M.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.45);diffuseColor.rgb=max(c,0.)*mix(.45,1.,l);}'); };
     if (o.estofado) M.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{float l=dot(diffuseColor.rgb,vec3(.333));diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.1,.8,.6),vec3(.34,.022,.026)*l*1.7,smoothstep(.12,.3,l));}'); };
   });
@@ -82,7 +105,7 @@ export class Faiscas { // brilho mágico
 }
 
 // rena viva: respira, balança a cabeça e olha em volta, cada uma no seu ritmo
-function vivifica(rena, s, tempo) {
+export function vivifica(rena, s, tempo) {
   rena.traverse(m => {
     if (!m.isMesh) return; m.material = m.material.clone(); const caixaL = new T.Box3().setFromBufferAttribute(m.geometry.attributes.position), t = caixaL.getSize(new T.Vector3()), b = caixaL.min;
     const u = { rA: { value: 0 }, rB: { value: 0 }, rR: { value: 0 } }; tempo.push(x => { u.rA.value = ruido(x * .32, s) * .32; u.rB.value = ruido(x * .45, s + 5) * .17; u.rR.value = Math.sin(x * 1.7 + s) * .006; });
@@ -113,7 +136,7 @@ export async function montarCena(cena, renderer, avanco = () => { }) {
   const preto = new T.MeshStandardMaterial({ color: 0x120a07, roughness: 1 }); add(caixa(1.24, 1.2, .05, preto, L, .7, F + .12, 1));
   for (let i = 0; i < 6; i++) { const t = new T.Mesh(new T.CylinderGeometry(.055, .06, .75, 10), material('viga', { color: 0x4a3020, emissive: 0xff3a08, emissiveIntensity: i < 3 ? .35 : .12 })); t.rotation.set(0, rnd(-.35, .35), Math.PI / 2 + rnd(-.12, .12)); t.position.set(L + rnd(-.1, .1), .2 + (i > 2 ? .12 : 0), lz + (i % 3) * .14 - .1); add(t); }
   const fogos = [[.95, .95, 0, -.05], [.7, .72, -.16, .06], [.66, .8, .17, .1]].map(([w, h, x, z]) => { const f = add(fogo(w, h)); f.position.set(L + x, .2 + h / 2, lz + z); return f; }); tempo.push(t => fogos.forEach(f => f.material.uniforms.t.value = t));
-  const luzFogo = add(new T.PointLight(0xff7a2a, 16, 9, 1.8)); luzFogo.position.set(L, .85, lz + .75); tempo.push(t => { luzFogo.intensity = 10 + ruido(t * 7, 1) * 2.6 + ruido(t * 17, 2) * 1.4; luzFogo.position.x = L + ruido(t * 5, 3) * .06; });
+  const luzFogo = add(new T.PointLight(0xff7a2a, 16, 9, 1.8)); luzFogo.position.set(L, .85, lz + .75); luzFogo.userData.fica = true; tempo.push(t => { luzFogo.intensity = 10 + ruido(t * 7, 1) * 2.6 + ruido(t * 17, 2) * 1.4; luzFogo.position.x = L + ruido(t * 5, 3) * .06; });
   const br = add(flocos(26, [L - .4, L + .4, .3, 1.5, lz - .2, lz + .3], .010, -.5, 0xff8a30, 1)); tempo.push(t => br.material.uniforms.t.value = t);
   // tapete com desenho próprio
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 700; const x = cv.getContext('2d'); x.fillStyle = '#5c0f14'; x.fillRect(0, 0, 1024, 700); for (const [m, c, w] of [[18, '#c69a4c', 6], [36, '#1f3d2c', 34], [62, '#c69a4c', 4], [80, '#7d1a1c', 20]]) { x.strokeStyle = c; x.lineWidth = w; x.strokeRect(m, m, 1024 - 2 * m, 700 - 2 * m); }
@@ -128,7 +151,7 @@ export async function montarCena(cena, renderer, avanco = () => { }) {
   // luzes
   const foco = new T.SpotLight(0xffdcb4, 40, 16, .5, .7, 1.7); foco.castShadow = true; foco.shadow.mapSize.set(1536, 1536); foco.shadow.bias = -.0004; foco.shadow.normalBias = .018; foco.shadow.camera.near = 1; foco.shadow.camera.far = 14; foco.shadow.radius = 4; add(foco, foco.target);
   const contra = new T.SpotLight(0x9cc4ff, 26, 14, .6, .9, 1.6); add(contra, contra.target); const ench = new T.PointLight(0xffc892, 1.6, 8, 1.6); add(ench); add(new T.HemisphereLight(0x8fa8d8, 0x4a2a18, .45));
-  const lj = new T.PointLight(0x7fb0ff, 4, 6, 1.7); lj.position.set(.6, 1.9, F + .7); add(lj); const la = new T.PointLight(0xffc068, 3, 5, 1.6); la.position.set(1.7, 1.7, .1); add(la); const lb = new T.PointLight(0xffb060, 4, 6, 1.7); lb.position.set(-4.4, 2.1, -.6); add(lb); const lf = new T.PointLight(0xffb46a, 16, 12, 1.6); lf.position.set(9.7, 2.6, -.7); add(lf); const lg = new T.PointLight(0x9cbcff, 15, 20, 1.3); lg.position.set(8, 5.5, 5); add(lg);
+  const lj = new T.PointLight(0x7fb0ff, 4, 6, 1.7); lj.position.set(.6, 1.9, F + .7); add(lj); const la = new T.PointLight(0xffc068, 3, 5, 1.6); la.position.set(1.7, 1.7, .1); add(la); const lb = new T.PointLight(0xffb060, 4, 6, 1.7); lb.position.set(-4.4, 2.1, -.6); add(lb); const lf = new T.PointLight(0xffb46a, 16, 12, 1.6); lf.position.set(9.7, 2.6, -.7); lf.userData.fica = true; add(lf); const lg = new T.PointLight(0x9cbcff, 15, 20, 1.3); lg.position.set(8, 5.5, 5); add(lg);
   const luzes = { foco, contra, ench };
   // peças
   const itens = [];
@@ -140,9 +163,9 @@ export async function montarCena(cena, renderer, avanco = () => { }) {
   for (const [dx, r] of [[-.6, .1], [-.12, -.08], [.38, .06]]) p(I('realistic-christmas-stocking'), { p: [L + dx, 1.02, lz + .5], e: .72, g: r });
   p(I('teddy-bear'), { p: [-4.62, .86, -.78], g: .8, e: 1.0, rico: 1 }); p(I('wooden-toy-train'), { p: [1.0, .02, -.95], g: .25, e: .9, rico: 1 }); p(I('realistic-gingerbread-house'), { p: [-5.1, 1.13, F + .45], e: .4 }); p(I('toy-robot'), { p: [-5.0, 1.49, F + .45], g: .2, e: 1.15, rico: 1 }); p(I('snow-globe'), { p: [L - .75, 1.64, lz + .15], e: 1.9 });
   // pátio
-  const renas = []; for (const [i, a] of [[8.35, -.35, -.55, 1], [9.75, -1.25, -.25, 1.08], [6.05, -1.55, .5, .98]].entries()) itens.push(peca(I('reindeer'), { p: [a[0], 0, a[1]], g: a[2], e: a[3] }).then(q => { vivifica(q, i * 3.3 + 1, tempo); renas.push(q); add(q); }));
-  p(I('realistic-santa-sleigh'), { p: [11.6, 0, -1.3], g: -.35, e: 1.2 }); p(I('reindeer-stable'), { p: [8.4, 0, -9.2], g: .05, e: .85, rico: 1 }); p(I('christmas-lamp-post'), { p: [7.0, 0, -2.6], rico: 1 }); p(I('realistic-snowman'), { p: [5.75, 0, -3.6], g: .3 }); p(I('snowy-cabin'), { p: [-2.5, .2, -13], g: .3, rico: 1 });
-  itens.push(peca(I('snowy-pine-tree'), { rico: 1 }).then(q => { for (const [X, Z, e] of [[-1.2, -15, .8], [2.6, -17, 1], [-4, -18, .9], [4.9, -7.4, .6], [15, -5, 1.05], [13.6, -8, 1.2], [17, -9, 1.3], [4.6, -13, 1.1], [.6, -22, 1.1], [20, -6, 1.2], [-6, -11, 1.3], [11.5, -15, 1.5]]) { const c = q.clone(); c.position.set(X, Math.max(0, -Z - 9) * .11 - .05, Z); c.scale.setScalar(e); c.rotation.y = rnd(0, 6); c.traverse(m => m.castShadow = false); add(c); } }));
+  const renas = []; for (const [i, a] of [[8.35, -.35, -.55, 1], [9.75, -1.25, -.25, 1.08], [6.05, -1.55, .5, .98]].entries()) itens.push(peca(I('reindeer'), { unico: 1, p: [a[0], 0, a[1]], g: a[2], e: a[3] }).then(q => { vivifica(q, i * 3.3 + 1, tempo); renas.push(q); add(q); }));
+  p(I('realistic-santa-sleigh'), { unico: 1, p: [11.6, 0, -1.3], g: -.35, e: 1.2 }); p(I('reindeer-stable'), { p: [8.4, 0, -9.2], g: .05, e: .85, rico: 1 }); p(I('christmas-lamp-post'), { p: [7.0, 0, -2.6], rico: 1 }); p(I('realistic-snowman'), { p: [5.75, 0, -3.6], g: .3 }); p(I('snowy-cabin'), { unico: 1, p: [-2.5, .2, -13], g: .3, rico: 1 });
+  itens.push(peca(I('snowy-pine-tree'), { unico: 1, rico: 1 }).then(q => { for (const [X, Z, e] of [[-1.2, -15, .8], [2.6, -17, 1], [-4, -18, .9], [4.9, -7.4, .6], [15, -5, 1.05], [13.6, -8, 1.2], [17, -9, 1.3], [4.6, -13, 1.1], [.6, -22, 1.1], [20, -6, 1.2], [-6, -11, 1.3], [11.5, -15, 1.5]]) { const c = q.clone(); c.position.set(X, Math.max(0, -Z - 9) * .11 - .05, Z); c.scale.setScalar(e); c.rotation.y = rnd(0, 6); c.traverse(m => m.castShadow = false); ligarMalhas(c); add(c); } }));
   let k = 0; const falhas = []; await Promise.all(itens.map(i => i.catch(e => falhas.push(String(e))).then(() => avanco(.35 + .55 * ++k / itens.length)))); if (falhas.length) console.error('peças ausentes', falhas);
   // luzinhas: árvore, vigas e porta
   const pts = [], cor = [], pal = [[1, .62, .2], [1, .75, .4], [1, .25, .12], [.3, .8, .4], [.4, .6, 1]]; const luz = (a, b, c, i) => { pts.push(a, b, c); cor.push(...pal[i ?? (Math.random() * 5 | 0)]); };

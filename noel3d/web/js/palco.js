@@ -11,7 +11,7 @@ import { Entrada } from './entrada.js';
 import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
 import { Noel, ruido, espera } from './noel.js';
-import { montarCena, carregador, LUGARES, Faiscas } from './palco-cena.js';
+import { montarCena, modelo, LUGARES, Faiscas } from './palco-cena.js';
 import { Magica, acharItem, exato } from './palco-presentes.js';
 
 const LIVE = new URLSearchParams(location.search).has('live'), avisaLive = d => dispatchEvent(new CustomEvent('live', { detail: d })); // live do TikTok: js/live.js
@@ -33,7 +33,7 @@ function tamanho() { const w = innerWidth, h = innerHeight; r.setPixelRatio(esca
 addEventListener('resize', () => { escala = cheia(); tamanho(); });
 
 const carga = v => { $('#carga i').style.width = (v * 100) + '%'; };
-const [gn, an, amb] = await Promise.all([carregador.loadAsync('assets/noel.glb'), fetch('assets/anima.json').then(x => x.json()), montarCena(cena, r, carga)]);
+const [gn, an, amb] = await Promise.all([modelo('assets/noel.glb'), fetch('assets/anima.json').then(x => x.json()), montarCena(cena, r, carga)]);
 const noel = new Noel(gn, an); cena.add(noel.grupo); noel.grupo.position.set(LUGARES.centro.p[0], 0, LUGARES.centro.p[1]);
 const fa = new Faiscas(); cena.add(fa.m); amb.pontos.push(fa.m); const magia = new Magica(cena, fa);
 // compila para o mesmo destino em que o palco desenha; senão tudo é compilado de novo no primeiro quadro
