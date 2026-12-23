@@ -37,6 +37,10 @@ try:
         if time.time() > fim or motor and motor.poll() is not None:
             raise SystemExit("O motor não abriu. Veja noel3d/live.log.")
         time.sleep(.2)
+    # A voz e o 3D carregando juntos estouram a memória e a tela fica branca: o palco só abre com a voz pronta.
+    fim = time.time() + 60
+    while motor and motor.poll() is None and time.time() < fim and "[live] pronta" not in (AQUI.parent / "live.log").read_text(encoding="utf-8", errors="ignore"):
+        time.sleep(.3)
     altura = 960
     try:
         import ctypes
