@@ -113,7 +113,7 @@ export async function montarCena(cena, renderer, avanco = () => { }) {
   const preto = new T.MeshStandardMaterial({ color: 0x120a07, roughness: 1 }); add(caixa(1.24, 1.2, .05, preto, L, .7, F + .12, 1));
   for (let i = 0; i < 6; i++) { const t = new T.Mesh(new T.CylinderGeometry(.055, .06, .75, 10), material('viga', { color: 0x4a3020, emissive: 0xff3a08, emissiveIntensity: i < 3 ? .35 : .12 })); t.rotation.set(0, rnd(-.35, .35), Math.PI / 2 + rnd(-.12, .12)); t.position.set(L + rnd(-.1, .1), .2 + (i > 2 ? .12 : 0), lz + (i % 3) * .14 - .1); add(t); }
   const fogos = [[.95, .95, 0, -.05], [.7, .72, -.16, .06], [.66, .8, .17, .1]].map(([w, h, x, z]) => { const f = add(fogo(w, h)); f.position.set(L + x, .2 + h / 2, lz + z); return f; }); tempo.push(t => fogos.forEach(f => f.material.uniforms.t.value = t));
-  const luzFogo = add(new T.PointLight(0xff7a2a, 16, 9, 1.8)); luzFogo.position.set(L, .85, lz + .75); tempo.push(t => { luzFogo.intensity = 10 + ruido(t * 7, 1) * 2.6 + ruido(t * 17, 2) * 1.4; luzFogo.position.x = L + ruido(t * 5, 3) * .06; });
+  const luzFogo = add(new T.PointLight(0xff7a2a, 16, 9, 1.8)); luzFogo.position.set(L, .85, lz + .75); luzFogo.userData.fica = true; tempo.push(t => { luzFogo.intensity = 10 + ruido(t * 7, 1) * 2.6 + ruido(t * 17, 2) * 1.4; luzFogo.position.x = L + ruido(t * 5, 3) * .06; });
   const br = add(flocos(26, [L - .4, L + .4, .3, 1.5, lz - .2, lz + .3], .010, -.5, 0xff8a30, 1)); tempo.push(t => br.material.uniforms.t.value = t);
   // tapete com desenho próprio
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 700; const x = cv.getContext('2d'); x.fillStyle = '#5c0f14'; x.fillRect(0, 0, 1024, 700); for (const [m, c, w] of [[18, '#c69a4c', 6], [36, '#1f3d2c', 34], [62, '#c69a4c', 4], [80, '#7d1a1c', 20]]) { x.strokeStyle = c; x.lineWidth = w; x.strokeRect(m, m, 1024 - 2 * m, 700 - 2 * m); }
@@ -128,7 +128,7 @@ export async function montarCena(cena, renderer, avanco = () => { }) {
   // luzes
   const foco = new T.SpotLight(0xffdcb4, 40, 16, .5, .7, 1.7); foco.castShadow = true; foco.shadow.mapSize.set(1536, 1536); foco.shadow.bias = -.0004; foco.shadow.normalBias = .018; foco.shadow.camera.near = 1; foco.shadow.camera.far = 14; foco.shadow.radius = 4; add(foco, foco.target);
   const contra = new T.SpotLight(0x9cc4ff, 26, 14, .6, .9, 1.6); add(contra, contra.target); const ench = new T.PointLight(0xffc892, 1.6, 8, 1.6); add(ench); add(new T.HemisphereLight(0x8fa8d8, 0x4a2a18, .45));
-  const lj = new T.PointLight(0x7fb0ff, 4, 6, 1.7); lj.position.set(.6, 1.9, F + .7); add(lj); const la = new T.PointLight(0xffc068, 3, 5, 1.6); la.position.set(1.7, 1.7, .1); add(la); const lb = new T.PointLight(0xffb060, 4, 6, 1.7); lb.position.set(-4.4, 2.1, -.6); add(lb); const lf = new T.PointLight(0xffb46a, 16, 12, 1.6); lf.position.set(9.7, 2.6, -.7); add(lf); const lg = new T.PointLight(0x9cbcff, 15, 20, 1.3); lg.position.set(8, 5.5, 5); add(lg);
+  const lj = new T.PointLight(0x7fb0ff, 4, 6, 1.7); lj.position.set(.6, 1.9, F + .7); add(lj); const la = new T.PointLight(0xffc068, 3, 5, 1.6); la.position.set(1.7, 1.7, .1); add(la); const lb = new T.PointLight(0xffb060, 4, 6, 1.7); lb.position.set(-4.4, 2.1, -.6); add(lb); const lf = new T.PointLight(0xffb46a, 16, 12, 1.6); lf.position.set(9.7, 2.6, -.7); lf.userData.fica = true; add(lf); const lg = new T.PointLight(0x9cbcff, 15, 20, 1.3); lg.position.set(8, 5.5, 5); add(lg);
   const luzes = { foco, contra, ench };
   // peças
   const itens = [];

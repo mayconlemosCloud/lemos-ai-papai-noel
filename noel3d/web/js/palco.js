@@ -28,10 +28,16 @@ const bloom = new UnrealBloomPass(new T.Vector2(8, 8), .20, .6, 1.15), fim = new
   uniforms: { tDiffuse: { value: null }, t: { value: 0 }, preto: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `uniform sampler2D tDiffuse;uniform float t,preto;varying vec2 v;void main(){vec3 c=texture2D(tDiffuse,v).rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.07);c=mix(c*vec3(.93,.98,1.08),c*vec3(1.05,1.,.93),smoothstep(.05,.6,l));vec2 d=v-.5;c*=1.-dot(d,d)*.95;c+=(fract(sin(dot(v+fract(t),vec2(12.9898,78.233)))*43758.5)-.5)*.016;gl_FragColor=vec4(c*(1.-preto),1.);}`,
 });
-comp.addPass(new RenderPass(cena, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(new FXAAPass()); comp.addPass(fim);
+comp.addPass(new RenderPass(cena, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); const suave = new FXAAPass(); comp.addPass(suave); comp.addPass(fim);
+// aparelho fraco: tira primeiro o que menos aparece. [nitidez, brilho, suavização, amostras, sombra a cada N quadros]
+const NIVEIS = [[1, 1, 1, 2, 2], [.75, 0, 1, 0, 4], [.65, 0, 0, 0, 10], [.48, 0, 0, 0, 30]]; let nivel = 0;
+// chip gráfico embutido e celular já começam leves, para abrir rápido; se faltar fôlego, descem mais
+const PLACA = (g => { const x = g.getExtension('WEBGL_debug_renderer_info'); return x ? '' + g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })(r.getContext()), FRACO = /Intel(?!.*Arc)|Radeon\(TM\) (R\d )?Graphics|Radeon Vega|SwiftShader|Basic Render|Mali|Adreno|PowerVR/i.test(PLACA) || /Android|iPhone|iPad/.test(navigator.userAgent), TOPO = FRACO ? 1 : 0;
+function mudaNivel(n) { nivel = Math.max(0, Math.min(NIVEIS.length - 1, n)); const [e, b, s, a] = NIVEIS[nivel]; bloom.enabled = !!b; suave.enabled = !!s; for (const x of [comp.renderTarget1, comp.renderTarget2]) if (x.samples !== a) { x.samples = a; x.dispose(); } escala = cheia() * e; tamanho();
+  cena.traverse(o => { if (o.isPointLight && !o.userData.fica) o.visible = !nivel; }); cena.environmentIntensity = nivel ? .42 : .30; } // as luzinhas são o que mais pesa; o ambiente um pouco mais claro compensa
 let largura = 0; // fração da tela ocupada pelo espelho
 function tamanho() { const w = innerWidth, h = innerHeight; r.setPixelRatio(escala); r.setSize(w, h); comp.setPixelRatio(escala); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-addEventListener('resize', () => { escala = cheia(); tamanho(); });
+addEventListener('resize', () => { escala = cheia() * NIVEIS[nivel][0]; tamanho(); });
 
 const carga = v => { $('#carga i').style.width = (v * 100) + '%'; };
 const [gn, an, amb] = await Promise.all([carregador.loadAsync('assets/noel.glb'), fetch('assets/anima.json').then(x => x.json()), montarCena(cena, r, carga)]);
@@ -193,17 +199,27 @@ const custo = []; let segundos = 0, pior = 0, engasgos = 0; const situacao = () 
 let t = 0, ant = performance.now(), quadros = [], ajuste = 0, lento = 0, par_ = 0; const medidas = { fps: 0, ms: 0 };
 function quadro(agora) {
   if (agora - ant < 14.5) return; // trava em ~60 qps e deixa folga para a câmera
-  const bruto = (agora - ant) / 1000, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = (par_ ^= 1) === 1; // sombra em quadros alternados
+  const bruto = (agora - ant) / 1000, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = ++par_ % NIVEIS[nivel][4] === 0; // sombra só de vez em quando
   comp.render(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
   if (segundos >= 5) { const med = k => custo.map(x => x[k]).sort((a, b) => a - b)[custo.length >> 1]; reg('fluidez', { qps: custo.length / segundos, pior_ms: pior * 1000, engasgos, conta_ms: med(0), desenho_cpu_ms: med(1), nitidez_pct: 100 * escala / cheia(), memoria_mb: performance.memory?.usedJSHeapSize / 1048576, ...situacao() }); if (camPerm && espelho) { const c = espelho.metricas(); delete c.modelos; reg('camera_uso', c); } custo.length = 0; segundos = pior = engasgos = 0; }
-  quadros.push(bruto); if (quadros.length >= 90) { const m = quadros.slice().sort((a, b) => a - b); medidas.fps = +(quadros.length / quadros.reduce((a, b) => a + b)).toFixed(1); medidas.ms = +(m[45] * 1000).toFixed(1); medidas.p95 = +(m[85] * 1000).toFixed(1); medidas.escala = escala; quadros = []; if (!par.has('teste') && !par.has('escala')) { // só cede nitidez se a lentidão durar, e nunca abaixo do piso
+  if (!par.has('teste') && !par.has('escala') && !par.has('nivel')) vigia(bruto);
+  quadros.push(bruto); if (quadros.length >= 90) { const m = quadros.slice().sort((a, b) => a - b); medidas.fps = +(quadros.length / quadros.reduce((a, b) => a + b)).toFixed(1); medidas.ms = +(m[45] * 1000).toFixed(1); medidas.p95 = +(m[85] * 1000).toFixed(1); medidas.escala = escala; quadros = []; if (!nivel && !par.has('teste') && !par.has('escala')) { // só cede nitidez se a lentidão durar, e nunca abaixo do piso
     const c = cheia(); lento = medidas.fps < 38 ? lento + 1 : 0; if (lento >= 3 && escala > c * PISO) { escala = Math.max(c * PISO, escala * .93); tamanho(); lento = ajuste = 0; } else if (medidas.fps > 55 && escala < c && ++ajuste > 3) { escala = Math.min(c, escala * 1.06); tamanho(); ajuste = 0; } } }
 }
+// a cada ~1,5 s: muito lento desce na hora; um pouco lento, só se repetir. Volta a subir devagar, e cada vez com mais cautela.
+let jan = [], fraco = 0, folga = 0, cautela = 4, subiu = false;
+function vigia(b) {
+  if (b > 1) { jan = []; return; } // aba escondida ou carregando
+  jan.push(b); const s = jan.reduce((x, y) => x + y); if (s < 1.5 || jan.length < 8) return; const f = 1 / jan.sort((x, y) => x - y)[jan.length >> 1]; jan = [];
+  fraco = f < 38 ? fraco + 1 : 0; folga = f > 56 ? folga + 1 : 0; const n = f < 14 ? nivel + 2 : f < 28 || fraco >= 2 ? nivel + 1 : folga >= cautela && nivel > TOPO ? nivel - 1 : nivel;
+  if (n < 0 || n === nivel || n > nivel && nivel === NIVEIS.length - 1) return; if (n > nivel && subiu && cautela < 160) cautela *= 3; subiu = n < nivel; reg('nivel', { de: nivel, para: Math.min(n, NIVEIS.length - 1), fps: f }); mudaNivel(n); fraco = folga = 0;
+}
 function passo(dt) { t += dt; for (const f of amb.tempo) f(t); noel.update(dt); magia.update(dt, t); fa.update(dt); moveCamera(dt); luzes(dt); fim.uniforms.t.value = t % 10; fim.uniforms.preto.value *= Math.exp(-1.6 * dt); for (const p of amb.pontos) p.material.uniforms.alt.value = innerHeight * escala; }
+mudaNivel(par.has('nivel') ? +par.get('nivel') : TOPO);
 for (let i = 0; i < 20; i++) passo(.05); await compila(cena); sobeTexturas(cena);
 { const fora = []; cena.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; fora.push(o); } }); comp.render(.016); fora.forEach(o => o.frustumCulled = true); } // desenha tudo uma vez atrás da capa: sem tranco ao andar
-if (!par.has('semcamera') && !par.has('parado') && !SOU_TV) { const i = performance.now(); await Promise.race([criarEspelho().then(e => e.aquecer()), espera(20)]).catch(e => reg('camera_falhou', e)); reg('camera_aquecida', { s: (performance.now() - i) / 1000 }); }
+if (!par.has('semcamera') && !par.has('parado') && !SOU_TV) { const i = performance.now(), pronta = Promise.race([criarEspelho().then(e => e.aquecer()), espera(20)]).catch(e => reg('camera_falhou', e)).then(() => reg('camera_aquecida', { s: (performance.now() - i) / 1000 })); if (!FRACO) await pronta; }
 carga(1); document.body.classList.add('pronto');
-{ const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); r.domElement.addEventListener('webglcontextlost', () => reg('PROBLEMA', { oque: 'a placa de vídeo reiniciou' })); reg('tela_pronta', { carregou_s: performance.now() / 1000, placa: x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), janela: [innerWidth, innerHeight], escala_windows: devicePixelRatio, desenho: [r.domElement.width, r.domElement.height], navegador: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], nucleos: navigator.hardwareConcurrency }); }
+{ const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); r.domElement.addEventListener('webglcontextlost', () => reg('PROBLEMA', { oque: 'a placa de vídeo reiniciou' })); reg('tela_pronta', { nivel, carregou_s: performance.now() / 1000, placa: x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), janela: [innerWidth, innerHeight], escala_windows: devicePixelRatio, desenho: [r.domElement.width, r.domElement.height], navegador: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], nucleos: navigator.hardwareConcurrency }); }
 ligar(); if (!par.has('parado')) r.setAnimationLoop(quadro);
-window.palco = { pausar, voltarAoMenu, vitrola, gravar, gravador, get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };
+window.palco = { get nivel() { return nivel; }, mudaNivel, pausar, voltarAoMenu, vitrola, gravar, gravador, get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };
