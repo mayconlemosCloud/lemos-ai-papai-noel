@@ -78,6 +78,7 @@ class MotorLive(sv.Motor):
         self.sozinho_n, self.tipo_antes, self.pausa = 0, "", 2.
         self.sortear_min = 3.                                # de quantos em quantos minutos pega um comentário qualquer; 0 = nunca
         self.ultimo_sorteio = relogio()
+        self.musica_fundo = {"ligada": True, "volume": 50}   # toca no palco, sempre abaixo da voz
         self.no_balcao = False                               # atendendo: não sai do lugar
         self.mostrou_renas = False
         self.mostrando = {}                                  # efeito -> até quando está na tela
@@ -371,6 +372,8 @@ class MotorLive(sv.Motor):
         t = m.get("tipo")
         if t in ("texto", "presenca", "gesto_convidado", "musica"):
             return                                           # caminhos da festa que não existem aqui
+        if t == "iniciar":
+            await self.mandar(tipo="live", musica=self.musica_fundo)
         if t == "iniciar" and self.modo == "pausado":
             self.retomar = None                              # "calar agora" é para calar: não repete a frase cortada
         await super().do_palco(m)
@@ -382,7 +385,7 @@ class MotorLive(sv.Motor):
         cota = self.codex._cota[0] if self.codex._cota else None
         return {"modo": self.modo, "pronto": self.pronto, "palco": len(self.clientes), "estado": self.estado_atual, "falando": bool(self.pendentes), "atual": self.atual,
                 "fila": filas[:25], "na_fila": len(filas), "duvidas": duvidas, "eventos": list(self.eventos)[:30], "ditas": list(self.ditas)[:12], "conta": self.fila.conta,
-                "presentes": self.presentes.total, "tema": self.tema, "sortear": self.sortear_min, "sorteio_em": max(0, round(self.ultimo_sorteio + self.sortear_min * 60 - agora)) if self.sortear_min else None, "cena_sim": self.simulador.cena, "bloqueados": len(self.fila.bloqueados),
+                "presentes": self.presentes.total, "tema": self.tema, "musica": self.musica_fundo, "sortear": self.sortear_min, "sorteio_em": max(0, round(self.ultimo_sorteio + self.sortear_min * 60 - agora)) if self.sortear_min else None, "cena_sim": self.simulador.cena, "bloqueados": len(self.fila.bloqueados),
                 "ia": {"conectada": self.conectada, "usar": self.usar_ia, "cota": cota, "limite": cx.LIMITE, "ultima_hora": sum(agora - x < 3600 for x in self.ia_em),
                        "por_minuto": round(60 / self.intervalo_ia, 2), "tokens": self.tokens}}
 
@@ -434,6 +437,12 @@ class MotorLive(sv.Motor):
             self.tema = " ".join(str(m.get("texto", "")).split())[:160]
         elif f == "sortear":
             self.sortear_min = max(0., min(60., float(m.get("minutos") or 0)))
+        elif f == "musica":
+            if "ligada" in m:
+                self.musica_fundo["ligada"] = bool(m["ligada"])
+            if "volume" in m:
+                self.musica_fundo["volume"] = max(0, min(100, int(m["volume"])))
+            await self.mandar(tipo="live", musica={**self.musica_fundo, "proxima": bool(m.get("proxima"))})
         elif f == "ia":
             self.usar_ia = bool(m.get("usar"))
         elif f == "simular":

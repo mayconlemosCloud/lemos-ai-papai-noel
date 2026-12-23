@@ -23,6 +23,9 @@ ul{list-style:none;margin:0;padding:0}li{padding:9px 0;border-top:1px solid var(
 <form class="linha" id="fdizer"><input id="dizer" maxlength="220" aria-label="Frase para o Noel falar" placeholder="Escreva e ele fala"><button class="forte">Falar</button></form>
 <form class="linha" id="ftema"><input id="tema" maxlength="160" aria-label="Tema da live" placeholder="Tema: ex. presentes estranhos"><button>Usar tema</button></form>
 <p class="vazio" id="temaatual"></p><div class="botoes" id="acoes" style="margin-top:10px"></div></section>
+<section><h2>Música de fundo <em>baixa sozinha quando ele fala</em></h2><label><input type="checkbox" id="musliga"> Tocar música de Natal</label>
+<label for="musvol">Volume <input type="range" id="musvol" min="0" max="100" step="5" style="flex:1;width:auto;height:auto;padding:0"></label><button id="musprox">Próxima música</button>
+<p class="vazio" style="margin-top:10px">Copie para a descrição da live: Músicas de Kevin MacLeod (incompetech.com), licença CC BY 4.0.</p></section>
 <section><h2>O que ele falou</h2><ul id="ditas" class="rolagem"></ul></section>
 <section><h2>IA e cota</h2><dl><dt>Conta do ChatGPT</dt><dd id="iaconta"></dd><dt>Cota usada</dt><dd id="iacota"></dd><dt>Respostas na última hora</dt><dd id="iahora"></dd><dt>Limite</dt><dd id="iamin"></dd><dt>Consumo desde a abertura</dt><dd id="iatok"></dd></dl>
 <label><input type="checkbox" id="usaia"> Usar a IA (desligada: só frases prontas)</label><button id="entrar">Entrar com o ChatGPT</button> <span id="login" role="status"></span></section>
@@ -40,6 +43,7 @@ for (const [n, p, v] of [['1 rosa', 'Rose', 1], ['50 rosas', 'Rose', 50], ['Cora
 for (const [n, a] of [['Dançar', 'gesto:dancar'], ['Acenar', 'gesto:acenar'], ['Rir', 'gesto:rir'], ['Ver as renas', 'ir:renas'], ['Sentar', 'ir:poltrona'], ['Centro', 'ir:centro'], ['Neve', 'neve:on'], ['Parar a neve', 'neve:off'], ['Gorro azul', 'cor:gorro:azul'], ['Luvas verdes', 'cor:luvas:verde'], ['Cor original', 'cor:gorro:vermelho'], ['Mostrar meia', 'presente:meia:Item mais devolvido']]) $('#acoes').append(bot(n, () => manda('acao', { acao: a })));
 document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => manda(b.dataset.f));
 $('#comecar').onclick = () => manda('comecar'); $('#pulafala').onclick = () => manda('pular_fala'); $('#calar').onclick = () => manda(e.modo === 'pausado' ? 'continuar' : 'calar');
+$('#musliga').onchange = x => manda('musica', { ligada: x.target.checked }); $('#musvol').onchange = x => manda('musica', { volume: +x.target.value }); $('#musprox').onclick = () => manda('musica', { proxima: true });
 $('#usaia').onchange = x => manda('ia', { usar: x.target.checked });
 const form = (f, i, fazer, limpa) => $(f).onsubmit = x => { x.preventDefault(); manda(fazer, { texto: $(i).value }); if (limpa) $(i).value = ''; }; $('#fsorteio').onsubmit = x => { x.preventDefault(); manda('sortear', { minutos: $('#minutos').value }); }; form('#fdizer', '#dizer', 'dizer', 1); form('#ftema', '#tema', 'tema');
 $('#fteste').onsubmit = x => { x.preventDefault(); if ($('#ttexto').value.trim()) manda('comentario_teste', { nome: $('#tnome').value, texto: $('#ttexto').value, presente: $('#tpres').checked }); $('#ttexto').value = ''; };
@@ -56,6 +60,7 @@ function mostra(x) {
   lista('#ditas', x.ditas.map(t => ({ t })), c => el('li', c.t), 'Ainda não falou.');
   lista('#eventos', x.eventos, c => { const l = el('li', null, c.sit === 'bloqueado' ? 'barrado' : ''); l.append(el('b', c.quem), c.texto); if (c.motivo) l.append(el('small', ` (${c.motivo})`)); return l; }, 'Nada ainda.');
   $('#conta').textContent = `${x.conta.recebidos} comentários · ${x.conta.respondidos} respondidos · ${x.conta.bloqueados} bloqueados · ${x.presentes.presentes} presentes (${x.presentes.moedas.toLocaleString('pt-BR')} moedas)`;
+  $('#musliga').checked = x.musica.ligada; $('#musprox').disabled = !x.musica.ligada; if (document.activeElement !== $('#musvol')) $('#musvol').value = x.musica.volume;
   $('#temaatual').textContent = x.tema ? `Tema em uso: ${x.tema} (só a IA segue)` : 'Sem tema definido.';
   const i = x.ia; $('#iaconta').textContent = i.conectada ? 'Conectada' : 'Ninguém entrou'; $('#iacota').textContent = i.cota == null ? 'Sem leitura' : `${Math.round(i.cota)}% (para em ${i.limite}%)`; $('#iahora').textContent = i.ultima_hora; $('#iamin').textContent = i.por_minuto ? `${i.por_minuto} por minuto`.replace('.', ',') : 'Desligada'; $('#usaia').checked = i.usar; $('#entrar').hidden = i.conectada;
   $('#iatok').textContent = i.tokens.respostas ? `${i.tokens.respostas} respostas, ${(i.tokens.entrada + i.tokens.saida).toLocaleString('pt-BR')} tokens` : 'Nada';

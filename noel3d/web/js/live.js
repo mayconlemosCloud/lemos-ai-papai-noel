@@ -78,6 +78,25 @@ const volta = {}, muda = {}; function cor(peca, tom) { // tom '' = original
   clearTimeout(volta[peca]); if (tom) volta[peca] = setTimeout(() => cor(peca, ''), 240000); // depois de um tempo volta ao normal
 }
 
+// ---------- música de fundo: cinco faixas em ordem sorteada, sempre abaixo da voz ----------
+const FAIXAS = [['jingle-bells', 'Jingle Bells', 1], ['we-wish-you', 'We Wish you a Merry Christmas', .8], ['deck-the-halls', 'Deck the Halls', 1], ['up-on-a-housetop', 'Up on a Housetop', 1], ['oh-christmas-tree', 'Oh, Christmas Tree', 1.05]];
+const fundo = { som: new Audio(), restam: [], faixa: null, ligada: true, volume: 50, solta: 0 };
+document.body.insertAdjacentHTML('beforeend', '<div id="credito"></div>');
+function proxima() {
+  if (!fundo.restam.length) { fundo.restam = FAIXAS.map((_, i) => i).sort(() => Math.random() - .5); if (FAIXAS[fundo.restam.at(-1)] === fundo.faixa) fundo.restam.reverse(); } // nunca a mesma duas vezes seguidas
+  const f = fundo.faixa = FAIXAS[fundo.restam.pop()]; fundo.som.src = `/assets/musica/${f[0]}.mp3`; fundo.nivel = 0; fundo.som.volume = 0; fundo.som.play().catch(e => console.error('música', e.name));
+  const c = $('#credito'); c.textContent = `♪ ${f[1]} · Kevin MacLeod (CC BY 4.0)`; c.classList.add('on'); clearTimeout(fundo.c); fundo.c = setTimeout(() => c.classList.remove('on'), 9000);
+}
+fundo.som.onended = () => setTimeout(() => fundo.ligada && proxima(), 1500); fundo.som.onerror = () => setTimeout(() => fundo.ligada && proxima(), 5000);
+setInterval(() => { // baixa depressa quando ele fala e volta devagar, para não ficar bombeando entre uma frase e outra
+  const ativo = document.body.classList.contains('ativo'), falando = palco.noel.estado === 'falando' || !!palco.noel.fala; if (falando) fundo.solta = performance.now() + 900;
+  if (fundo.ligada && ativo && !fundo.faixa) proxima();
+  const quer = fundo.ligada && ativo ? (performance.now() < fundo.solta ? .07 : .21) * (fundo.volume / 50) ** .68 * (fundo.faixa?.[2] || 1) : 0; // no máximo (100) ainda fica uns 6 dB abaixo da voz
+  const n = fundo.nivel || 0; fundo.nivel = n + (quer - n) * (quer < n ? .3 : .05); fundo.som.volume = Math.min(.36, Math.max(0, fundo.nivel));
+  if (!fundo.ligada && fundo.nivel < .004 && !fundo.som.paused) fundo.som.pause(); else if (fundo.ligada && ativo && fundo.faixa && fundo.som.paused && !fundo.som.ended) fundo.som.play().catch(() => { });
+}, 60);
+function musica(m) { if ('ligada' in m) fundo.ligada = m.ligada; if ('volume' in m) fundo.volume = Math.max(0, Math.min(100, m.volume)); if (m.proxima && fundo.ligada) proxima(); }
+
 // ---------- cartão e comandos do motor ----------
 let some; function atende(a) {
   const c = $('#cartao'); clearTimeout(some); if (!a) { c.classList.remove('on'); return; }
@@ -86,9 +105,9 @@ let some; function atende(a) {
 }
 export function agir(a) { if (a?.nome === 'cor') return cor(a.peca, a.tom); if (a?.nome === 'rosa') rosa(a.q); else if (ceus[a?.nome]) ceu(a.nome); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
 addEventListener('live', e => {
-  const d = e.detail; if (d.acao) agir(d.acao); if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
+  const d = e.detail; if (d.acao) agir(d.acao); if (d.musica) musica(d.musica); if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
   if (d.comecar) $('#comecar').click(); if ('pausar' in d) palco.pausar(d.pausar); if (d.cortar) { palco.pausar(true); setTimeout(() => palco.pausar(false), 120); }
 });
 if (new URLSearchParams(location.search).has('auto')) { while (!document.body.classList.contains('pronto')) await espera(.1); $('#comecar').click(); }
 setInterval(() => { if (!palco.magia.quer) $('#rotulo').classList.remove('on'); }, 300); // ele saiu de perto do objeto: a etiqueta sai junto
-window.live = { agir, atende, rosa, confete, coracoes };
+window.live = { fundo, proxima, agir, atende, rosa, confete, coracoes };
