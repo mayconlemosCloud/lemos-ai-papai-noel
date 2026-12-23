@@ -165,6 +165,25 @@ class Codex:
         self.login = {"id": r["loginId"]}
         return r["authUrl"]
 
+    async def sinal(self):
+        """Pergunta mínima numa conversa à parte: prova que a IA responde nesta conta. -> segundos"""
+        t = time.monotonic()
+        await self.iniciar()
+        c = await self.nova_conversa("Isto é um teste de conexão. Responda só com o JSON pedido, com ok igual a true.")
+        esquema = {"type": "object", "additionalProperties": False, "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}
+        texto = "".join([p async for p in self.turno(c, "Teste de conexão.", esquema, 25)])
+        if json.loads(texto).get("ok") is not True:
+            raise ErroCodex("a IA respondeu algo inesperado")
+        return time.monotonic() - t
+
+    def volta_as(self):
+        """Quando a cota esgotada renova, em texto; '' se não souber."""
+        fins = [j["resetsAt"] for j in getattr(self, "janelas", {}).values() if j and (j.get("usedPercent") or 0) >= LIMITE and j.get("resetsAt")]
+        if not fins:
+            return ""
+        q = time.localtime(max(fins))
+        return time.strftime("às %H:%M" if q[:3] == time.localtime()[:3] else "em %d/%m às %H:%M", q)
+
     async def desistir(self):
         if i := self.login.get("id"):
             self.login = {}

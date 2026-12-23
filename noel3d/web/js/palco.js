@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Entrada } from './entrada.js';
 import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
 import { Noel, ruido, espera } from './noel.js';
@@ -108,7 +109,7 @@ const volume = () => { medidor.getFloatTimeDomainData(onda); let m = 0; for (con
 async function gravar() {
   try {
     if (gravador.ativo) { document.body.classList.remove('gravando'); const f = await gravador.parar(); aviso(f?.erro ? 'A gravação falhou. ' + f.erro.message : `Vídeo salvo em Vídeos › Papai Noel (${f.mb} MB).` + (f.micMax < .01 ? ' Atenção: não ouvi o seu microfone.' : '')); return; }
-    if (!iniciado) await iniciar(); await ctx.resume(); await gravador.comecar(); document.body.classList.add('gravando'); gravador.fim.then(() => document.body.classList.remove('gravando'));
+    if (!iniciado) return; await ctx.resume(); await gravador.comecar(); document.body.classList.add('gravando'); gravador.fim.then(() => document.body.classList.remove('gravando'));
   } catch (e) { document.body.classList.remove('gravando'); reg('gravacao_falhou', e); aviso('Não consegui gravar. ' + e.message); }
 }
 const botaoGravar = document.querySelector('#gravar');
@@ -164,18 +165,9 @@ let saindo = false; async function voltarAoMenu() { // salva o que estiver grava
   } finally { saindo = false; }
 }
 $('#menu').onclick = e => { e.currentTarget.blur(); voltarAoMenu(); };
-$('#comecar').onclick = iniciar;
-// ---------- conta do ChatGPT (login oficial, na página da OpenAI) ----------
-const PLANOS = { free: 'grátis', go: 'Go', plus: 'Plus', pro: 'Pro', prolite: 'Pro', promax: 'Pro', team: 'Team', business: 'Business', edu: 'Edu', enterprise: 'Enterprise' };
-let contaAgora = {}, contaRelogio; function mostrarConta(c) {
-  contaAgora = c; const b = $('#conta-botao'), x = $('#conta-texto'); b.textContent = c.conectada ? 'Sair da conta' : c.esperando ? 'Cancelar' : 'Entrar com o ChatGPT';
-  x.textContent = c.erro ? 'Não deu para entrar. ' + c.erro : c.conectada ? 'Conectado ao ChatGPT' + (PLANOS[c.plano] ? `, plano ${PLANOS[c.plano]}` : '') + '.' : c.esperando ? 'Termine o login na página que abriu no navegador. Depois volte para cá.' : 'Use a sua conta do ChatGPT para conversar com ele.';
-  clearTimeout(contaRelogio); if (c.esperando) contaRelogio = setTimeout(() => conta(), 1200);
-}
-async function conta(fazer) { try { const x = await fetch('/conta' + (fazer ? '/' + fazer : ''), { method: fazer ? 'POST' : 'GET' }); if (!x.ok) throw new Error('erro ' + x.status); mostrarConta(await x.json()); } catch (e) { reg('conta_falhou', e); mostrarConta({ erro: e.message }); } }
-$('#conta-botao').onclick = async e => { const b = e.currentTarget; b.disabled = true; await conta(contaAgora.conectada ? 'sair' : contaAgora.esperando ? 'desistir' : 'entrar'); b.disabled = false; };
-if (!par.has('solo')) conta();
-addEventListener('keydown', e => { if (e.key === 'Enter' && !iniciado) iniciar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && !e.repeat) pausar(!pausado); else if (e.key.toLowerCase() === 'r') voltarAoMenu(); else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'm') voltarAoMenu(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
+const entrada = new Entrada(iniciar), chegar = () => { if (iniciado || entrada.aberta) return; par.has('solo') || par.has('direto') ? iniciar() : entrada.abrir(); };
+$('#comecar').onclick = chegar;
+addEventListener('keydown', e => { if (entrada.aberta) return; if (e.key === 'Enter' && !iniciado) chegar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && !e.repeat) pausar(!pausado); else if (e.key.toLowerCase() === 'r') voltarAoMenu(); else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'm') voltarAoMenu(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
 document.querySelectorAll('[data-tecla]').forEach(b => b.onclick = () => dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.tecla })));
 

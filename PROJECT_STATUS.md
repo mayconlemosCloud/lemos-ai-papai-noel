@@ -61,3 +61,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - O login fica em `noel3d/.conta/` (fora do git), separado do Codex do notebook, que não é alterado. Sem login pela tela, vale o do Codex. O código não lê o arquivo de credencial.
 - Pausar responde na hora, para fala e música; ao continuar, repete a frase cortada. Reiniciar (e a casinha) volta à tela inicial e abre uma conversa vazia na IA.
 - Falta conferir: login completo com uma conta real e se o modelo Luna está liberado no plano dela.
+
+## Janelinha de entrada com check-up (23/12/2026)
+- Um botão só, "Entrar na oficina". Abre a janelinha (`web/js/entrada.js`): login do ChatGPT e conferência da conta, da IA, da voz e do microfone (`Motor.checkup`).
+- O teste da IA manda uma pergunta mínima de verdade e mede a resposta. Com a cota em 95% ou mais, não manda e mostra a hora em que renova.
+- Aprovado, não repete por 15 minutos, para não atrasar cada convidado. `?direto` pula a janelinha (testes).
+- Falta conferir: login real completo e o sinal real com cota disponível.

@@ -168,6 +168,32 @@ class Motor:
         if antes is not self.codex_tela:
             await antes.fechar()
 
+    async def checkup(self):
+        """Confere cada peça de verdade. O sinal para a IA gasta uma pergunta mínima, e só se houver cota."""
+        r = {}
+        for _ in range(60):                                  # voz e microfone ainda podem estar carregando
+            if self.pronto or self.estado_atual[0] == "erro":
+                break
+            await asyncio.sleep(.5)
+        r["voz"] = {"ok": bool(self.voz.onde), "texto": "Pronta" if self.voz.onde else "Não carregou"}
+        r["mic"] = {"ok": self.mic_ok, "texto": "Pronto para ouvir" if self.mic_ok else "Não encontrei um microfone funcionando"}
+        if self.simulado:
+            r["ia"] = {"ok": False, "texto": "Modo de teste, sem IA"}
+            return r
+        try:
+            sit, usado = await self.codex_cota()
+            if sit == "limite":
+                volta = self.codex.volta_as()
+                r["ia"] = {"ok": False, "limite": True, "texto": f"Cota do plano em {round(usado)}%" + (f", renova {volta}" if volta else "") + ". Até lá ele usa frases prontas."}
+            else:
+                s = await self.codex.sinal()
+                r["ia"] = {"ok": True, "texto": f"Respondeu em {s:.1f} s".replace(".", ",")}
+                await self.luna.preparar()                   # conversa principal já aberta
+        except Exception as e:
+            r["ia"] = {"ok": False, "texto": "A IA não respondeu: " + (str(e)[:140] or "demorou demais")}
+        reg("motor", "checkup", **r)
+        return r
+
     async def conta_http(self, req):
         """Tela inicial: ver, entrar, desistir ou sair da conta do ChatGPT."""
         fazer, tela = req.match_info.get("fazer"), self.codex_tela
@@ -181,6 +207,8 @@ class Motor:
                     await asyncio.to_thread(os.startfile, url)       # navegador do usuário, onde ele já usa o ChatGPT
                 reg("motor", "login_abriu")
                 return web.json_response({"esperando": True, "site": url.split("/")[2]})
+            if fazer == "testar":
+                return web.json_response(await self.checkup())
             if fazer == "desistir":
                 await tela.desistir()
             if fazer == "sair" and self.codex is tela:
@@ -377,6 +405,7 @@ class Motor:
                 await self.talvez_ouvir()
 
     aviso = None
+    mic_ok = False
     so_enrolou = False
     despediu = -99.
 
@@ -496,6 +525,7 @@ class Motor:
                 self.dizer([(self.sorteio("repetir", cb.REPETIR), "curioso", [])])
         elif tipo == "microfone":
             self.aviso = None if d else "Não consegui abrir o microfone"
+            self.mic_ok = bool(d)
             if not d:
                 asyncio.create_task(self.estado("erro", self.aviso))
         elif tipo == "erro":
@@ -792,7 +822,7 @@ class Motor:
         a.router.add_get("/saude", self.saude)
         a.router.add_post(r"/gravacao/{nome:[0-9_-]+\.(?:mp4|webm)}", self.gravacao)
         a.router.add_get("/conta", self.conta_http)
-        a.router.add_post("/conta/{fazer:entrar|desistir|sair}", self.conta_http)
+        a.router.add_post("/conta/{fazer:entrar|desistir|sair|testar}", self.conta_http)
         a.router.add_get("/musica", self.procurar_musica)
         a.router.add_get("/audio/{id}.wav", self.audio)
         a.router.add_static("/", WEB)
