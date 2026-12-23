@@ -26,8 +26,8 @@ const tela = () => naTv ? [1280, 720] : [innerWidth, innerHeight], cheia = () =>
 let escala = par.has('escala') ? +par.get('escala') * cheia() : cheia();
 const comp = new EffectComposer(r, new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, samples: 2 }));
 const bloom = new UnrealBloomPass(new T.Vector2(8, 8), .20, .6, 1.15), fim = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, preto: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse;uniform float t,preto;varying vec2 v;void main(){vec3 c=texture2D(tDiffuse,v).rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.07);c=mix(c*vec3(.93,.98,1.08),c*vec3(1.05,1.,.93),smoothstep(.05,.6,l));vec2 d=v-.5;c*=1.-dot(d,d)*.95;c+=(fract(sin(dot(v+fract(t),vec2(12.9898,78.233)))*43758.5)-.5)*.016;gl_FragColor=vec4(c*(1.-preto),1.);}`,
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, preto: { value: 1 }, cam2: { value: null }, area: { value: new T.Vector4() }, borda: { value: new T.Vector2() }, mostra: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse,cam2;uniform vec4 area;uniform vec2 borda;uniform float t,preto,mostra;varying vec2 v;void main(){vec3 c=texture2D(tDiffuse,v).rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.07);c=mix(c*vec3(.93,.98,1.08),c*vec3(1.05,1.,.93),smoothstep(.05,.6,l));vec2 d=v-.5;c*=1.-dot(d,d)*.95;c+=(fract(sin(dot(v+fract(t),vec2(12.9898,78.233)))*43758.5)-.5)*.016;c*=1.-preto;if(mostra>0.){vec2 q=(v-area.xy)/area.zw;if(all(greaterThan(q,-borda/area.zw))&&all(lessThan(q,1.+borda/area.zw)))c=mix(c,all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))?texture2D(cam2,q).rgb:mix(vec3(.50,.31,.09),vec3(1.,.90,.66),.5+.5*sin(q.x*5.+q.y*7.)),mostra);}gl_FragColor=vec4(c,1.);}`,
 });
 comp.addPass(new RenderPass(cena, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); const suave = new FXAAPass(); comp.addPass(suave); comp.addPass(fim);
 // aparelho fraco: tira primeiro o que menos aparece. [nitidez, brilho, suavização, amostras, sombra a cada N quadros]
@@ -68,7 +68,7 @@ function moveCamera(dt) {
   const a = alvoCamera(), c = camera; if (c.corte) { c.corte = false; c.pos.copy(a.p); c.olho.copy(a.o); c.fov = a.f; c.vp.set(0, 0, 0); c.vo.set(0, 0, 0); }
   const k = noel.andando ? 9 : 3.4, z = 2 * Math.sqrt(k); for (const [x, v, al] of [[c.pos, c.vp, a.p], [c.olho, c.vo, a.o]]) { const f = al.clone().sub(x).multiplyScalar(k).addScaledVector(v, -z); v.addScaledVector(f, dt); x.addScaledVector(v, dt); } c.vf += ((a.f - c.fov) * k - c.vf * z) * dt; c.fov += c.vf * dt;
   cam.position.copy(c.pos).add(V(ruido(t * .22, 20) * .05, ruido(t * .2, 21) * .03, 0)); cam.lookAt(c.olho.x + ruido(t * .25, 22) * .015, c.olho.y + ruido(t * .23, 23) * .012, c.olho.z);
-  cam.fov = c.fov; largura += ((!naTv && document.body.dataset.espelho === 'grande' ? .40 : 0) - largura) * (1 - Math.exp(-3 * dt)); const [W, H] = tela(); if (largura > .002) W < H * .8 ? cam.setViewOffset(W, H, 0, -H * largura * .4, W, H) : cam.setViewOffset(W, H, W * largura * .5, 0, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix();
+  cam.fov = c.fov; largura += ((document.body.dataset.espelho === 'grande' ? .40 : 0) - largura) * (1 - Math.exp(-3 * dt)); const [W, H] = tela(); if (largura > .002) W < H * .8 ? cam.setViewOffset(W, H, 0, -H * largura * .4, W, H) : cam.setViewOffset(W, H, W * largura * .5, 0, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix();
   noel.alvo.copy(cam.position); if (document.body.dataset.espelho === 'grande') noel.alvo.x += 1.2;
 }
 function luzes(dt) { const p = noel.grupo.position, { foco, contra, ench } = amb.luzes; const f = 1 - Math.exp(-4 * dt); foco.target.position.lerp(V(p.x + .2, .9, p.z), f); foco.position.lerp(V(p.x - 2.6, 3.9 - (p.x < 5 ? .75 : 0), p.z + 4.3), f); contra.target.position.lerp(V(p.x, 1.3, p.z), f); contra.position.lerp(V(p.x + 2.1, 2.9, p.z - 1.7), f); ench.position.lerp(V(p.x + 1.9, 1.5, p.z + 2.6), f); }
@@ -203,10 +203,20 @@ if (par.has('solo') && !par.has('teste')) {
 // ---------- laço ----------
 const custo = []; let segundos = 0, pior = 0, engasgos = 0; const situacao = () => ({ estado: noel.estado, lugar, andando: noel.andando, espelho: document.body.dataset.espelho, presente: magia.g.visible });
 let t = 0, ant = performance.now(), quadros = [], ajuste = 0, lento = 0, par_ = 0; const medidas = { fps: 0, ms: 0 };
+// na TV a webcam vai dentro da imagem, com a mesma moldura. O espelho é desenhado aqui mesmo: a imagem dele só vale até o fim desta tarefa
+let camTex = null; const areaCam = new T.Vector4();
+function webcamNaTv(dt) {
+  const u = fim.uniforms, c = $('#espelho canvas'), modo = document.body.dataset.espelho, tem = naTv && camPerm && modo && espelho?.cena?.desenhar();
+  u.mostra.value = tem ? Math.min(1, u.mostra.value + dt * 3) : 0; if (!tem) { if (!naTv && camTex) { camTex.dispose(); camTex = u.cam2.value = null; } return; }
+  const g = modo === 'grande', f = c.width / c.height, [W, H] = tela(), k = H / W; let h = g ? .62 : .3, w = h * f * k; if (w > (g ? .4 : .2)) { w = g ? .4 : .2; h = w / f / k; }
+  areaCam.set(1 - .025 - w, 1 - .045 - h, w, h); u.area.value.w ? u.area.value.lerp(areaCam, 1 - Math.exp(-6 * dt)) : u.area.value.copy(areaCam); u.borda.value.set(.0045, .0045 / k);
+  if (!camTex || camTex.userData.w !== c.width || camTex.userData.h !== c.height) { camTex?.dispose(); camTex = new T.CanvasTexture(c); camTex.generateMipmaps = false; camTex.minFilter = T.LinearFilter; camTex.userData = { w: c.width, h: c.height }; u.cam2.value = camTex; }
+  camTex.needsUpdate = true;
+}
 function quadro(agora) {
   if (agora - ant < (naTv || calmo ? 30 : 14.5)) return; // trava em ~60 qps e deixa folga para a câmera; o vídeo da TV tem 30
   const bruto = (agora - ant) / 1000, justo = naTv || calmo ? Math.max(.0167, bruto - .0167) : bruto, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = ++par_ % NIVEIS[nivel][4] === 0; // sombra só de vez em quando
-  comp.render(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
+  webcamNaTv(dt); comp.render(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
   if (segundos >= 5) { const med = k => custo.map(x => x[k]).sort((a, b) => a - b)[custo.length >> 1]; reg('fluidez', { qps: custo.length / segundos, pior_ms: pior * 1000, engasgos, conta_ms: med(0), desenho_cpu_ms: med(1), nitidez_pct: 100 * escala / cheia(), memoria_mb: performance.memory?.usedJSHeapSize / 1048576, ...situacao() }); if (camPerm && espelho) { const c = espelho.metricas(); delete c.modelos; reg('camera_uso', c); } custo.length = 0; segundos = pior = engasgos = 0; }
   if (!par.has('teste') && !par.has('escala') && !par.has('nivel')) vigia(justo);
   quadros.push(justo); if (quadros.length >= 90) { const m = quadros.slice().sort((a, b) => a - b); medidas.fps = +(quadros.length / quadros.reduce((a, b) => a + b)).toFixed(1); medidas.ms = +(m[45] * 1000).toFixed(1); medidas.p95 = +(m[85] * 1000).toFixed(1); medidas.escala = escala; quadros = []; if (!nivel && !par.has('teste') && !par.has('escala')) { // só cede nitidez se a lentidão durar, e nunca abaixo do piso
