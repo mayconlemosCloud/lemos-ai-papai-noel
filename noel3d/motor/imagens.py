@@ -165,7 +165,8 @@ def _achar(pedido):
         r = _recorta(im)
         if r and (melhor is None or r[0] < melhor[0]):
             melhor = (*r, c[0], branco)
-        if melhor and melhor[0] < .12 or time.time() - t > 3.5:
+        gasto = time.time() - t
+        if melhor and (melhor[0] < .12 or melhor[0] < .2 and gasto > 3) or gasto > 6:      # recorte furado: insiste em outra foto
             break
     if melhor:
         s = io.BytesIO()
