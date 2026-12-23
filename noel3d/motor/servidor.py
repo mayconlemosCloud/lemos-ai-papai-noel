@@ -56,6 +56,7 @@ class Motor:
     def __init__(self, simulado=False, microfone=True, whisper=None, fonte=None, onde_voz=None, base=None, casa=None):
         self.simulado, self.microfone, self.fonte = simulado, microfone, fonte
         self.clientes = set()
+        self.tvs = set()                          # telas que são só TV: mostram e tocam; o microfone fica no celular
         self.base = base                          # modo servidor: a visita usa a voz e a escuta que já estão carregadas
         self.caixa = {"c": None}                  # código da conversa nos registros
         self.som_do_navegador = None              # modo servidor: por aqui entra a voz da pessoa
@@ -798,13 +799,18 @@ class Motor:
             await self.ouviu(str(m["texto"])[:450], {"t0": relogio()})
 
     # ------------------------------------------------------ rede
-    async def ws(self, req):
+    async def avisar_tv(self):
+        await self.mandar(tipo="tv", ligada=bool(self.tvs))
+
+    async def ws(self, req, tv=False):
         if not self.mesma_origem(req, exigir=False):
             raise web.HTTPForbidden()                        # outra página do navegador não conversa com o motor
         ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 19)
         await ws.prepare(req)
         self.clientes.add(ws)
-        reg("motor", "tela_conectou", telas=len(self.clientes))
+        reg("motor", "tela_conectou", telas=len(self.clientes), tv=tv)
+        if self.tvs and not tv:
+            await ws.send_str(json.dumps({"tipo": "tv", "ligada": True}))
         v, texto = self.estado_atual
         await ws.send_str(json.dumps({"tipo": "estado", "valor": v, **({"texto": texto} if texto else {})}, ensure_ascii=False))
         try:
@@ -815,13 +821,22 @@ class Motor:
                 elif msg.type == WSMsgType.TEXT:
                     try:
                         m = json.loads(msg.data)
-                        if isinstance(m, dict):
+                        if isinstance(m, dict) and tv and m.get("tipo") == "tv_pronta":      # a pessoa já ligou o som na TV
+                            self.tvs.add(ws)
+                            await self.avisar_tv()
+                        elif isinstance(m, dict) and (not tv or m.get("tipo") in ("log", "fala_inicio", "fala_fim", "musica")):
                             await self.do_palco(m)
                     except (ValueError, TypeError) as e:
                         print("[ws] mensagem ignorada:", repr(e), flush=True)
                         falha("mensagem do palco", e, mensagem=str(msg.data)[:500])
         finally:
             self.clientes.discard(ws)
+            if ws in self.tvs:                                   # a TV desligou: a voz volta para o celular
+                self.tvs.discard(ws)
+                await self.avisar_tv()
+                if self.pendentes:
+                    self.pendentes.clear()
+                    await self.talvez_ouvir()
             reg("motor", "tela_saiu", telas=len(self.clientes), codigo=ws.close_code)
             if not self.clientes and self.modo in ("conversa", "ocioso"):
                 self.cancelar()                              # sem palco, ninguém ouve: para e não gasta cota

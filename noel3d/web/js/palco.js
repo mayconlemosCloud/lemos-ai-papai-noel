@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Microfone } from './microfone.js';
+import { SOU_TV, botaoTv } from './tv.js';
 import { Entrada } from './entrada.js';
 import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
@@ -51,13 +52,14 @@ function alvoCamera() {
     const e = noel.estado; n = camera.plano = e === 'pensando' ? 'close' : e === 'ouvindo' ? (Math.random() < .6 ? 'medio' : 'close') : e === 'falando' ? ['medio', 'medio', 'close', 'americano'][Math.random() * 4 | 0] : ['aberto', 'medio', 'americano', 'aberto'][Math.random() * 4 | 0]; camera.ate = t + 5 + Math.random() * 6;
   }
   const L = { aberto: [V(.5, .25, 6.1), V(.15, -.42, 0), 31], americano: [V(.7, .05, 4.4), V(.1, -.25, 0), 29], medio: [V(-.35, .08, 3.15), V(0, .02, 0), 27], close: [V(.42, .10, 2.15), V(0, .17, 0), 25], seguir: [V(noel.rota.length && noel.rota.at(-1).p.x > p.x ? 1.3 : -1.1, .15, 5.0), V(0, -.35, 0), 32], presente: [V(.75, .1, 4.5), V(.62, -.42, .1), 30], renas: [V(1.0, .1, 5.2), V(.75, -.25, -.4), 32] }[n === 'aberto' && fora ? 'renas' : n];
-  const b = V(p.x, 1.38 + s, p.z); return { p: b.clone().add(L[0]), o: b.clone().add(L[1]), f: L[2] };
+  const b = V(p.x, 1.38 + s, p.z), largo = { presente: 1.1, renas: 1.1, seguir: .95, aberto: .9, americano: .75, medio: .66, close: .56 }[n] || .7, pe = Math.max(1, largo / cam.aspect); // celular em pé: abre o ângulo para caber na largura
+  return { p: b.clone().add(L[0]), o: b.clone().add(L[1]), f: pe > 1 ? 2 * Math.atan(Math.tan(L[2] * Math.PI / 360) * pe) * 180 / Math.PI : L[2] };
 }
 function moveCamera(dt) {
   const a = alvoCamera(), c = camera; if (c.corte) { c.corte = false; c.pos.copy(a.p); c.olho.copy(a.o); c.fov = a.f; c.vp.set(0, 0, 0); c.vo.set(0, 0, 0); }
   const k = noel.andando ? 9 : 3.4, z = 2 * Math.sqrt(k); for (const [x, v, al] of [[c.pos, c.vp, a.p], [c.olho, c.vo, a.o]]) { const f = al.clone().sub(x).multiplyScalar(k).addScaledVector(v, -z); v.addScaledVector(f, dt); x.addScaledVector(v, dt); } c.vf += ((a.f - c.fov) * k - c.vf * z) * dt; c.fov += c.vf * dt;
   cam.position.copy(c.pos).add(V(ruido(t * .22, 20) * .05, ruido(t * .2, 21) * .03, 0)); cam.lookAt(c.olho.x + ruido(t * .25, 22) * .015, c.olho.y + ruido(t * .23, 23) * .012, c.olho.z);
-  cam.fov = c.fov; largura += ((document.body.dataset.espelho === 'grande' ? .40 : 0) - largura) * (1 - Math.exp(-3 * dt)); const W = innerWidth, H = innerHeight; if (largura > .002) cam.setViewOffset(W, H, W * largura * .5, 0, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix();
+  cam.fov = c.fov; largura += ((document.body.dataset.espelho === 'grande' ? .40 : 0) - largura) * (1 - Math.exp(-3 * dt)); const W = innerWidth, H = innerHeight; if (largura > .002) W < H * .8 ? cam.setViewOffset(W, H, 0, -H * largura * .4, W, H) : cam.setViewOffset(W, H, W * largura * .5, 0, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix();
   noel.alvo.copy(cam.position); if (document.body.dataset.espelho === 'grande') noel.alvo.x += 1.2;
 }
 function luzes(dt) { const p = noel.grupo.position, { foco, contra, ench } = amb.luzes; const f = 1 - Math.exp(-4 * dt); foco.target.position.lerp(V(p.x + .2, .9, p.z), f); foco.position.lerp(V(p.x - 2.6, 3.9 - (p.x < 5 ? .75 : 0), p.z + 4.3), f); contra.target.position.lerp(V(p.x, 1.3, p.z), f); contra.position.lerp(V(p.x + 2.1, 2.9, p.z - 1.7), f); ench.position.lerp(V(p.x + 1.9, 1.5, p.z + 2.6), f); }
@@ -98,9 +100,9 @@ const criarEspelho = () => criando ||= (async () => { const m = await import('./
 async function prepararEspelho() {
   try { await criarEspelho(); await espelho.ligar(); camPerm = true; const f = $('#webcam').srcObject?.getVideoTracks()[0]; reg('camera_ligou', { nome: f?.label, ...f?.getSettings() }); espelho.prontos?.then(() => reg('camera_modelos', espelho.metricas().modelos)); document.body.dataset.espelho = 'pequeno'; } catch (e) { reg('camera_falhou', e); console.warn('espelho', e); aviso('Câmera indisponível. ' + (e.name === 'NotReadableError' ? 'Feche outro programa que a esteja usando.' : e.name === 'NotAllowedError' ? 'Permita o acesso à câmera.' : e.message || '')); }
 }
-async function modoEspelho(g) { if (!camPerm) { reg('espelho_sem_camera', g); return; } reg('espelho', g ? 'grande' : 'pequeno'); document.body.dataset.espelho = g ? 'grande' : 'pequeno'; }
+async function modoEspelho(g) { if (SOU_TV) return; if (!camPerm) { reg('espelho_sem_camera', g); return; } reg('espelho', g ? 'grande' : 'pequeno'); document.body.dataset.espelho = g ? 'grande' : 'pequeno'; }
 async function foto() {
-  if (!camPerm) return; await modoEspelho(true); const c = $('#conta'); for (const n of ['3', '2', '1']) { c.textContent = n; c.className = 'on'; await espera(.85); c.className = ''; await espera(.1); } $('#flash').className = 'on'; setTimeout(() => $('#flash').className = '', 500);
+  if (!camPerm || SOU_TV) return; await modoEspelho(true); const c = $('#conta'); for (const n of ['3', '2', '1']) { c.textContent = n; c.className = 'on'; await espera(.85); c.className = ''; await espera(.1); } $('#flash').className = 'on'; setTimeout(() => $('#flash').className = '', 500);
   const b = await espelho.foto(); const u = URL.createObjectURL(b), f = $('#foto'); f.querySelector('img').src = u; f.querySelector('a').href = u; f.querySelector('a').download = `natal-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.jpg`; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 12000);
 }
 
@@ -145,17 +147,21 @@ function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 
 
 // ---------- motor ----------
 const LONGE = 'servidor' in document.documentElement.dataset; // modo servidor: a pessoa acessa de outro aparelho
-const microfone = LONGE ? new Microfone(b => { if (iniciado && !pausado && ws?.readyState === 1 && ws.bufferedAmount < 65536) ws.send(b); }, m => enviar(m)) : null;
+let naTv = false; // outra tela (a TV) está mostrando e falando: aqui fica só o microfone, o espelho e a foto
+const microfone = LONGE && !SOU_TV ? new Microfone(b => { if (iniciado && !pausado && ws?.readyState === 1 && ws.bufferedAmount < 65536) ws.send(b); }, m => enviar(m)) : null;
 let ws; function enviar(m) { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }
 ligarRegistro(enviar);
 function receber(m) {
   if (pausado && (m.tipo === 'fala' || m.tipo === 'estado')) return; // atrasados de antes da pausa
   if (m.tipo === 'estado') { estado(m.valor); if (m.texto) aviso(m.texto); } else if (m.tipo === 'ouvido') { const o = $('#ouvido'); o.textContent = '“' + m.texto + '”'; o.classList.add('on'); clearTimeout(receber.o); receber.o = setTimeout(() => o.classList.remove('on'), 6000); }
+  else if (m.tipo === 'tv') { if (SOU_TV) return; if (naTv !== m.ligada) { naTv = m.ligada; reg('na_tv', naTv); document.body.classList.toggle('na-tv', naTv); if (naTv) { calar(); $('#d-tv').close(); vitrola.parar(true); } } }
+  else if (m.tipo === 'fala' && naTv) { for (const a of m.acoes || []) if (['vestir', 'espelho', 'neve', 'foto'].includes(a.nome)) executar(a); }
   else if (m.tipo === 'atencao') vitrola.atencao();
   else if (m.tipo === 'fala') { m.chegou = performance.now(); m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
 }
-function ligar() { if (par.has('solo')) return; ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (microfone?.ok || microfone?.erro) microfone.contar(); if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); if (e.code === 4401) return location.reload(); if (e.code === 4409) return aviso('O Papai Noel foi aberto em outra aba.'); if (e.code === 4503) aviso('A oficina está cheia agora. Já já abre uma vaga.'); setTimeout(ligar, e.code === 4503 ? 8000 : 1500); }; }
-let iniciado = false; async function iniciar() { if (iniciado) return; iniciado = true; reg('entrou_na_oficina'); if (!par.has('janela') && !par.has('solo') && innerHeight < screen.height - 2) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(e => reg('sem_tela_cheia', e)); document.body.classList.add('ativo'); ctx.resume(); plano('medio', 6); if (microfone && !await microfone.ligar()) aviso(microfone.erro + '. Sem ele o Papai Noel não ouve você.'); await escolherSaida(); enviar({ tipo: 'iniciar' }); if (!par.has('semcamera')) prepararEspelho(); }
+function ligar() { if (par.has('solo')) return; ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${SOU_TV ? '?tv=1' : ''}`); ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (SOU_TV) { if (iniciado) enviar({ tipo: 'tv_pronta' }); return; } if (microfone?.ok || microfone?.erro) microfone.contar(); if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); if (e.code === 4401) return location.reload(); if (e.code === 4409) return aviso('O Papai Noel foi aberto em outra aba.'); if (e.code === 4503) aviso('A oficina está cheia agora. Já já abre uma vaga.'); setTimeout(ligar, e.code === 4503 ? 8000 : 1500); }; }
+let iniciado = false; async function iniciar() { if (iniciado) return; iniciado = true; reg('entrou_na_oficina'); if (!par.has('janela') && !par.has('solo') && innerHeight < screen.height - 2) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(e => reg('sem_tela_cheia', e)); document.body.classList.add('ativo'); ctx.resume(); plano('medio', 6); if (SOU_TV) { saidaAtual = 'TV'; enviar({ tipo: 'tv_pronta' }); return; } acordado(); if (microfone && !await microfone.ligar()) aviso(microfone.erro + '. Sem ele o Papai Noel não ouve você.'); await escolherSaida(); enviar({ tipo: 'iniciar' }); if (!par.has('semcamera')) prepararEspelho(); }
+async function acordado() { try { if (LONGE && !document.hidden) await navigator.wakeLock?.request('screen'); } catch { /* o celular pode apagar a tela sozinho */ } } document.addEventListener('visibilitychange', () => { if (iniciado && !SOU_TV) acordado(); });
 let pausado = false; function pausar(sim) { // responde na hora, sem esperar o motor
   if (!iniciado || sim === pausado) return; pausado = sim; reg(sim ? 'pausou' : 'continuou'); $('[data-tecla=p]').textContent = sim ? 'Continuar' : 'Pausar'; document.body.classList.toggle('pausado', sim);
   if (sim) { calar(); legenda(''); estado('pausado'); } else estado('ouvindo'); vitrola.pausar(sim); enviar({ tipo: sim ? 'pausar' : 'iniciar' });
@@ -169,8 +175,8 @@ let saindo = false; async function voltarAoMenu() { // salva o que estiver grava
   } finally { saindo = false; }
 }
 $('#menu').onclick = e => { e.currentTarget.blur(); voltarAoMenu(); };
-const entrada = new Entrada(iniciar, microfone), chegar = () => { if (iniciado || entrada.aberta) return; par.has('solo') || par.has('direto') ? iniciar() : entrada.abrir(); };
-$('#comecar').onclick = chegar;
+const entrada = new Entrada(iniciar, microfone), chegar = () => { if (iniciado || entrada.aberta) return; SOU_TV || par.has('solo') || par.has('direto') ? iniciar() : entrada.abrir(); };
+$('#comecar').onclick = chegar; if (LONGE && !SOU_TV) botaoTv(); if (SOU_TV) { $('#comecar').textContent = 'Ligar o som e a imagem'; $('#capa p').textContent = 'Aperte OK no controle. Depois é só falar pelo celular.'; $('#comecar').focus(); }
 addEventListener('keydown', e => { if (entrada.aberta) return; if (e.key === 'Enter' && !iniciado) chegar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && !e.repeat) pausar(!pausado); else if (e.key.toLowerCase() === 'r') voltarAoMenu(); else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'm') voltarAoMenu(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
 document.querySelectorAll('[data-tecla]').forEach(b => b.onclick = () => dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.tecla })));
@@ -196,7 +202,7 @@ function quadro(agora) {
 function passo(dt) { t += dt; for (const f of amb.tempo) f(t); noel.update(dt); magia.update(dt, t); fa.update(dt); moveCamera(dt); luzes(dt); fim.uniforms.t.value = t % 10; fim.uniforms.preto.value *= Math.exp(-1.6 * dt); for (const p of amb.pontos) p.material.uniforms.alt.value = innerHeight * escala; }
 for (let i = 0; i < 20; i++) passo(.05); await compila(cena); sobeTexturas(cena);
 { const fora = []; cena.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; fora.push(o); } }); comp.render(.016); fora.forEach(o => o.frustumCulled = true); } // desenha tudo uma vez atrás da capa: sem tranco ao andar
-if (!par.has('semcamera') && !par.has('parado')) { const i = performance.now(); await Promise.race([criarEspelho().then(e => e.aquecer()), espera(20)]).catch(e => reg('camera_falhou', e)); reg('camera_aquecida', { s: (performance.now() - i) / 1000 }); }
+if (!par.has('semcamera') && !par.has('parado') && !SOU_TV) { const i = performance.now(); await Promise.race([criarEspelho().then(e => e.aquecer()), espera(20)]).catch(e => reg('camera_falhou', e)); reg('camera_aquecida', { s: (performance.now() - i) / 1000 }); }
 carga(1); document.body.classList.add('pronto');
 { const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); r.domElement.addEventListener('webglcontextlost', () => reg('PROBLEMA', { oque: 'a placa de vídeo reiniciou' })); reg('tela_pronta', { carregou_s: performance.now() / 1000, placa: x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), janela: [innerWidth, innerHeight], escala_windows: devicePixelRatio, desenho: [r.domElement.width, r.domElement.height], navegador: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], nucleos: navigator.hardwareConcurrency }); }
 ligar(); if (!par.has('parado')) r.setAnimationLoop(quadro);
