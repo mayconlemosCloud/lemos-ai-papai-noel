@@ -108,18 +108,30 @@ export class Espelho {
     this.abrindo = (async () => {
       try {
         await this.abrirCamera(); if (vez !== this.vez) return;
-        const l = this.video.videoWidth, a = this.video.videoHeight;
-        if (!this.cena || Math.abs(this.cena.aspecto - l / a) > 0.01) {
-          if (this.cena) { this.cena.aspecto = l / a; this.canvas.width = 1280; this.canvas.height = Math.round((1280 * a) / l); this.cena.texCena = null; }
-          else this.cena = new CenaRA(this.canvas, 1280, Math.round((1280 * a) / l));
-          this.aplicarPedidos();
-        }
+        this.medir();
       } catch (e) { if (vez === this.vez) { this.modo = 'desligado'; if (antes === 'vigia') this.vigiar().catch(() => {}); } throw e; }
       this.prontos = this.preparar(['presenca', 'rosto', 'maos', ...(this.fundoLigado ? ['fundo'] : [])]);
       this.recorte = { ...INTEIRO }; this.ouvirQuadros(vez); this.girar(vez);
     })();
     return this.abrindo;
   }
+
+  /** Formato da câmera (muda quando o celular gira) e tamanho do desenho: só os pontos que aparecem, com uma folga. */
+  medir() {
+    const l = this.video.videoWidth, a = this.video.videoHeight; if (!l) return; const [w, h] = this.pontos();
+    if (!this.cena) { this.cena = new CenaRA(this.canvas, w, h); this.aplicarPedidos(); }
+    else if (Math.abs(this.cena.aspecto - l / a) > 0.01) { this.cena.aspecto = l / a; this.cena.texCena = null; this.redimensiona(w, h); this.aplicarPedidos(); }
+    if (!this.olhaTamanho) {
+      let espera = 0; const ajusta = () => { espera = 0; if (this.modo === 'espelho' && this.cena) this.redimensiona(...this.pontos()); };
+      this.olhaTamanho = new ResizeObserver(() => { espera ||= setTimeout(ajusta, 200); }); this.olhaTamanho.observe(this.canvas);
+      this.video.addEventListener('resize', () => { if (this.modo === 'espelho') this.medir(); this.aoFormato?.(); });
+    }
+  }
+  pontos(largura) {
+    const l = this.video.videoWidth, a = this.video.videoHeight, c = this.canvas, cabe = Math.max(c.clientWidth / l, c.clientHeight / a) * Math.min(devicePixelRatio || 1, 3) * 1.25;
+    const w = largura ?? Math.min(1280, Math.max(256, Math.ceil((l * cabe) / 32) * 32)); return [w, Math.round((w * a) / l)];
+  }
+  redimensiona(w, h) { const c = this.canvas; if (c.width === w && c.height === h) return; c.width = w; c.height = h; this.cena.desenhar(); }
 
   desligar({ tudo = false } = {}) {
     if (tudo) this.quisVigiar = false;
@@ -149,8 +161,9 @@ export class Espelho {
 
   async foto() {
     if (this.modo !== 'espelho' || !this.cena) throw new Error('Ligue o espelho antes da foto');
+    this.redimensiona(...this.pontos(1280)); // a foto sai sempre em alta
     if (!this.cena.desenhar()) throw new Error('A câmera ainda não mandou imagem');
-    const c = emoldurar(this.canvas);
+    const c = emoldurar(this.canvas); this.redimensiona(...this.pontos());
     return new Promise((ok, falha) => c.toBlob((b) => (b ? ok(b) : falha(new Error('Não deu para montar a foto'))), 'image/jpeg', 0.93));
   }
 
@@ -277,7 +290,7 @@ export class Espelho {
     const passo = () => {
       if (vez !== this.vez || this.modo !== 'espelho') return;
       const t0 = performance.now(); this.raf = requestAnimationFrame(passo);
-      if (t0 - this.cena.ultimo < 13) return; // TV de 120 Hz: 60 desenhos por segundo bastam
+      if (t0 - this.cena.ultimo < (this.leve ? 28 : 13)) return; // a câmera manda 30 por segundo; no aparelho fraco não repete quadro
       const precisa = this.cena.vestidas.size || this.fundoLigado;
       // atraso só o bastante para a pose chegar junto com a imagem
       const alvo = precisa ? prende(this.latencia.mediana + 1000 / POR_SEGUNDO + 8, 50, 170) : 0; this.cena.atraso += (alvo - this.cena.atraso) * 0.05;

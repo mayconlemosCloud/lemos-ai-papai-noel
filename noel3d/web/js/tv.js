@@ -37,9 +37,12 @@ export class ParaTV {
 }
 export function botaoTv() {
   const d = $('#d-tv'); let pedido = null, abrindo = false; const diz = x => { $('#tv-aviso').textContent = x; };
+  // o Chrome do celular não oferece a lista de TVs para um site; espelhar a tela é do próprio celular e leva tudo junto
+  const ua = navigator.userAgent, passos = /iPhone|iPad/.test(ua) ? ['Abra a Central de Controle: deslize o dedo do canto de cima, à direita, para baixo.', 'Toque em <strong>Espelhar Tela</strong>.', 'Escolha a sua TV.'] : /Android/.test(ua) ? ['Deslize o dedo do alto da tela para baixo, duas vezes.', 'Toque em <strong>Smart View</strong> ou <strong>Transmitir</strong>.', 'Escolha a sua TV e volte para cá.'] : null;
+  $('#tv-celular').hidden = !passos; if (passos) $('#tv-celular ol').innerHTML = passos.map(p => `<li>${p}</li>`).join(''); $('#tv-navegador').open = !passos; $('#tv-navegador summary').textContent = passos ? 'Ou pelo navegador da TV' : 'Pelo navegador da TV';
   $('#tv-fechar').onclick = () => d.close();
   $('#tv').onclick = async e => {
-    e.currentTarget.blur(); $('#tv-endereco').textContent = location.host + '/tv'; $('#tv-codigo').textContent = '······'; $('#tv-transmitir').hidden = true; diz(''); d.showModal();
+    e.currentTarget.blur(); $('#tv-endereco').textContent = location.host + '/tv'; $('#tv-codigo').textContent = '······'; $('#tv-transmitir').hidden = true; diz(''); d.showModal(); d.scrollTop = 0;
     try {
       const r = await fetch('/tv/codigo', { method: 'POST' }); if (!r.ok) throw new Error('código ' + r.status); const { codigo } = await r.json(); $('#tv-codigo').textContent = codigo;
       if ('PresentationRequest' in window && isSecureContext) { // Chrome com Chromecast ou TV compatível na mesma rede
