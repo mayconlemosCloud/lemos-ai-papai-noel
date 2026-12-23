@@ -4,16 +4,20 @@ python servidor.py [--simulado] [--sem-microfone] [--porta 8790] [--whisper cpu|
 """
 import argparse
 import asyncio
+import contextvars
 import json
 import mimetypes
 import os
 import re
+import shutil
 import sys
 import time
+import urllib.parse
 from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
 from aiohttp import WSMsgType, web
 
 AQUI = Path(__file__).resolve().parent
@@ -26,6 +30,8 @@ from registro import abrir as abrir_registro, conversa, falha, reg, vigiar_compu
 import conversas                                                       # noqa: E402
 import imagens                                                         # noqa: E402
 import musica                                                          # noqa: E402
+import registro                                                        # noqa: E402
+import visitas                                                         # noqa: E402
 from acoes import Cena, plano                                             # noqa: E402
 
 WEB = AQUI.parent / "web"
@@ -47,13 +53,17 @@ PARA_ELE = re.compile(r"\bnoel\b|\b(para|pare|parar|desliga|desligar|chega|troca
 
 
 class Motor:
-    def __init__(self, simulado=False, microfone=True, whisper=None, fonte=None, onde_voz=None):
+    def __init__(self, simulado=False, microfone=True, whisper=None, fonte=None, onde_voz=None, base=None, casa=None):
         self.simulado, self.microfone, self.fonte = simulado, microfone, fonte
         self.clientes = set()
-        vz.preparar_gpu()
-        self.voz = vz.Voz(4, onde_voz)
-        self.transcritor = es.Transcritor(whisper)
-        self.codex = cx.Codex(AQUI.parent / ".conta")      # login feito pela tela, separado do Codex do computador
+        self.base = base                          # modo servidor: a visita usa a voz e a escuta que já estão carregadas
+        self.caixa = {"c": None}                  # código da conversa nos registros
+        self.som_do_navegador = None              # modo servidor: por aqui entra a voz da pessoa
+        if not base:
+            vz.preparar_gpu()
+        self.voz = base.voz if base else vz.Voz(4, onde_voz)
+        self.transcritor = base.transcritor if base else es.Transcritor(whisper)
+        self.codex = cx.Codex(casa or AQUI.parent / ".conta")      # login feito pela tela, separado do Codex do computador
         self.conectada = False
         self.luna = cb.Luna(self.codex)
         self.plano = None                         # plano da conta que entrou pela tela
@@ -61,8 +71,8 @@ class Motor:
         self.sorteio = cb.Sorteio()
         self.roteiro = cb.Roteiro(self.sorteio, imagens.adiantar, imagens.pronta)
         self.sons = OrderedDict()                 # id -> wav
-        self.cache = {}                           # chave -> (wav, dur, visemas)
-        self._ex_voz = ThreadPoolExecutor(1, "voz")
+        self.cache = base.cache if base else {}   # chave -> (wav, dur, visemas)
+        self._ex_voz = base._ex_voz if base else ThreadPoolExecutor(1, "voz")
         self.escuta = None
         self.pronto = False
         self.modo = "parado"                      # parado | ocioso | conversa | pausado
@@ -117,7 +127,7 @@ class Motor:
         t = relogio()
         laco = asyncio.get_running_loop()
         await self.estado("carregando", "Acendendo as luzes do Polo Norte")
-        ligar = None if self.simulado else asyncio.create_task(self._ligar_codex())
+        ligar = None if self.simulado or self.so_escuta else asyncio.create_task(self._ligar_codex())
         try:
             fixas = cb.ABERTURAS + cb.ESPERA + cb.FALHA + cb.REPETIR + cb.VOLTAS + cb.RECOLHER + [cb.TCHAU]
             fixas += [s[0] for s in cb.SILENCIO] + [f[0] for _, fs, _ in cb.ROTEIRO for f in fs] + [f[0] for f in cb.SOLTAS]
@@ -129,7 +139,15 @@ class Motor:
             await self.estado("erro", "Não consegui carregar a voz")
             print("[motor] voz:", repr(e), flush=True)
             return
-        if self.microfone or self.fonte:
+        if self.so_escuta:                                    # modo servidor: carrega a escuta, mas não toca no microfone daqui
+            try:
+                await laco.run_in_executor(None, self.transcritor.carregar)
+                print(f"[motor] escuta pronta em {relogio()-t:.1f}s ({self.transcritor.onde})", flush=True)
+            except Exception as e:
+                print("[motor] escuta:", repr(e), flush=True)
+                await self.estado("erro", "Não consegui carregar a escuta")
+                return
+        elif self.microfone or self.fonte:
             try:
                 await laco.run_in_executor(None, self.transcritor.carregar)
                 print(f"[motor] escuta pronta em {relogio()-t:.1f}s ({self.transcritor.onde})", flush=True)
@@ -147,6 +165,48 @@ class Motor:
         elif self.modo == "conversa":
             self.abrir_conversa()
         self._fundo = asyncio.create_task(self._completar_cache(fixas))
+
+    # ------------------------------------------------------ modo servidor: uma visita
+    def comecar_visita(self):
+        self._tarefas = [asyncio.create_task(self._preparar_visita()), asyncio.create_task(self.ritmo())]
+
+    async def _preparar_visita(self):
+        while not self.base.pronto:
+            if self.base.estado_atual[0] == "erro":
+                return await self.estado("erro", "O Papai Noel não conseguiu acordar")
+            await asyncio.sleep(.3)
+        self.riso = self.base.riso
+        laco, ctx = asyncio.get_running_loop(), contextvars.copy_context()
+        self.escuta = es.Escuta(self.transcritor, lambda a, b: laco.call_soon_threadsafe(self._da_escuta, a, b, context=ctx),
+                                lambda por: setattr(self, "som_do_navegador", por))
+        self.escuta.start()
+        self.pronto = True
+        if self.modo == "parado":
+            await self.estado("ocioso")
+        elif self.modo == "conversa":
+            self.abrir_conversa()
+
+    async def encerrar_visita(self):
+        """A pessoa foi embora: desliga tudo o que era dela e apaga o login."""
+        self.cancelar()
+        conversa(False)
+        if self.escuta:
+            self.escuta.parar.set()
+        for x in self._tarefas:
+            x.cancel()
+        try:
+            if self.codex.p:
+                await self.codex.sair()
+        except Exception as e:
+            falha("sair da conta da visita", e)
+        await self.codex.fechar()
+        await asyncio.to_thread(shutil.rmtree, self.codex.casa, True)
+
+    @staticmethod
+    def mesma_origem(req, exigir=True):
+        """Outra página da internet não pode comandar o motor em nome da pessoa."""
+        o = req.headers.get("Origin")
+        return (not exigir) if not o else urllib.parse.urlparse(o).netloc == req.host
 
     async def _ligar_codex(self):
         try:
@@ -203,10 +263,14 @@ class Motor:
     async def conta_http(self, req):
         """Tela inicial: ver, entrar, desistir ou sair da conta do ChatGPT."""
         fazer, tela = req.match_info.get("fazer"), self.codex
-        if req.method == "POST" and not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", req.headers.get("Origin", "")):
+        if req.method == "POST" and not self.mesma_origem(req):
             raise web.HTTPForbidden()
         erro = None
         try:
+            if fazer == "entrar" and self.base:                  # a pessoa está longe: código na página da OpenAI
+                url, codigo = await tela.entrar_por_codigo()
+                reg("motor", "login_abriu", modo="codigo")
+                return web.json_response({"esperando": True, "url": url, "codigo": codigo})
             if fazer == "entrar":
                 url = await tela.entrar()
                 if req.query.get("abrir") != "nao":
@@ -414,6 +478,7 @@ class Motor:
                 await self.talvez_ouvir()
 
     aviso = None
+    so_escuta = False
     mic_ok = False
     so_enrolou = False
     despediu = -99.
@@ -718,6 +783,8 @@ class Motor:
                 self.escuta.com_musica(bool(self.musica))
             if m.get("falhou") and self.modo == "conversa" and not self.gerando:
                 self.dizer([("Essa a minha vitrola não achou! Quer pedir outra?", "surpreso", [])])
+        elif t == "microfone" and self.base:
+            self.mic_ok = bool(m.get("ok"))
         elif t == "presenca":
             self.presenca(max(0, min(20, int(m.get("pessoas") or 0))))
         elif t == "gesto_convidado":
@@ -732,8 +799,7 @@ class Motor:
 
     # ------------------------------------------------------ rede
     async def ws(self, req):
-        origem = req.headers.get("Origin")
-        if origem and not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", origem):
+        if not self.mesma_origem(req, exigir=False):
             raise web.HTTPForbidden()                        # outra página do navegador não conversa com o motor
         ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 19)
         await ws.prepare(req)
@@ -743,7 +809,10 @@ class Motor:
         await ws.send_str(json.dumps({"tipo": "estado", "valor": v, **({"texto": texto} if texto else {})}, ensure_ascii=False))
         try:
             async for msg in ws:
-                if msg.type == WSMsgType.TEXT:
+                if msg.type == WSMsgType.BINARY:                  # 32 ms da voz da pessoa
+                    if self.som_do_navegador and len(msg.data) == 2 * es.QUADRO:
+                        self.som_do_navegador(np.frombuffer(msg.data, "<i2").astype("f4") / 32768)
+                elif msg.type == WSMsgType.TEXT:
                     try:
                         m = json.loads(msg.data)
                         if isinstance(m, dict):
@@ -799,8 +868,8 @@ class Motor:
 
     async def gravacao(self, req):
         """Junta os pedaços do vídeo que o palco grava. Só o próprio palco pode enviar."""
-        nome, origem = req.match_info["nome"], req.headers.get("Origin", "")
-        if not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", origem):
+        nome = req.match_info["nome"]
+        if not self.mesma_origem(req):
             raise web.HTTPForbidden()
         pasta = Path.home() / "Videos" / "Papai Noel"
         arq = pasta / f"Papai Noel {nome}"
@@ -821,10 +890,13 @@ class Motor:
                                   "whisper": self.transcritor.onde, "voz": self.voz.onde, "turnos_ia": self.codex.turnos,
                                   "cota": self.codex._cota[0] if self.codex._cota else None, "medidas": list(self.medidas)[-20:]})
 
-    def app(self):
+    def app(self, casa=None):
+        """casa = visitas.Visitas no modo servidor; None = festa, uma tela neste computador."""
+        aceitos = casa.enderecos if casa else {"127.0.0.1", "localhost"}
+
         @web.middleware
         async def local(req, handler):
-            if req.host.split(":")[0] not in ("127.0.0.1", "localhost"):
+            if req.host.split(":")[0] not in aceitos:
                 raise web.HTTPForbidden()
             t = relogio()
             try:
@@ -844,6 +916,7 @@ class Motor:
                 r.content_type = tipo                        # o aiohttp usa uma tabela própria, sem .glb e .task
             if not r.prepared:
                 r.headers.setdefault("Cache-Control", "no-cache")
+                r.headers.setdefault("X-Content-Type-Options", "nosniff")
             return r
 
         async def raiz(req):
@@ -862,7 +935,7 @@ class Motor:
                 laco.default_exception_handler(c)
             asyncio.get_running_loop().set_exception_handler(solto)
             reg("ia", "instrucoes", texto=cb.INSTRUCOES)     # qual prompt valia nesta sessão
-            self._tarefas = [asyncio.create_task(self.aquecer()), asyncio.create_task(self.ritmo())]
+            self._tarefas = [asyncio.create_task(self.aquecer()), asyncio.create_task(casa.zelador() if casa else self.ritmo())]
 
         async def desligar(app):
             self.cancelar()
@@ -870,9 +943,19 @@ class Motor:
                 self.escuta.parar.set()
             for x in self._tarefas:
                 x.cancel()
+            if casa:
+                await casa.fechar()
             await self.codex.fechar()
 
         a = web.Application(middlewares=[local], client_max_size=1 << 28)
+        if casa:
+            casa.rotas(a)
+            a.router.add_static("/", WEB)
+            a.on_startup.append(ligar)
+            a.on_shutdown.append(self._fechar_ws)
+            a.on_cleanup.append(desligar)
+            self._visitas = casa
+            return a
         a.router.add_get("/", raiz)
         a.router.add_get("/ws", self.ws)
         a.router.add_get("/saude", self.saude)
@@ -890,8 +973,10 @@ class Motor:
         return a
 
     async def _fechar_ws(self, app):
-        for ws in list(self.clientes):
-            await ws.close()
+        casa = getattr(self, "_visitas", None)
+        for m in [self, *(casa.motores.values() if casa else ())]:
+            for ws in list(m.clientes):
+                await ws.close()
 
 
 def principal():
@@ -901,15 +986,22 @@ def principal():
     p.add_argument("--porta", type=int, default=8790)
     p.add_argument("--whisper", choices=["cpu", "cuda"])
     p.add_argument("--voz", choices=["cpu", "cuda"])
+    p.add_argument("--servidor", action="store_true", help="cada pessoa que abrir o endereço tem o seu Papai Noel, com o microfone e o login dela")
+    p.add_argument("--endereco", action="append", default=[], help="nome pelo qual as pessoas acessam (ex.: noel.exemplo.com.br)")
     a = p.parse_args()
     for s in (sys.stdout, sys.stderr):
         if s:
             s.reconfigure(encoding="utf-8", errors="replace")
     abrir_registro(opcoes=vars(a), python=sys.version.split()[0])
     vigiar_computador()
-    m = Motor(a.simulado, not a.sem_microfone, a.whisper, onde_voz=a.voz)
+    if a.servidor:
+        m = Motor(a.simulado, False, a.whisper, onde_voz=a.voz)
+        m.so_escuta = True
+        casa = visitas.Visitas(lambda pasta: Motor(a.simulado, base=m, casa=pasta), WEB, m, a.endereco)
+    else:
+        m, casa = Motor(a.simulado, not a.sem_microfone, a.whisper, onde_voz=a.voz), None
     try:
-        web.run_app(m.app(), host="127.0.0.1", port=a.porta, print=None, shutdown_timeout=2)
+        web.run_app(m.app(casa), host="127.0.0.1", port=a.porta, print=None, shutdown_timeout=2)
     except OSError as e:
         print("Não consegui abrir a porta", a.porta, "-", e, flush=True)
         sys.exit(1)

@@ -161,16 +161,28 @@ class Codex:
         c = (await self.pedir("account/read", {"refreshToken": False})).get("account") or {}
         return {"plano": c.get("planType")} if c.get("type") == "chatgpt" else None
 
+    @staticmethod
+    def _confiavel(endereco):
+        u = urllib.parse.urlparse(endereco)
+        if u.scheme != "https" or not re.fullmatch(r"([a-z0-9-]+\.)*(openai|chatgpt)\.com", u.hostname or ""):
+            raise ErroCodex("endereço de login inesperado")
+        return endereco
+
+    async def entrar_por_codigo(self):
+        """Login oficial para quando a pessoa está em outra máquina: ela abre a página da OpenAI e digita o código."""
+        await self.iniciar()
+        await self.desistir()
+        r = await self.pedir("account/login/start", {"type": "chatgptDeviceCode"}, 30)
+        self.login = {"id": r["loginId"]}
+        return self._confiavel(r["verificationUrl"]), r["userCode"]
+
     async def entrar(self):
         """Pede o login oficial e devolve o endereço da OpenAI que a pessoa deve abrir."""
         await self.iniciar()
         await self.desistir()
         r = await self.pedir("account/login/start", {"type": "chatgpt", "appBrand": "chatgpt", "useHostedLoginSuccessPage": True})
-        u = urllib.parse.urlparse(r["authUrl"])
-        if u.scheme != "https" or not re.fullmatch(r"([a-z0-9-]+\.)*(openai|chatgpt)\.com", u.hostname or ""):
-            raise ErroCodex("endereço de login inesperado")
         self.login = {"id": r["loginId"]}
-        return r["authUrl"]
+        return self._confiavel(r["authUrl"])
 
     async def sinal(self):
         """Pergunta mínima numa conversa à parte: prova que a IA responde nesta conta. -> segundos"""

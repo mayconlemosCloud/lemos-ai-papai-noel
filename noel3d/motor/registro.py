@@ -6,6 +6,7 @@ Cada linha traz "t" (data e hora UTC) e "c" (qual conversa), para filtrar també
 No servidor: NOEL_LOG_SAIDA=1 repete cada linha na saída padrão, onde Docker e serviços de log já coletam;
 NOEL_LOG_DIAS muda por quantos dias os arquivos ficam guardados (padrão 90).
 """
+import contextvars
 import ctypes
 import json
 import os
@@ -25,7 +26,7 @@ _trava = threading.Lock()
 _arq = None
 _t0 = time.time()
 caminho = None
-_conversa = None
+_caixa = contextvars.ContextVar("visita", default={"c": None})      # no modo servidor, cada visita tem a sua
 _tela = None
 
 
@@ -39,13 +40,18 @@ def _versao():
 
 def conversa(comeca):
     """Marca o começo ou o fim de uma visita. Tudo o que for registrado no meio leva o mesmo código."""
-    global _conversa
+    caixa = _caixa.get()
     if comeca:
-        _conversa = uuid.uuid4().hex[:12]
+        caixa["c"] = uuid.uuid4().hex[:12]
         reg("motor", "conversa_comecou")
-    elif _conversa:
+    elif caixa["c"]:
         reg("motor", "conversa_terminou")
-        _conversa = None
+        caixa["c"] = None
+
+
+def usar(caixa):
+    """Daqui em diante, nesta tarefa e nas que ela abrir, os registros são desta visita."""
+    _caixa.set(caixa)
 
 
 def falha(onde, e, **dados):
@@ -71,7 +77,7 @@ def reg(quem, evento, quando=None, /, **dados):
     if _arq is None:
         return
     q = quando or time.time()
-    linha = {"t": datetime.fromtimestamp(q, timezone.utc).isoformat(timespec="milliseconds"), "c": _conversa, "h": datetime.fromtimestamp(q).strftime("%H:%M:%S.%f")[:-3], "s": round(q - _t0, 2), "de": quem, "e": evento} | {k: v for k, v in dados.items() if k not in ("t", "c", "h", "s", "de", "e")}
+    linha = {"t": datetime.fromtimestamp(q, timezone.utc).isoformat(timespec="milliseconds"), "c": _caixa.get()["c"], "h": datetime.fromtimestamp(q).strftime("%H:%M:%S.%f")[:-3], "s": round(q - _t0, 2), "de": quem, "e": evento} | {k: v for k, v in dados.items() if k not in ("t", "c", "h", "s", "de", "e")}
     try:
         with _trava:
             x = json.dumps(linha, ensure_ascii=False, default=str) + "\n"

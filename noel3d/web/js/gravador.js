@@ -2,7 +2,9 @@
 // Os pedaços vão para o motor local, que grava em Vídeos\Papai Noel. Nada fica na memória nem sai do computador.
 import { reg } from './registro.js';
 const VIRTUAL = /cable|vb-audio|voicemeeter|virtual/i;
+const LONGE = 'servidor' in document.documentElement.dataset; // modo servidor: o vídeo fica no aparelho da pessoa
 export class Gravador {
+  static get pode() { return !!navigator.mediaDevices?.getDisplayMedia && 'MediaRecorder' in window; }
   constructor(ctx, vozNoel, situacao) { this.ctx = ctx; this.voz = vozNoel; this.situacao = situacao; // situacao() -> { falando, musica, atencao }
     this.ativo = false; }
   async comecar() {
@@ -35,7 +37,8 @@ export class Gravador {
       const tipo = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
       const r = this.r = new MediaRecorder(new MediaStream([...tela.getVideoTracks(), ...junta.stream.getAudioTracks()]), { mimeType: tipo, videoBitsPerSecond: 8e6, audioBitsPerSecond: 192e3 });
       const nome = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-') + (tipo.includes('mp4') ? '.mp4' : '.webm'); let n = 0, erro = null; this.fila = Promise.resolve();
-      const manda = (corpo, fim) => fetch(`/gravacao/${nome}?parte=${n++}${fim ? '&fim=1' : ''}`, { method: 'POST', body: corpo }).then(async x => { if (!x.ok) throw new Error('gravação ' + x.status); return x.json(); });
+      const partes = [], guarda = async (corpo, fim) => { if (corpo) partes.push(corpo); if (!fim) return; const b = new Blob(partes, { type: tipo }), l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = 'Papai Noel ' + nome; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 6e4); return { arquivo: l.download, mb: +(b.size / 1e6).toFixed(1) }; };
+      const manda = LONGE ? guarda : (corpo, fim) => fetch(`/gravacao/${nome}?parte=${n++}${fim ? '&fim=1' : ''}`, { method: 'POST', body: corpo }).then(async x => { if (!x.ok) throw new Error('gravação ' + x.status); return x.json(); });
       r.ondataavailable = e => { if (e.data.size) this.fila = this.fila.then(() => manda(e.data)).catch(x => { erro ||= x; if (r.state !== 'inactive') r.stop(); }); };
       this.fim = new Promise(ok => r.onstop = async () => { this.limpar(); let x = null; try { await this.fila; if (erro) throw erro; x = await manda('', true); } catch (e) { erro = e; } reg('gravacao_fim', { arquivo: x?.arquivo, mb: x?.mb, voz_do_convidado_max: this.micMax, erro }); ok({ ...x, erro, micMax: this.micMax }); });
       tela.getVideoTracks()[0].onended = () => this.parar(); r.start(2000); this.nome = nome; reg('gravacao_inicio', { nome, tipo, microfone: mic.getAudioTracks()[0].label, som_da_pagina: !!som, video: tela.getVideoTracks()[0].getSettings() });
