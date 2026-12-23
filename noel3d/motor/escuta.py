@@ -18,7 +18,7 @@ import voz
 
 QUADRO = 512                      # 32 ms a 16 kHz
 RASCUNHO = 13                     # 0,42 s de pausa: começa a transcrever
-FIM_COMPLETA = 19                 # 0,61 s: frase completa
+FIM_COMPLETA = 25                 # 0,80 s: frase completa (0,61 s cortava quem ainda ia continuar)
 FIM_CURTA = 25                    # 0,80 s: resposta de uma ou duas palavras
 FIM_INCOMPLETA = 50               # 1,60 s: criança pensando no meio da frase
 MAXIMO = 620                      # ~20 s

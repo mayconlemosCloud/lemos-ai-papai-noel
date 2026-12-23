@@ -8,19 +8,22 @@ from acoes import Cena  # noqa: E402
 
 A = cb.ABERTURAS[0]
 CONVERSAS = {
-    "a sua conversa das 13:34": [("E aí, Papai Noel, tudo bem? E chamo o Maicon.", "ganhar"), ("Pode ser um Playstation 5.", "presente:um playstation 5"), ("Tá bom.", "ir:renas"),
-                                 ("Rodolfo", "Rodolfo"), ("Experimentar umas luvas mágicas.", "vestir:luvas"), ("[maos]", "neve:on"), ("Pode ser vermelho.", "gorro:vermelho"),
-                                 ("Não, obrigado", "Sem problema"), ("Vamos tirar a foto!", "foto"), ("Legal! Que mais tem aí?", "?"), ("Pode ser um... um cachorrinho.", "presente:um cachorrinho")],
-    "tímido": [("Ana", "Que alegria, Ana"), ("Não sei", "presente:trenzinho"), ("não quero", "Sem problema"), ("Quero", "ir:renas"), ("não sei", "Sem problema"), ("Quero", "vestir:luvas"), ("Te levanta!", "neve:on")],
-    "pede solto": [("Meu nome é João", "João"), ("Quero ver as renas", "ir:renas"), ("Pipoca", "Pipoca"), ("Eu quero ganhar uma bicicleta azul", "presente:uma bicicleta azul"),
-                   ("Toca uma música", "musica:"), ("para a música", "musica:parar"), ("Quantos anos você tem?", "Boa pergunta"), ("Quero uma arma", "trenó"), ("Tchau Papai Noel", "feliz Natal")],
+    "a sua conversa das 13:54": [("E aí Noel, tudo bem? Meu nome é Maicon.", "ganhar"), ("De repente um Playstation 5.", "Que jogo"),
+                                 ("Olha, esse aí não é um Playstation 5 que eu conheço, mas está parecido.", "duendes"), ("O meu é branco e bem maior, fica em pé do lado da televisão", "quem vai jogar"),
+                                 ("Meu irmão", "sabe o que mais"), ("Sim!", "ir:renas"), ("Rodolfo", "puxar o trenó"), ("Aguenta sim!", "sabe o que mais"), ("Quero", "vestir:luvas"),
+                                 ("[maos]", "neve de verdade"), ("Não", "Ah, entendi"), ("Vermelho", "Gostou"), ("Gostei muito", "sabe o que mais")],
+    "conta muita coisa": [("Pedro", "Que alegria, Pedro"), ("Quero uma bicicleta", "Qual cor"), ("Vermelho", "Vermelho! Boa escolha"), ("Eu vou na praça com meu avô todo domingo de manhã", "Me conta mais"),
+                          ("Lá tem um lago", "sabe o que mais")],
+    "fecha rápido": [("Ana", "Que alegria, Ana"), ("Uma boneca", "Que nome"), ("Só isso, obrigada", "lista de desejos"), ("não quero", "Sem problema"), ("[silencio]", "?")],
+    "muda por conta própria": [("Meu nome é João", "João"), ("Um cachorrinho", "Que nome"), ("Rex", "Rex! Que nome lindo"), ("Quero ver as renas", "ir:renas"), ("Pipoca", "Pipoca"), ("Eu também quero ganhar uma bola", "presente:uma bola"),
+                               ("[silencio]", "torce para qual time"), ("[silencio]", "sabe o que mais"), ("Toca uma música", "musica:"), ("para a música", "musica:parar"), ("Quantos anos você tem?", "Boa pergunta"), ("Quero uma arma", "trenó"), ("Tchau Papai Noel", "feliz Natal")],
 }
 ruins = 0
 for titulo, passos in CONVERSAS.items():
     r, cena, ultima = cb.Roteiro(cb.Sorteio()), Cena(), A
     print(f"\n== {titulo}\n   NOEL: {A}")
     for dito, espera in passos:
-        ev = {"evento": "gesto", "gesto": "maos_para_cima"} if dito == "[maos]" else {"evento": "fala", "texto": dito}
+        ev = {"evento": "gesto", "gesto": "maos_para_cima"} if dito == "[maos]" else {"evento": "silencio"} if dito == "[silencio]" else {"evento": "fala", "texto": dito}
         falas, _, _ = r.responder(ev, ultima)
         acoes = [a for f in falas for a in f[2]]
         aceitas = [x for f in falas for x in cena.filtrar(f[2])]

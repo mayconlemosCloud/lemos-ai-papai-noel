@@ -72,3 +72,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - O login do Codex já existente no computador nunca é usado: sem login pela tela, "Entrar sem IA" usa só frases prontas. Testado com pasta de login vazia (IA recusou, 401) e navegador limpo (página normal da OpenAI).
 - Computador sem Codex: aviso claro na janelinha. Para distribuir, incluir o componente em `noel3d/motor/codex/codex.exe`.
 - Este login só serve para o programa no computador da pessoa (a OpenAI devolve para 127.0.0.1). Num site, depende de cadastro e aprovação da OpenAI.
+
+## Ficar no assunto até ele terminar (23/12/2026)
+- Causa (sessão 13:53): sem IA, cada resposta vinha com um convite novo colado; "esse não é o PlayStation que eu conheço" era lido como recusa.
+- Prompt da IA (`cerebro.py`, COMO CONDUZIR): um assunto por vez, sinais de assunto vivo ou terminado, só convida para outra coisa depois de fechar.
+- Modo sem IA: `Roteiro.assunto` guarda o assunto aberto, com perguntas próprias (`CONVERSA`), e fecha antes do próximo convite.
+- Escuta: frase completa espera 0,80 s (era 0,61 s). Joinha e mãos para cima não cortam mais o assunto.
+- Testado: `testes/testar_roteiro.py` e pelo motor sem IA. Falta: o prompt novo com a IA real, por causa da cota.

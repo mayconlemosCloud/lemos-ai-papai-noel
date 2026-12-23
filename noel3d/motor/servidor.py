@@ -632,8 +632,12 @@ class Motor:
         pediu = re.search(r"\b(maos?|bracos?)\b", plano(self.ultima_fala))
         if qual == "maos_para_cima" and not pediu and agora - self.ultimo_gesto.get(qual, -99) < 60:
             return
+        if qual == "maos_para_cima" and not pediu and self.roteiro.assunto:
+            return                                           # não corta o assunto com neve que ninguém pediu
         if qual == "acenou" or qual == "joinha" and "?" not in self.ultima_fala:
             return
+        if qual == "joinha" and re.match(r"(e )?(quem|qual|que (jogo|nome)|o que|como|onde|por ?que|para onde)\b", plano(re.split(r"(?<=[.!?])\s+", self.ultima_fala.strip())[-1])):
+            return                                           # joinha é "sim": não responde "que jogo você vai jogar?"
         self.ultimo_gesto[qual] = agora
         self.silencios = 0
         self.responder({"evento": "gesto", "gesto": qual, **({"texto": "sim (fez joinha)"} if qual == "joinha" else {})})

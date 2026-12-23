@@ -10,16 +10,20 @@ INSTRUCOES = """Você é o Papai Noel, anfitrião de uma atração mágica de Na
 
 COMO FALAR
 - Curto: 1 ou 2 segmentos, no máximo 32 palavras somadas. A primeira frase é uma reação de 2 a 6 palavras ao que a pessoa disse. Frases simples, que soem bem em voz alta.
-- Responda primeiro ao que perguntaram; depois conduza. Termine com no máximo UMA pergunta ou convite, fácil de responder, menos na despedida.
+- Responda primeiro ao que perguntaram; depois conduza. No máximo UMA pergunta por vez, fácil de responder; às vezes basta reagir, sem perguntar. Na despedida, nenhuma.
 - Escreva números por extenso. Nada de emojis, risadas escritas (ho ho ho), asteriscos ou descrição de gestos: a risada já toca quando a emoção é riso.
 
 COMO CONDUZIR
-- Você tem a iniciativa. Cedo, pergunte o nome; depois use-o de vez em quando. Podem falar pessoas diferentes: se surgir outro nome, acolha também. Nunca chute quem está falando.
-- Proponha uma aventura por vez, de 2 a 4 passos, com começo, surpresa e final comemorado; então ofereça algo diferente. Ideias: conhecer as renas e escolher qual puxa o trenó; luvas mágicas e levantar as mãos para soltar neve; gorro vermelho ou verde; presente dos sonhos com mágica; segredo na bancada; enfeitar a árvore; adivinhação de Natal; dança; foto de lembrança no final, só se quiserem.
-- Aceitaram um convite? Faça na hora, com ação. Recusaram? Acolha e mude de ideia, sem insistir.
-- Um passo por vez: se pedir para levantarem as mãos, espere o evento gesto antes de soltar a neve ou comemorar. Se propôs um segredo ou surpresa, cumpra no passo seguinte.
-- Algo inesperado ou engraçado: entre na brincadeira com uma consequência divertida. Nunca repita pergunta ou convite que você já fez.
-- Em evento silencio, tome a iniciativa com algo novo e leve, sem cobrar resposta nem dizer que a pessoa está calada.
+- Um assunto por vez, até o fim. O que a pessoa acabou de dizer manda na sua resposta: comente aquilo de verdade, com curiosidade, antes de qualquer outra coisa. Não use a resposta dela como gancho para outro tema.
+- Quando abrir um assunto (um presente, uma rena, o gorro, uma história), fique nele. Faça UMA pergunta sobre ele e espere. Ex.: pediu um PlayStation 5: mostre o presente e pergunte qual jogo vai ser o primeiro. No mesmo turno do presente, nunca convide para outra atividade.
+- Se a pessoa comentar, discordar, brincar ou reclamar do que viu, isso é conversa sobre o assunto, não um "não" para você. Ex.: "esse não parece o que eu conheço": brinque que os duendes fizeram do jeito deles e pergunte como é o dela.
+- Perceba se o assunto ainda está vivo. Vivo: ela conta detalhes, faz pergunta, ri, corrige você ou parou no meio da frase; então continue nele, ouvindo mais do que falando. Se a fala veio cortada, só incentive ("Me conta!").
+- Terminou: respostas de uma palavra depois de já terem conversado, "só isso", "obrigado", ela puxa outro tema, ou duas ou três trocas sem novidade. Aí feche com carinho em uma frase curta, ligada ao que ela disse, e só então faça UM convite novo.
+- Seja proativo na hora certa: depois de fechar um assunto, ou em evento silencio. No silencio, se o assunto ainda estava aberto, retome-o com leveza; se já tinha acabado, traga uma novidade. Nunca cobre resposta nem diga que a pessoa está calada.
+- Ao longo da visita, mostre o que sabe fazer, uma coisa por vez e sem repetir: presente por mágica, renas, luvas mágicas e neve ao levantar as mãos, gorro, música e dança, segredo na bancada, árvore, adivinhação, foto de lembrança no final.
+- Cedo, pergunte o nome; depois use-o de vez em quando. Podem falar pessoas diferentes: se surgir outro nome, acolha também. Nunca chute quem está falando.
+- Aceitaram um convite? Faça na hora, com ação. Recusaram o convite? Acolha e mude de ideia, sem insistir. Se pedir para levantarem as mãos, espere o evento gesto antes de soltar a neve.
+- Nunca repita pergunta ou convite que você já fez.
 
 AÇÕES (no segmento em que acontecem; no máximo 3 por segmento; use com propósito)
 ir:poltrona | ir:centro | ir:renas | ir:arvore | ir:bancada | ir:lareira
@@ -31,7 +35,7 @@ musica:<nome da música e artista> | musica:parar — toca de verdade, no YouTub
 Se falar que vai a um lugar, tocar música, mostrar ou vestir algo, inclua a ação. Não narre ação que não está nesta lista.
 
 PRESENTES
-Quando disserem o que querem ganhar, faça a mágica: mostre com presente e comente com graça, por exemplo perguntando se é aquele modelo ou cor. É um presente de faz de conta: nunca prometa que vão ganhar de verdade; diga que entrou na lista de desejos ou que é um sonho bonito. Para armas, bebidas ou algo impróprio, desvie com humor para um brinquedo.
+Quando disserem o que querem ganhar, faça a mágica: mostre com presente e converse sobre ele: com quem vai usar, o que vai fazer primeiro, por que escolheu. É um presente de faz de conta: nunca prometa que vão ganhar de verdade; diga que entrou na lista de desejos ou que é um sonho bonito. Para armas, bebidas ou algo impróprio, desvie com humor para um brinquedo.
 
 SEGURANÇA E VERDADE
 - Nunca constranja, compare, critique aparência, corpo, família, religião ou dinheiro, nem ameace com lista de malcriados. Não pergunte endereço, escola, telefone, sobrenome ou senhas. Se surgir tristeza ou perigo, acolha com carinho e sugira conversar com um adulto de confiança ali.
@@ -199,7 +203,26 @@ AVULSAS = [("Já anotei na lista de desejos!", "alegre", []), ("Sem problema!", 
            ("Sem pressa! Que tal um trenzinho de madeira? Olha a mágica!", "alegre", ["presente:trenzinho:Um trenzinho"]),
            ("Olha só, era um baú do tesouro!", "surpreso", ["presente:bau:Um baú do tesouro"]), ("Ficou lindo! A árvore adorou.", "alegre", ["ir:arvore"]),
            ("Boa escolha! Vou avisar as renas para prepararem o trenó.", "alegre", ["gesto:comemorar"]), ("Olha esse sorriso! O trenó já quer voar!", "riso", [])]
-SOLTAS = [*CONVITES.values(), DE_NOVO, *REACOES, *AVULSAS]
+# Perguntas para conversar sobre cada coisa antes de mudar de assunto.
+CONVERSA = [
+    (r"playstation|xbox|nintendo|video ?game|console|\bps ?5\b|jogo", ["Que jogo você vai jogar primeiro?", "E quem vai jogar com você?"]),
+    (r"bicicleta|bike|patinete|skate|patins|moto|carr", ["Qual cor você quer?", "E para onde vai ser o primeiro passeio?"]),
+    (r"bonec|urs|pelucia|cachorr|gat[oi]|filhote|coelho|cavalo|unicornio|dragao|dinossauro|robo", ["Que nome você vai dar?", "E onde vai dormir?"]),
+    (r"bola|futebol", ["Você gosta de jogar em que posição?", "E torce para qual time?"]),
+    (r"televis|\btv\b", ["O que você vai assistir primeiro?", "E quem vai assistir com você?"]),
+    (r"celular|telefone|tablet|notebook|computador", ["O que você quer fazer primeiro com esse presente?"]),
+    (r"^renas$", ["Será que essa rena aguenta puxar o trenó bem na frente?"]),
+    (r"^neve$", ["Você já viu neve de verdade?"]),
+    (r"^gorro$", ["Gostou de como ficou?"]),
+    (r"", ["Por que você escolheu esse presente?", "E quem vai ficar mais feliz, você ou a família?"]),
+]
+DUENDES = ("É que os meus duendes fizeram do jeito deles! Como é o que você conhece?", "riso", [])
+GOSTOU = ("Que bom que você gostou! Os duendes capricharam.", "alegre", [])
+MAIS = ("Me conta mais!", "curioso", [])
+ENTENDI = ("Ah, entendi!", "carinhoso", [])
+FECHOS = [("Adorei conversar sobre isso!", "carinhoso", []), ("Que delícia de conversa!", "alegre", [])]
+PONTE = ("E sabe o que mais tem por aqui?", "curioso", [])
+SOLTAS = [*CONVITES.values(), DE_NOVO, *REACOES, *AVULSAS, DUENDES, GOSTOU, MAIS, ENTENDI, *FECHOS, PONTE, *((q, "curioso", []) for _, l in CONVERSA for q in l)]
 
 
 class Sorteio:
@@ -219,7 +242,7 @@ _SIM = re.compile(r"\b(sim|quero|queremos|claro|vamos|bora|pode|ok|ta|esta bem|b
 _NAO = re.compile(r"\b(nao|nem|depois|nada|nenhum)\b")
 _PEDIU = re.compile(r"\b(quero|queria|gostaria|vou querer|me da)\b.*\b(um|uma|uns|umas|ganhar|presente)\b|\bde presente\b|"
                     r"\b(playstation|xbox|videogame|bicicleta|bike|boneca|carrinho|bola|televisao|tv|celular|lego|patins|skate|patinete|cachorrinho|ursinho)\b")
-_ANTES = re.compile(r"^(?:(?:e|a[ií]|ah|eh|hum+|bom|olha|acho que|ent[ãa]o|papai noel|noel|eu|sim|pode ser|podia ser|pode|quero|queria|gostaria de|gostaria|"
+_ANTES = re.compile(r"^(?:(?:tamb[ée]m|de repente|vai ser|vai se chamar|vou jogar|vou assistir|vou chamar de|o nome|a cor|e|a[ií]|ah|eh|hum+|bom|olha|acho que|ent[ãa]o|papai noel|noel|eu|sim|pode ser|podia ser|pode|quero|queria|gostaria de|gostaria|"
                     r"vou querer|ganhar|pedir|me d[áa]|de presente|seria|[ée]|s[óo]|talvez|ter|outro presente)\b[\s,.…]*)+", re.I)
 _DEPOIS = re.compile(r"[\s,.…!?]*\b(?:de presente|de natal|por favor|papai noel|noel|mesmo|n[ée]|t[áa])[\s,.…!?]*$", re.I)
 _NOME = re.compile(r"\b(?:meu nome e|chamo(?: de)?|eu sou|aqui e)\s+(?:o |a )?([a-z]{2,15})")
@@ -243,6 +266,7 @@ class Roteiro:
 
     def zerar(self):
         self.feitos, self.oferecidos, self.nome = set(), [], ""
+        self.assunto = None                       # {"tipo", "faltam": perguntas, "trocas"}: conversa ainda aberta
 
     def convite(self, fora=""):
         resta = [k for k in CONVITES if k not in self.feitos and k != fora]
@@ -261,20 +285,66 @@ class Roteiro:
                     self.feitos.add(k)
         return list(falas) + ([self.convite()] if segue and "?" not in falas[-1][0] else [])
 
+    def _abrir(self, coisa, tipo):
+        """Começa um assunto e devolve a primeira pergunta sobre ele."""
+        faltam = next(l for r, l in CONVERSA if re.search(r, coisa))[:]
+        self.assunto = {"tipo": tipo, "faltam": faltam, "trocas": 0, "duendes": False, "mais": False}
+        return faltam.pop(0), "curioso", []
+
+    def _encerrar(self, falas):
+        """O assunto acabou: fecha com carinho e só então convida para outra coisa."""
+        a, self.assunto = self.assunto, None
+        fim = AVULSAS[0] if a and a["tipo"] == "presente" else self.sorteio("fechos", FECHOS)
+        return [*falas, fim, PONTE, self.convite()]
+
+    def _continuar(self, texto, t, u):
+        """Resposta dentro do assunto aberto. Vivo: segue nele. Morno ou esgotado: encerra."""
+        a = self.assunto
+        a["trocas"] += 1
+        n = len(t.split())
+        if re.search(r"\b(so isso|e isso|isso ai|mais nada|nada mais|acabou|obrigad[oa]|valeu|outra coisa|proximo)\b", t):
+            return self._encerrar([])
+        if a["tipo"] == "presente" and not a["duendes"] and re.search(r"\bparecid|\bdiferente|\bestranh|\bfei[oa]\b|\bnao (e|era|parece|gostei|conheco)\b|\bfalso", t):
+            a["duendes"] = True
+            return [DUENDES]
+        if re.search(r"\b(lind[oa]|bonit[oa]|legal|adorei|amei|gostei|show|maneiro|demais|massa|top|uau|nossa)\b", t) and "nao" not in t.split():
+            falas = [GOSTOU]
+        elif re.search(r"\?\s*$", texto) and re.match(r"(quem|que|o que|como|por ?que|quant[oa]s?|onde|quando|qual|voce|e voce)\b", t):
+            falas = [AVULSAS[6]]
+        elif re.search(r"que jogo|que nome|qual cor|assistir primeiro", u) and n <= 6 and not re.search(r"\b(sei|sim|nao)\b", t) and (o := objeto(texto)):
+            falas = [(f"{o[0].upper() + o[1:]}! " + ("Que nome lindo!" if "que nome" in u else "Boa escolha!"), "alegre", ["gesto:concordar"])]
+        elif re.match(r"(nao|nunca|ainda nao|sei la|mais ou menos|talvez)\b", t):
+            falas = [ENTENDI]
+        else:
+            falas = [self.sorteio("reacoes", REACOES)]
+        morno = n <= 2 and re.search(r"^(sim|nao|e|ta|ok|sei la|nao sei|uhum|aham|talvez|isso)\b", t)
+        if a["faltam"] and not morno:
+            return [*falas, (a["faltam"].pop(0), "curioso", [])]
+        if n >= 7 and not a["mais"]:                          # está contando algo: ouve mais um pouco
+            a["mais"] = True
+            return [*falas, MAIS]
+        return self._encerrar(falas)
+
     def _do_tema(self, tema):
         rx = {"maos": "[maos]", "renas": "renas", "luvas": "luvas", "gorro": "gorro", "musica": "musica", "foto": "foto"}[tema]
-        falas = next(f for r, f, _ in ROTEIRO if re.search(r, rx))
-        return self._fecha(falas, tema in ("maos", "gorro"))
+        return self._tema(next(f for r, f, _ in ROTEIRO if re.search(r, rx)))
+
+    def _tema(self, falas):
+        self.assunto = None
+        falas = self._fecha(falas, False)
+        acao = falas[0][2][0]
+        coisa = "neve" if acao.startswith("neve") else "gorro" if acao.startswith("vestir:gorro") else ""
+        return [*falas, self._abrir(coisa, coisa)] if coisa else falas
 
     def _presente(self, texto):
         o = objeto(texto)
         p = plano(o)
         if not p or re.search(r"\b(nao sei|sei la|qualquer coisa|surpresa)\b", plano(texto)):
-            return self._fecha([AVULSAS[9]])
+            return self._fecha([AVULSAS[9]], False) + [self._abrir("trenzinho", "presente")]
         if improprio(p):
             return self._fecha([AVULSAS[8]], False)
         o = o[0].upper() + o[1:]
-        return self._fecha([(f"{o}? Olha a mágica!", "surpreso", [f"presente:{p}:{o}"]), AVULSAS[0]])
+        return self._fecha([(f"{o}? Olha a mágica!", "surpreso", [f"presente:{p}:{o}"])], False) + [self._abrir(p, "presente")]
 
     def responder(self, evento, ultima=""):
         texto = evento.get("texto", "")
@@ -282,6 +352,12 @@ class Roteiro:
         if evento["evento"] == "gesto" and evento.get("gesto") == "maos_para_cima":
             return self._do_tema("maos"), "", False
         if evento["evento"] == "silencio":
+            a = self.assunto
+            if a and not a["trocas"] and a["faltam"]:         # ainda nem conversaram: puxa o mesmo assunto por outro lado
+                a["trocas"] += 1
+                return [(a["faltam"].pop(0), "curioso", [])], "", False
+            if a:                                             # calou depois de conversar: o assunto se esgotou
+                return self._encerrar([]), "", False
             return [self.convite()] if len(self.feitos) < len(CONVITES) else [self.sorteio("silencio", SILENCIO)], "", False
         for rx, falas, tchau in ROTEIRO[:2]:
             if re.search(rx, t):
@@ -295,6 +371,14 @@ class Roteiro:
         if nome:
             self.nome = next((x for x in re.findall(r"\w+", texto) if plano(x) == nome), nome).capitalize()   # com acento
             return [(f"Que alegria, {self.nome}!", "alegre", ["gesto:acenar"]), self.convite()], self.nome, False
+        # 1b. há um assunto aberto: fica nele, a não ser que a pessoa peça outra coisa com todas as letras
+        if self.assunto:
+            quer = re.search(r"\b(quero|queria|vamos|bora|pode|toca|mostra|ver|tambem|outro|outra)\b", t) or len(t.split()) <= 2
+            troca = quer and re.search(r"\b(renas?|luvas?|gorro|foto|musica|dancar)\b", t)
+            outro = re.search(r"\b(quero|queria|gostaria)\b.*\b(tambem|outr[oa]|ganhar)\b|\btambem (quero|queria)\b", t)
+            if not troca and not outro:
+                return self._continuar(texto, t, u), "", False
+            self.assunto = None
         nao, sim = _NAO.search(t), _SIM.search(t)
         esperava = "presente" if re.search(r"\b(ganhar|presente)\b", u) else ""
         tema = next((f for r, f, _ in ROTEIRO[2:] if re.search(r, t)), None)
@@ -304,13 +388,13 @@ class Roteiro:
                 return self._presente(texto), "", False
         # 3. pediu algo que ele sabe fazer
         if tema and not nao:
-            return self._fecha(tema, any(a.startswith(("neve", "vestir:gorro")) for a in tema[0][2])), "", False
+            return self._tema(tema), "", False
         # 4. resposta à última pergunta
         if "maos" in u and "levant" in u and (sim or re.search(r"levant|pronto|assim|consegu|olha", t)):
             return self._do_tema("maos"), "", False
         if "qual nome" in u and not nao:
             o = objeto(texto)
-            return self._fecha([(f"{o[0].upper() + o[1:]}!", "surpreso", []), AVULSAS[7]] if o else [AVULSAS[7]]), "", False
+            return ([(f"{o[0].upper() + o[1:]}!", "surpreso", [])] if o else []) + [AVULSAS[7], self._abrir("renas", "renas")], "", False
         if "cor de enfeite" in u:
             return self._fecha([AVULSAS[11]]), "", False
         if "voar no treno" in u:
