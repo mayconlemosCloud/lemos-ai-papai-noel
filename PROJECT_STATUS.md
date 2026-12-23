@@ -67,3 +67,8 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - O teste da IA manda uma pergunta mínima de verdade e mede a resposta. Com a cota em 95% ou mais, não manda e mostra a hora em que renova.
 - Aprovado, não repete por 15 minutos, para não atrasar cada convidado. `?direto` pula a janelinha (testes).
 - Falta conferir: login real completo e o sinal real com cota disponível.
+
+## Só vale a conta que entrou pela tela (23/12/2026)
+- O login do Codex já existente no computador nunca é usado: sem login pela tela, "Entrar sem IA" usa só frases prontas. Testado com pasta de login vazia (IA recusou, 401) e navegador limpo (página normal da OpenAI).
+- Computador sem Codex: aviso claro na janelinha. Para distribuir, incluir o componente em `noel3d/motor/codex/codex.exe`.
+- Este login só serve para o programa no computador da pessoa (a OpenAI devolve para 127.0.0.1). Num site, depende de cadastro e aprovação da OpenAI.

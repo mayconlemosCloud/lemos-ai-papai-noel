@@ -14,6 +14,7 @@ from pathlib import Path
 
 MODELO, ESFORCO = "gpt-5.6-luna", "low"
 LIMITE = 95
+AQUI = Path(__file__).resolve().parent
 SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 # O Papai Noel só conversa: nada de terminal, plugins, navegador, imagens, subagentes.
@@ -27,6 +28,9 @@ class ErroCodex(Exception):
 
 
 def achar_codex():
+    c = AQUI / "codex" / "codex.exe"            # cópia que acompanhar o programa, para quem não tem o Codex
+    if c.exists():
+        return str(c)
     c = shutil.which("codex.exe")
     if c:
         return c
@@ -35,7 +39,7 @@ def achar_codex():
     p = Path(r.stdout.strip()) / "app" / "resources" / "codex.exe"
     if r.stdout.strip() and p.exists():
         return str(p)
-    raise ErroCodex("codex.exe não encontrado")
+    raise ErroCodex("falta o componente de conexão da OpenAI (Codex) neste computador")
 
 
 class Codex:

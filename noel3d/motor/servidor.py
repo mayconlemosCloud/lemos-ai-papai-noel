@@ -51,9 +51,9 @@ class Motor:
         vz.preparar_gpu()
         self.voz = vz.Voz(4, onde_voz)
         self.transcritor = es.Transcritor(whisper)
-        self.codex = cx.Codex()
+        self.codex = cx.Codex(AQUI.parent / ".conta")      # login feito pela tela, separado do Codex do computador
+        self.conectada = False
         self.luna = cb.Luna(self.codex)
-        self.codex_tela = cx.Codex(AQUI.parent / ".conta")      # login feito pela tela inicial
         self.plano = None                         # plano da conta que entrou pela tela
         self.evento_atual = self.retomar = None
         self.sorteio = cb.Sorteio()
@@ -148,25 +148,24 @@ class Motor:
 
     async def _ligar_codex(self):
         try:
-            if self.codex_tela.casa.exists() and (c := await self.codex_tela.conta()):
-                await self.usar_conta(c)
+            await self.usar_conta(await self.codex.conta())
+            if not self.conectada:
+                print("[motor] ninguém entrou com o ChatGPT ainda", flush=True)
+                return
             await self.luna.preparar()
             print("[motor] Codex pronto; cota:", await self.codex.cota(), flush=True)
         except Exception as e:
             print("[motor] Codex indisponível agora:", repr(e)[:200], flush=True)
 
     async def usar_conta(self, conta):
-        """conta = login feito pela tela; None = volta para o login do Codex do notebook."""
-        antes, novo = self.codex, self.codex_tela if conta else cx.Codex()
-        self.plano = (conta or {}).get("plano")
-        if antes is novo or not conta and antes is not self.codex_tela:
-            return
-        self.cancelar()
-        self.codex, self.luna = novo, cb.Luna(novo)
-        self.historia.clear()
-        reg("motor", "conta_mudou", pela_tela=bool(conta), plano=self.plano)
-        if antes is not self.codex_tela:
-            await antes.fechar()
+        """Só vale a conta que entrou pela tela. O login do Codex que já existir no computador nunca é usado."""
+        novo = (conta or {}).get("plano") if conta else None
+        if bool(conta) != self.conectada or novo != self.plano:
+            self.cancelar()
+            self.luna.esquecer()
+            self.historia.clear()
+            reg("motor", "conta_mudou", conectada=bool(conta), plano=novo)
+        self.conectada, self.plano = bool(conta), novo
 
     async def checkup(self):
         """Confere cada peça de verdade. O sinal para a IA gasta uma pergunta mínima, e só se houver cota."""
@@ -181,6 +180,9 @@ class Motor:
             r["ia"] = {"ok": False, "texto": "Modo de teste, sem IA"}
             return r
         try:
+            await self.usar_conta(await self.codex.conta())  # pergunta de novo: não confia no que lembrava
+            if not self.conectada:
+                raise cx.ErroCodex("a conta não está mais conectada")
             sit, usado = await self.codex_cota()
             if sit == "limite":
                 volta = self.codex.volta_as()
@@ -196,7 +198,7 @@ class Motor:
 
     async def conta_http(self, req):
         """Tela inicial: ver, entrar, desistir ou sair da conta do ChatGPT."""
-        fazer, tela = req.match_info.get("fazer"), self.codex_tela
+        fazer, tela = req.match_info.get("fazer"), self.codex
         if req.method == "POST" and not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", req.headers.get("Origin", "")):
             raise web.HTTPForbidden()
         erro = None
@@ -211,16 +213,16 @@ class Motor:
                 return web.json_response(await self.checkup())
             if fazer == "desistir":
                 await tela.desistir()
-            if fazer == "sair" and self.codex is tela:
-                self.plano = None
-                await self.usar_conta(None)
+            if fazer == "sair":
                 await tela.sair()
-                self._preparo = asyncio.create_task(self._ligar_codex())
+                await self.usar_conta(None)
             if tela.login.get("ok"):
                 tela.login = {}
                 if c := await tela.conta():
                     await self.usar_conta(c)
                     self._preparo = asyncio.create_task(self._ligar_codex())
+            if fazer is None and not tela.login:
+                await tela.iniciar()                         # sem o componente da OpenAI, avisa já na abertura
             erro = tela.login.get("erro")
             if erro:
                 tela.login = {}
@@ -228,7 +230,7 @@ class Motor:
             erro = str(e)[:160] or type(e).__name__
         if erro:
             reg("motor", "login_falhou", erro=erro)
-        return web.json_response({"conectada": self.codex is tela, "plano": self.plano, "esperando": bool(tela.login.get("id")), "erro": erro})
+        return web.json_response({"conectada": self.conectada, "plano": self.plano, "esperando": bool(tela.login.get("id")), "erro": erro})
 
     def _cache_do_disco(self, textos):
         for t in textos:
@@ -416,6 +418,8 @@ class Motor:
             if self.simulado:
                 await asyncio.sleep(.5)
                 motivo = "simulado"
+            elif not self.conectada:
+                motivo = "Falas fixas, sem IA: ninguém entrou com o ChatGPT"
             else:
                 t = relogio()
                 sit, usado = await self.codex_cota()
@@ -513,7 +517,7 @@ class Motor:
         elif tipo == "inicio":
             if self.musica:
                 asyncio.create_task(self.mandar(tipo="atencao"))     # alguém falou: a música abaixa
-            if not self.simulado and self.modo == "conversa":
+            if self.conectada and self.modo == "conversa":
                 asyncio.create_task(self.codex_cota())       # adianta a cota enquanto a pessoa fala
         elif tipo == "fala":
             asyncio.create_task(self.ouviu(d["texto"], {
@@ -814,7 +818,6 @@ class Motor:
             for x in self._tarefas:
                 x.cancel()
             await self.codex.fechar()
-            await self.codex_tela.fechar()
 
         a = web.Application(middlewares=[local], client_max_size=1 << 28)
         a.router.add_get("/", raiz)

@@ -28,6 +28,7 @@ export class Entrada {
     let c; this.item('conta', 'indo', 'Verificando…');
     try { c = await this.pede(); } catch (e) { if (vale()) { this.titulo('O sistema não respondeu'); this.item('conta', 'ruim', e.message); this.botoes('denovo'); } return; }
     if (!vale()) return;
+    if (c.erro) { this.titulo('Falta algo neste computador'); this.item('conta', 'ruim', c.erro); this.botoes('denovo', 'sem'); return; }
     if (!c.conectada) { this.titulo('Entre com o seu ChatGPT'); this.item('conta', 'espera', 'É ela que faz o Papai Noel conversar. A senha é digitada só na página da OpenAI.'); this.botoes('login', 'sem'); return; }
     this.item('conta', 'bom', 'Conectado' + (PLANOS[c.plano] ? `, plano ${PLANOS[c.plano]}` : '')); this.item('ia', 'indo', 'Mandando um sinal e esperando a resposta…'); this.item('voz', 'indo', 'Verificando…'); this.item('mic', 'indo', 'Verificando…');
     let r; try { r = await this.pede('testar'); } catch (e) { r = { ia: { ok: false, texto: e.message } }; } if (!vale()) return;
