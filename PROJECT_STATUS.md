@@ -126,3 +126,4 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Recusados por medição: escuta base (erra mais), voz int8 (mais lenta, quase o mesmo tamanho), janela de 15 s (sem ganho).
 - Dica da escuta com nomes: "Ana" deixou de virar "Renas"; 12 de 14 frases certas contra 11 antes; ruído continua sem gerar texto.
 - Reconhecimento de fala do próprio navegador: não deu texto no Chrome/Edge automáticos; falta testar em celular real.
+- **Limite medido do `--leve`:** com duas pessoas falando ao mesmo tempo, a escuta levou 6,9 e 7,8 s (notebook também desenhando as duas telas). A segunda frase de cada uma se perdeu porque o Noel ainda respondia. Memória do servidor: 817 MB no pico, sem o Codex conectado. Uma pessoa: 2 a 2,5 s. Conclusão: a escuta precisa ir para o navegador da pessoa (com a atual de reserva) antes de publicar em servidor sem placa.
