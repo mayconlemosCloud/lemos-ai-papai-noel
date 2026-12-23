@@ -119,7 +119,7 @@ const CORPO = { // k = força de 0 a 1 (entra e sai macio), t = segundos; m = mo
   gigante: (m, k, t) => { m.scale.setScalar(1 + .34 * k + Math.sin(t * 3) * .012 * k); },
 };
 let vez = 0; function corpo(jeito, seg = 8) {
-  const faz = CORPO[jeito], m = palco.noel.modelo; if (!faz) return; const v = ++vez, ini = performance.now(), zera = () => { m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); };
+  const faz = CORPO[jeito], m = palco.noel.modelo; if (!faz || palco.voo?.ligado) return; const v = ++vez, ini = performance.now(), zera = () => { m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); };
   document.body.classList.add('graca'); setTimeout(() => v === vez && document.body.classList.remove('graca'), seg * 1000); // a lista sai da frente enquanto ele faz graça
   if (jeito === 'duende') { cor('gorro', '#1f7a3a'); cor('luvas', '#1f7a3a'); setTimeout(() => { cor('gorro', ''); cor('luvas', ''); }, seg * 1000); }
   if (jeito === 'discoteca') for (let i = 0; i < seg - 1; i++) setTimeout(() => v === vez && cor('gorro', CORES[i % CORES.length]), i * 1000); if (jeito === 'discoteca') setTimeout(() => cor('gorro', ''), seg * 1000);
@@ -142,7 +142,7 @@ let some; function atende(a) {
 }
 export function agir(a) { if (a?.nome === 'cor') return cor(a.peca, a.tom); if (a?.nome === 'corpo') return corpo(a.jeito, a.seg); if (a?.nome === 'rosa') rosa(a.q); else if (ceus[a?.nome]) ceu(a.nome); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
 addEventListener('live', e => {
-  const d = e.detail; if (d.acao) agir(d.acao); if (d.musica) musica(d.musica); if (d.menu) { menu.itens = d.menu; menu.pag = 0; setTimeout(mostraMenu, 300); } if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
+  const d = e.detail; if (d.acao) agir(d.acao); if (d.musica) musica(d.musica); if (d.preparar) palco.prepararVoo().catch(e => console.error('passeio', e)); if (d.menu) { menu.itens = d.menu; menu.pag = 0; setTimeout(mostraMenu, 300); } if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
   if (d.comecar) $('#comecar').click(); if ('pausar' in d) palco.pausar(d.pausar); if (d.cortar) { palco.pausar(true); setTimeout(() => palco.pausar(false), 120); }
 });
 // Faltou memória e a placa de vídeo derrubou o 3D: recarrega a página (a janela é a mesma, o LIVE Studio não perde a fonte) e volta ao ar sozinho.

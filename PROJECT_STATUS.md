@@ -100,6 +100,8 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 ## Versão TikTok: SAC do Papai Noel (23/12/2026, branch `tiktok-live`)
 - Abrir: `NoelTikTok.cmd` (porta 8801, perfil de Chrome próprio). Abre o palco em pé e o painel. Não se conecta ao TikTok: o público vem do simulador ou do teste no painel.
 - Código em `noel3d/live/`, `web/js/live.js`, `web/css/live.css`, `web/painel.html`. Herda o motor da festa; câmera, microfone e música ficam desligados, não apagados, para trazer a `main` sem conflito.
+- Passeio de trenó (`live/voo.py`, da main): presente coração com o dedo. Usa a cidade que a pessoa já escreveu ou pergunta e espera 35 s; sem resposta, sorteia capital. Voo de 40 s, 1 min entre voos, até 4 na espera; passou disso, ele só derrete. Só cidade (lista do IBGE no computador), nunca bairro. As fotos de satélite vêm da internet (EOX, CC BY 4.0, crédito na tela).
+- Trazidos da main em 23/12: vidro do lustre e malhas leves. Não trazidos: servidor, TV, celular, câmera, voz, música e conversa por microfone.
 - A lista oficial é a do LIVE Studio (Ferramentas > Desejos dos espectadores, 2 a 6 presentes); a nossa vem desligada.
 - Lista na tela: `MENU` em `live/presentes.py` diz o que cada presente causa e `_FAZ` é o que ele faz (`corpo` em `live.js`: engorda, derrete, duende...). O teste confere que uma bate com a outra. Texto só informa, nunca pede; desliga no painel, porque o TikTok restringe ação em troca de presente. Sem legenda da fala, a pedido do dono.
 - Memória: se a voz falhar, a graça acontece sem fala. Se o 3D cair, inclusive no carregamento, a página recarrega e volta (até 4 vezes em 10 min).

@@ -22,6 +22,7 @@ class Pessoa:
         self.perguntou = False                   # o Noel terminou com uma pergunta: vale esperar a resposta
         self.vezes = 0
         self.guardado = None                     # último comentário aceito: o presente pode chegar depois dele
+        self.cidade = None                       # se disse de onde é: para o passeio de trenó
         self.presente, self.direito_ate, self.direitos = "", -1e9, 0
 
 

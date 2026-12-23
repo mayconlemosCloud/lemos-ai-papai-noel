@@ -176,7 +176,7 @@ _FAZ = {
     "leao": ("leao", "surpreso", [_corpo("treme", 9), {"nome": "confete"}]),
     "universo": ("universo", "surpreso", [{"nome": "universo"}, _corpo("gigante", 12), {"nome": "confete"}]),
 }
-MENU = [("rosa", "🌹", "Rosa", "espirra e devolve"), ("coracao", "🫰", "Coração", "derrete todo"), ("perfume", "🧴", "Perfume", "fica tonto"),
+MENU = [("rosa", "🌹", "Rosa", "espirra e devolve"), ("coracao", "🫰", "Coração", "passeio de trenó"), ("perfume", "🧴", "Perfume", "fica tonto"),
         ("rosquinha", "🍩", "Rosquinha", "engorda na hora"), ("bone", "🧢", "Boné", "vira duende"), ("confete", "🎉", "Confete", "cai na dança"),
         ("maos", "🫶", "Mãos de coração", "sai voando"), ("oculos", "🕶️", "Óculos", "modo praia"), ("corgi", "🐶", "Corgi", "pula igual cachorro"),
         ("galaxia", "🌌", "Galáxia", "perde a gravidade"), ("leao", "🦁", "Leão", "treme de medo"), ("universo", "🪐", "Universo", "vira gigante")]

@@ -7,6 +7,7 @@ Só se liga ao TikTok quando você clica em Conectar no painel (tiktok.py e leit
 import argparse
 import asyncio
 import json
+import time
 import os
 import random
 import re
@@ -29,6 +30,7 @@ import presentes as pr                                                    # noqa
 import sac                                                                # noqa: E402
 import simulador as sim                                                   # noqa: E402
 import tiktok                                                             # noqa: E402
+import voo                                                               # noqa: E402
 from fila import Fila                                                     # noqa: E402
 
 relogio = sv.relogio
@@ -84,6 +86,7 @@ class MotorLive(sv.Motor):
         self.no_balcao = False                               # atendendo: não sai do lugar
         self.mostrou_renas = False
         self.mostrando = {}                                  # efeito -> até quando está na tela
+        self.viajantes = voo.Viajantes()                     # quem ganhou passeio de trenó
         self.passeios = 0                                    # saídas do balcão nesta calmaria
         self.leitor = tiktok.Leitor(self.receber)            # comentários e presentes de verdade
         self.simulador = sim.Simulador(self.receber)
@@ -140,6 +143,12 @@ class MotorLive(sv.Motor):
                 reg("publico", "comentario", apelido=ap, texto=str(e.get("texto", ""))[:220], situacao=sit, motivo=motivo)
                 if sit in ("ok", "duvida", "repetido"):
                     self.ultimo_publico = relogio()
+                if sit in ("ok", "repetido"):
+                    p = self.fila.pessoa(uid, ap)
+                    p.cidade = voo.achar_cidade(str(e["texto"])[:500]) or p.cidade
+                    if self.viajantes.ouviu(uid, str(e["texto"])[:500]):     # era a resposta do passeio: não vira outra conversa
+                        self.fila.itens = type(self.fila.itens)((n, c) for n, c in self.fila.itens.items() if c["uid"] != uid)
+                        p.guardado = None
                 self._evento("comentario", ap, e.get("texto", ""), sit, motivo)
             elif t == "presente":
                 q = max(1, min(99999, int(e.get("quantidade") or 1)))
@@ -197,10 +206,15 @@ class MotorLive(sv.Motor):
             if not texto:
                 asyncio.create_task(self._so_agir(acoes_))
             return
+        if v := self.viajantes.proximo(agora):
+            self.voar(v)
+            return
         # Depois de dois agradecimentos seguidos, responde alguém: numa chuva de presentes ele não fica só dizendo obrigado.
         vez_do_comentario = self.agradeceu >= 2 and self.fila.espera_presente() and not self.presentes.urgente()
         if not vez_do_comentario and (g := self.presentes.proxima()):
             self.agradeceu += 1
+            if g[0]["k"] == "coracao" and self.embarcar(g, agora):
+                return
             r = pr.reacao(g, self.sorteio)
             # Já apareceu na chegada: se ainda está na tela, não recomeça. A rosa volta se já estava sumindo, para ele devolver.
             r["falas"] = [(t, em, [x for x in a if not (isinstance(x, dict) and x["nome"] in ("rosa", "universo", "galaxia") and agora + (2. if x["nome"] == "rosa" else 0.) < self.mostrando.get(x["nome"], 0.))]) for t, em, a in r["falas"]]
@@ -227,6 +241,46 @@ class MotorLive(sv.Motor):
             self.dizer([(f[0].format(ns=nomes), f[1], f[2])])
             return
         self.sozinho(agora)
+
+    def embarcar(self, g, agora):
+        """Coração com o dedo: carona de trenó. -> True se já disse alguma coisa; senão vale a reação comum (derrete)."""
+        que = [(x, self.viajantes.entrar(x["uid"], x["nome"], self.fila.pessoa(x["uid"]).cidade, agora)) for x in g]
+        x, s = next(((x, s) for x, s in que if s), (None, ""))
+        if not s:
+            return False
+        reg("live", "embarcou", quem=x["nome"], situacao=s)
+        asyncio.create_task(self.mandar(tipo="live", preparar=1))
+        if s == "voa":
+            self.voar(self.viajantes.proximo(agora))
+            return True
+        self.atender({"tipo": "presente", "quem": x["nome"] if x["nome"] != filtro.ANONIMO else "", "texto": "passeio de trenó", "festa": False})
+        fala = filtro.frase(self.sorteio("voo_" + s, voo.CHAMA if s == "pergunta" else voo.PROXIMO), x["nome"])
+        self.dizer([(fala, "carinhoso", [{"nome": "coracoes"}] + ([{"nome": "corpo", "jeito": "derrete", "seg": 6}] if s == "proximo" else []))])
+        return True
+
+    def voar(self, v):
+        self.atender({"tipo": "presente", "quem": v["nome"] if v["nome"] != filtro.ANONIMO else "", "texto": f"passeio de trenó até {v['lugar']['nome']}", "festa": False})
+        reg("live", "voo", quem=v["nome"], lugar=v["lugar"]["nome"], uf=v["lugar"]["uf"], sorteado=not v["dela"])
+        self.cancelar()
+        self.gerando = True
+        self.tarefa = asyncio.create_task(self._voar(self.vez, v))
+
+    async def _voar(self, vez, v):
+        x, chegada = v["lugar"], None
+        fim = filtro.frase(self.sorteio("voo_chega", voo.CHEGA), v["nome"], c=x["nome"])
+        try:
+            if not filtro.fala_ok(fim):
+                wav, dur, vis = await self.som(fim)
+                self.n += 1
+                i = f"p{self.n}-{int(time.time()) % 100000}"
+                self.sons[i] = wav
+                chegada = {"t": fim, "audio": f"/audio/{i}.wav", "dur": dur, "v": vis}
+        except Exception as e:                               # sem voz ele voa do mesmo jeito
+            reg("live", "voz_falhou", texto=fim, erro=type(e).__name__)
+        if vez != self.vez:
+            return
+        parte = filtro.frase(self.sorteio("voo_parte" if v["dela"] else "voo_sorteia", voo.PARTE if v["dela"] else voo.SORTEIA), v["nome"], c=x["nome"])
+        self.dizer([(parte, "alegre", [{"nome": "passeio", "lugar": x["nome"], "regiao": x["regiao"], "lat": x["lat"], "lon": x["lon"], "dela": v["dela"], "chegada": chegada}])])
 
     def responder_comentario(self, c, agora):
         p = self.fila.pessoa(c["uid"])
@@ -354,6 +408,8 @@ class MotorLive(sv.Motor):
         if self.no_balcao:                                   # atendendo, só sai do balcão se pediram
             pediu = self.atual["texto"] if self.atual else ""
             acoes_ = [a for a in acoes_ if not (isinstance(a, str) and a.startswith("ir:")) or a == "ir:centro" or a == "ir:renas" and sac.fala_de_rena(pediu)]
+        if any(isinstance(a, dict) and a["nome"] == "passeio" for a in acoes_):
+            self.pendentes["passeio"] = relogio() + 90          # em voo não puxa assunto; o palco renova e avisa o fim
         try:
             som = som or await self.som(texto)
         except Exception as e:                               # sem memória para a voz: a graça do presente acontece mesmo assim
@@ -380,6 +436,14 @@ class MotorLive(sv.Motor):
         self.dizer([self.sorteio("aberturas_live", sac.ABERTURAS)], riso=True)
 
     async def do_palco(self, m):
+        if m.get("tipo") == "passeio_vivo" and "passeio" in self.pendentes:
+            self.pendentes["passeio"] = relogio() + 20
+            return
+        if m.get("tipo") == "passeio_fim":
+            self.viajantes.voltou, self.cena.lugar = relogio(), "centro"
+            if self.pendentes.pop("passeio", None) and self.modo == "conversa":
+                self.dizer([(self.sorteio("voo_preguica", voo.PREGUICA) if m.get("falhou") else self.sorteio("voo_volta", voo.VOLTA), "riso", [])])
+            return
         t = m.get("tipo")
         if t in ("texto", "presenca", "gesto_convidado", "musica"):
             return                                           # caminhos da festa que não existem aqui

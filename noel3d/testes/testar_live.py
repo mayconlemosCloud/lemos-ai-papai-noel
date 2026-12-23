@@ -85,6 +85,18 @@ for k, _, nome, _ in pr.MENU:
     ve(f"lista: {nome} faz a graça dele", (jeitos or k == "oculos") and all(f"\n  {j}: (" in js for j in jeitos), a)
 p2 = pr.Presentes(); p2.entrar("a", "Ana", "Doughnut"); p2.entrar("b", "Beto", "Cap"); p2.entrar("c", "Caio", "Doughnut")
 g1, g2 = p2.proxima(), p2.proxima(); ve("cada tipo de presente tem a sua vez", {r["k"] for r in g1} == {"rosquinha"} and len(g1) == 2 and {r["k"] for r in g2} == {"bone"}, (g1, g2))
+# passeio de trenó
+import voo
+for t, q, c in (("sou de Niterói RJ", 0, "Niterói"), ("moro em bh", 0, "Belo Horizonte"), ("Campina Grande", 1, "Campina Grande"), ("aqui é de São Paulo!!", 0, "São Paulo"), ("oi papai noel feliz natal", 1, None),
+                ("Campina Grande", 0, None), ("sou de boa", 0, None), ("me leva pra Recife", 1, "Recife"), ("kkkk", 1, None), ("Recife PE", 1, "Recife"), ("que alegria, vitoria demais", 1, None), ("Natal", 1, "Natal"), ("Natal rn", 1, "Natal"), ("eu sou de Bom Jesus da Lapa", 0, "Bom Jesus da Lapa")):
+    a = voo.achar_cidade(t, bool(q)); ve(f"cidade em '{t}'", (a and a["nome"]) == c, a)
+V = voo.Viajantes(); rio = voo.achar_cidade("Rio de Janeiro", True)
+ve("coração sem cidade: pergunta", V.entrar("a", "Ana", None, 0) == "pergunta" and V.proximo(10) is None)
+ve("respondeu: embarca", not V.ouviu("b", "Recife") and V.ouviu("a", "Recife") and V.proximo(11)["lugar"]["nome"] == "Recife")
+V.voltou = 50; ve("logo depois do voo: vai no próximo", V.entrar("b", "Beto", rio, 60) == "proximo" and V.proximo(100) is None and V.proximo(111)["dela"])
+V.voltou = -99; V.entrar("c", "Caio", None, 200); w = V.proximo(240); ve("não disse a cidade: sorteia capital", w["lugar"]["capital"] and not w["dela"])
+fv = [fi.frase(x, n, c="Presidente Prudente") for l in (voo.CHAMA, voo.PROXIMO, voo.PARTE, voo.SORTEIA, voo.CHEGA, voo.VOLTA, voo.PREGUICA) for x in l for n in ("Ana Beatriz", fi.ANONIMO)]
+ve("falas do passeio passam no filtro", not [x for x in fv if fi.fala_ok(x) or len(x) > 170 or "{" in x or "visitante" in x.lower()], fv)
 for k in ("rosa", "galaxia", "universo"):
     for q in (1, 12, 300):
         r = pr.reacao([{"uid": "1", "k": k, "q": q, "valor": q * pr.CATALOGO[k][3], "moedas": pr.CATALOGO[k][3], "nome": "Ana"}], cb.Sorteio())
