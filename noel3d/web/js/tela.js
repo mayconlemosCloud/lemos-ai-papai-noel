@@ -1,6 +1,7 @@
 // Página da TV: só recebe o vídeo e a voz prontos do aparelho da pessoa. Nada de 3D aqui.
 import { reg, ligarRegistro } from './registro.js';
 import { Vitrola } from './musica.js';
+import { ligacao } from './motor.js';
 const $ = s => document.querySelector(s), eu = Math.random().toString(36).slice(2), LISTA = !!navigator.presentation?.receiver, CAST = location.hash === '#cast', video = $('#video');
 let ws, pc = null, canal = null, ligada = false, relogio;
 const enviar = m => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }, sinal = m => enviar({ tipo: 'rtc', tv: eu, ...m });
@@ -26,8 +27,8 @@ async function receber(m) {
   } else if (m.gelo && pc) await pc.addIceCandidate(m.gelo).catch(x => reg('tv_gelo', x));
   else if (m.saiu) { vitrola.parar(true); pedir(); }
 }
-function conectar() {
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?tv=1`); ws.onmessage = e => { const m = JSON.parse(e.data); if (m.tipo === 'rtc') receber(m).catch(x => reg('tv_falhou', x)); };
+async function conectar() {
+  try { ws = new WebSocket(await ligacao(true)); } catch { return void setTimeout(conectar, 4000); } ws.onmessage = e => { const m = JSON.parse(e.data); if (m.tipo === 'rtc') receber(m).catch(x => reg('tv_falhou', x)); };
   ws.onopen = () => { if (ligada) { enviar({ tipo: 'tv_pronta', tv: eu }); pedir(); } }; ws.onclose = e => { if (e.code === 4401) return location.reload(); setTimeout(conectar, 1500); };
 }
 function ligar() { if (ligada) return; ligada = true; $('#ligar').hidden = true; reg('tv_ligou', { lista: LISTA, tela: [innerWidth, innerHeight], navegador: navigator.userAgent }); if (enviar({ tipo: 'tv_pronta', tv: eu })) pedir(); }

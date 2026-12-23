@@ -9,6 +9,7 @@ import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Microfone } from './microfone.js';
 import { ParaTV, botaoTv } from './tv.js';
+import { ligacao } from './motor.js';
 import { Entrada } from './entrada.js';
 import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
@@ -171,7 +172,7 @@ function receber(m) {
   else if (m.tipo === 'atencao') vitrola.atencao();
   else if (m.tipo === 'fala') { m.chegou = performance.now(); m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
 }
-function ligar() { if (par.has('solo')) return; ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (microfone?.ok || microfone?.erro) microfone.contar(); if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); if (e.code === 4401) return location.reload(); if (e.code === 4409) return aviso('O Papai Noel foi aberto em outra aba.'); if (e.code === 4503) aviso('A oficina está cheia agora. Já já abre uma vaga.'); setTimeout(ligar, e.code === 4503 ? 8000 : 1500); }; }
+async function ligar() { if (par.has('solo')) return; try { ws = new WebSocket(await ligacao()); } catch (e) { reg('motor_longe', e); aviso('O Papai Noel já vem. Estou chamando de novo.'); return void setTimeout(ligar, 4000); } ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (microfone?.ok || microfone?.erro) microfone.contar(); if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); if (e.code === 4401) return location.reload(); if (e.code === 4409) return aviso('O Papai Noel foi aberto em outra aba.'); if (e.code === 4503) aviso('A oficina está cheia agora. Já já abre uma vaga.'); setTimeout(ligar, e.code === 4503 ? 8000 : 1500); }; }
 let iniciado = false; async function iniciar() { if (iniciado) return; iniciado = true; reg('entrou_na_oficina'); if (!par.has('janela') && !par.has('solo') && innerHeight < screen.height - 2) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(e => reg('sem_tela_cheia', e)); document.body.classList.add('ativo'); ctx.resume(); plano('medio', 6); acordado(); if (microfone && !await microfone.ligar()) aviso(microfone.erro + '. Sem ele o Papai Noel não ouve você.'); await escolherSaida(); enviar({ tipo: 'iniciar' }); if (!par.has('semcamera')) prepararEspelho(); }
 async function acordado() { try { if (LONGE && !document.hidden) await navigator.wakeLock?.request('screen'); } catch { /* o celular pode apagar a tela sozinho */ } } document.addEventListener('visibilitychange', () => { if (iniciado) acordado(); });
 let pausado = false; function pausar(sim) { // responde na hora, sem esperar o motor

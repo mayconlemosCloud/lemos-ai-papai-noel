@@ -49,7 +49,10 @@ SEM_NINGUEM = 25.
 relogio = time.perf_counter
 
 
-PARA_ELE = re.compile(r"\bnoel\b|\b(para|pare|parar|desliga|desligar|chega|troca|trocar|muda|outra|proxima|abaixa)\b.*\b(musica|som|essa|outra)\b|^(ta bom |ta |ja |pode |ai |ok |agora )*(para|pare|parar|chega|desliga|deu|outra|proxima)( ja| ai| agora| chega| por favor)*$")
+PARA_ELE = re.compile(r"\bnoel\b|\b(toca|toque|tocar|quero ouvir)\b \w+|\b(para|pare|parar|desliga|desligar|chega|troca|trocar|muda|outra|proxima|abaixa)\b.*\b(musica|som|essa|outra)\b|^(ta bom |ta |ja |pode |ai |ok |agora )*(para|pare|parar|chega|desliga|deu|outra|proxima)( ja| ai| agora| chega| por favor)*$")
+
+
+SITES = {x.strip() for x in os.environ.get("NOEL_SITE", "").split(",") if x.strip()}   # site publicado em outro endereço (ex.: papai-noel.vercel.app)
 
 
 class Motor:
@@ -212,7 +215,7 @@ class Motor:
     def mesma_origem(req, exigir=True):
         """Outra página da internet não pode comandar o motor em nome da pessoa."""
         o = req.headers.get("Origin")
-        return (not exigir) if not o else urllib.parse.urlparse(o).netloc == req.host
+        return (not exigir) if not o else urllib.parse.urlparse(o).netloc in {req.host, *SITES}
 
     async def _ligar_codex(self):
         try:

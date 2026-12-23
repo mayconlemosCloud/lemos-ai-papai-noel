@@ -1,0 +1,34 @@
+name: Publicar o site
+# Cada commit na main que muda o site vai sozinho para a Vercel.
+on:
+  push:
+    branches: [main]
+    paths: ['noel3d/web/**', 'publicar/**', '.github/workflows/publicar.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publicar
+  cancel-in-progress: true
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conferir o código
+        run: for f in noel3d/web/js/*.js; do cp "$f" /tmp/c.mjs; node --check /tmp/c.mjs; done
+      - name: Montar o site
+        env:
+          MOTOR: ${{ vars.MOTOR }}
+        run: node publicar/montar.mjs "$RUNNER_TEMP/papai-noel"
+      - name: Publicar na Vercel
+        working-directory: ${{ runner.temp }}/papai-noel
+        run: |
+          npx --yes vercel@latest link --yes --project "${{ vars.PROJETO || 'papai-noel' }}" --token "$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"

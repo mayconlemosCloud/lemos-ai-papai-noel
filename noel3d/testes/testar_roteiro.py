@@ -21,6 +21,16 @@ CONVERSAS = {
     "não quer presente": [("Rui", "Rui"), ("Não, obrigado", "?"), ("Quero um gorro", "cor"), ("rosa choque", "vestir:gorro:rosa choque")],
     "não entendeu a cor da luva": [("Leo", "Leo"), ("Não", "?"), ("Quero uma luva", "cor"), ("Pause!", "cor das luvas"), ("azul", "vestir:luvas:azul"), ("Quero um gorro", "cor"), ("Pantera", "cor do gorro"), ("Hum, sei lá", "vestir:gorro:vermelho")],
     "muda por conta própria": [("Meu nome é João", "João"), ("Quero ver as renas", "ir:renas"), ("Pipoca", "Pipoca"), ("Eu também quero ganhar uma bola", "segundo"), ("Quantos anos você tem?", "Voltando para a lista"), ("Quero uma arma", "trenó"), ("Toca uma música", "musica:natal"), ("para a música", "musica:parar")],
+    # conversas reais de 23/12/2026 que saíram erradas
+    "real: frase que não é presente": [("[silencio]", "?"), ("Mas pelo celular tem algumas coisas cortando.", "não peguei"), ("Da TV.", "?"), ("É... Me bota um gorro.", "cor"), ("Pode ser rosa.", "vestir:gorro:rosa")],
+    "real: cor mal ouvida": [("Rui", "Rui"), ("Não", "?"), ("Bota uma luva", "cor"), ("Voxi!", "vestir:luvas:roxo"), ("Quero um gorro", "cor"), ("Pode ser amagá-los.", "vestir:gorro:amarelo")],
+    "real: corrigiu o pedido": [("Rui", "Rui"), ("Não", "?"), ("Não, olha só, bota um gorro pra mim. Gorro não, bota uma luva de rocha.", "vestir:luvas:roxo")],
+    "real: não, eu quero": [("Me chamo Maicon.", "Maicon"), ("Não", "?"), ("Não, eu quero que você toque Charlie Brown Jr.", "musica:Charlie Brown Jr"), ("Não, chega!", PULA), ("Você pode tocar o Charlie Brown Jr.?", "musica:Charlie Brown Jr"), ("Eu quero que você toque uma música Charlie Brown Juno.", "musica:Charlie Brown Juno")],
+    "real: hesitou": [("Rui", "Rui"), ("um carro, uma casa, uma bicicleta, um peixe e um barco", "?"), ("Ahn...", "Sem pressa"), ("Vermelho", "?")],
+    "real: nome da rena": [("Rui", "Rui"), ("Não", "?"), ("Quero ver as renas", "ir:renas"), ("Bom, ela pode se chamar de beterraba.", "Beterraba!")],
+    "real: não peguei o nome": [("Ele não é o beleza.", "visita"), ("Uma bola", "segundo")],
+    "pedidos do jeito que as pessoas falam": [("Ana", "Ana"), ("Não", "?"), ("Eu quero um presente", "que presente você quer"), ("Eu queria muito um cachorro", "Um cachorro"), ("Coloca um forró aí", "musica:forró"), ("Quero ouvir Roberto Carlos", "musica:Roberto Carlos"), ("Faz nevar", "neve:on"),
+                        ("Quero uma barba igual a sua", "vestir:barba"), ("Me coloca chifre de rena", "vestir:chifres"), ("Tira o gorro", "vestir:nenhuma"), ("Senta na poltrona", "ir:poltrona"), ("Vai na árvore", "ir:arvore"), ("Conta uma piada", PULA), ("Me mostra uma boneca", "presente:uma boneca"), ("Tira uma foto minha", "foto")],
 }
 ruins = 0
 for titulo, passos in CONVERSAS.items():

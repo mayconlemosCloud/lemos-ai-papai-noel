@@ -1,5 +1,6 @@
 """Validação das ações do contrato. A IA escreve ações compactas em texto
 ("ir:renas", "presente:televisao:Uma TV enorme") e só o que está no contrato passa."""
+import difflib
 import re
 import unicodedata
 
@@ -50,6 +51,31 @@ def achar_cor(texto):
         h = "#" + "".join(f"{round(int(h[i:i + 2], 16) * (.5 if claro else .5) + (127 if claro else 0)):02x}" for i in (1, 3, 5))
         nome += " claro" if claro else " escuro"
     return nome, h
+
+
+_SOM = [(r"ch|sh", "x"), (r"ss|c(?=[ei])|z", "s"), (r"[aeiou]*s?$", "")]
+_NAO_COR = set("quero queria pode podia poder ser seria uma umas luva luvas gorro gorros chapeu para bota botar coloca colocar voce minha meu olha acho escolho cor cores qualquer isso essa esse igual ver sim nao claro escuro mesmo favor noel papai".split())
+
+
+def _som(w):
+    for a, b in _SOM:
+        w = re.sub(a, b, w)
+    return w
+
+
+def cor_ouvida(texto):
+    """O microfone troca sons parecidos: 'voxi' e 'rocha' são roxo, 'amagá-los' é amarelo. Só usar quando se espera uma cor."""
+    ps = [w for w in plano(str(texto).replace("-", "")).split() if len(w) >= 4 and w not in _NAO_COR]
+    nomes = {**{c: c for c in CORES if " " not in c and len(c) >= 4}, **{k: v for k, v in _FEM.items() if len(k) >= 5}}
+
+    def nota(w, n):
+        igual = lambda x, y: difflib.SequenceMatcher(None, x, y).ratio()  # noqa: E731
+        som = igual(_som(w), _som(n))
+        if som < .7 and len(_som(n)) > 3 and w[0] != n[0]:                  # parecido só pela metade e nem começa igual
+            som = 0
+        return max(som, igual(w, n) if igual(w, n) >= .8 else 0)
+    melhor, cor = max(((nota(w, n), c) for w in ps for n, c in nomes.items()), default=(0, None))
+    return cor if melhor >= .66 else None
 
 
 def improprio(s):

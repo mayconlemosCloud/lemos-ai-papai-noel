@@ -19,6 +19,7 @@ from registro import falha, reg
 
 COOKIE = "noel_visita"
 COOKIE_TV = "noel_tv"
+SITES = {x.strip() for x in os.environ.get("NOEL_SITE", "").split(",") if x.strip()}   # site publicado em outro endereço
 VALE_TV = 600                                                      # segundos que o código da TV fica valendo
 MAXIMO = int(os.environ.get("NOEL_MAX_VISITAS") or 6)            # pessoas ao mesmo tempo
 FICA = int(os.environ.get("NOEL_VISITA_FICA_S") or 300)          # quanto a visita espera a pessoa voltar (recarregou, caiu a internet)
@@ -33,11 +34,16 @@ class Visitas:
         self.motores = {}                                                # cookie -> Motor da visita
         self.codigos = {}                                                # código da TV -> (cookie da pessoa, até quando)
         self.tvs = {}                                                    # cookie da TV -> cookie da pessoa
+        self.bilhetes = {}                                               # passe de uma vez para a conversa -> (cookie, valor, até quando)
         self.erros_tv = []                                               # tentativas erradas: ninguém adivinha o código de outro
 
     # ------------------------------------------------------ quem é
+    @staticmethod
+    def quem(req, qual):
+        return req.get(qual) or req.cookies.get(qual, "")                # o passe vale como o cookie que o pediu
+
     def ficha(self, req):
-        c = req.cookies.get(COOKIE, "")
+        c = self.quem(req, COOKIE)
         if c not in self.fichas:
             return None
         self.fichas[c] = time.monotonic()
@@ -63,11 +69,33 @@ class Visitas:
     async def raiz(self, req):
         html = (self.web / "index.html").read_text(encoding="utf-8").replace("<html ", "<html data-servidor ", 1)
         r = web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
-        if self.ficha(req) is None:
+        self.recebe(req, r)
+        return r
+
+    def recebe(self, req, r):
+        """Primeira vez da pessoa: ganha um cookie só dela."""
+        c = self.ficha(req)
+        if c is None:
             c = secrets.token_urlsafe(24)
             self.fichas[c] = time.monotonic()
             r.set_cookie(COOKIE, c, httponly=True, samesite="Lax", path="/",
                          secure=req.secure or req.headers.get("X-Forwarded-Proto") == "https")
+        return c
+
+    async def bilhete(self, req):
+        """Site em outro endereço: o cookie não chega na conversa, então ela entra com um passe curto que vale uma vez."""
+        if not self.base.mesma_origem(req):
+            raise web.HTTPForbidden()
+        b, agora, r = secrets.token_urlsafe(24), time.monotonic(), web.json_response({})
+        if req.query.get("tv"):
+            qual, c = COOKIE_TV, self.quem(req, COOKIE_TV)
+            if c not in self.tvs:
+                raise web.HTTPUnauthorized()
+        else:
+            qual, c = COOKIE, self.recebe(req, r)
+        self.bilhetes = {k: v for k, v in self.bilhetes.items() if v[2] > agora}
+        self.bilhetes[b] = (qual, c, agora + 30)
+        r.text = '{"bilhete": "%s"}' % b
         return r
 
     # ------------------------------------------------------ TV: outra tela da mesma visita
@@ -105,16 +133,21 @@ class Visitas:
             html = (self.web / "tela.html").read_text(encoding="utf-8")            # só o tocador: quem desenha é o aparelho da pessoa
         else:
             html = (self.web / "tv.html").read_text(encoding="utf-8").replace("{erro}", "Código errado ou vencido. Peça outro no celular." if cod else "")
+        if req.headers.get("X-Forwarded-Host", "") in SITES:
+            html = html.replace("<html ", f'<html data-motor="{req.host}" ', 1)
         return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
     def da_tv(self, req):
         """A TV só lê o que é da visita dela: som, foto do presente e música."""
-        m = self.motores.get(self.tvs.get(req.cookies.get(COOKIE_TV, ""), ""))
+        m = self.motores.get(self.tvs.get(self.quem(req, COOKIE_TV), ""))
         if m:
             registro.usar(m.caixa)
         return m
 
     async def ws(self, req):
+        qual, c, vale = self.bilhetes.pop(req.query.get("b", ""), ("", "", 0))
+        if vale > time.monotonic():
+            req[qual] = c
         if req.query.get("tv"):
             m = self.da_tv(req)
             if m:
@@ -178,6 +211,7 @@ class Visitas:
     def rotas(self, a):
         a.router.add_get("/", self.raiz)
         a.router.add_get("/ws", self.ws)
+        a.router.add_post("/bilhete", self.bilhete)
         a.router.add_get("/tv", self.tv)
         a.router.add_post("/tv/codigo", self.tv_codigo)
         a.router.add_get("/saude", self.saude)
