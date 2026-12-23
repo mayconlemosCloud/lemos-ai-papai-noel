@@ -159,3 +159,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Medido (1280x720, nível 1): plano aberto de 3,29 para 2,14 milhões de triângulos e de 407 para 272 desenhos; médio de 2,37 para 1,67 milhão. Fotos antes/depois em 6 enquadramentos: só muda um brilho fraco da lâmpada atrás do vidro.
 - Celular: ganho ainda não medido.
 - Próximos, um por vez: webcam no tamanho exibido, cortes na tela do celular, webcam na TV, sombra com malha leve, malhas mais leves, devolver nitidez.
+
+## Nível de detalhe pelo tamanho na tela (23/12/2026)
+- Solução geral para todos os modelos: `noel3d/ferramentas/malhas.mjs` gera `<modelo>.glb.malhas` (versões mais leves da mesma malha, com o erro de cada uma); `web/js/malhas.js` escolhe por quadro a mais leve cuja diferença fica abaixo de um ponto da imagem. Vale também para a sombra. O .glb e a pintura não mudam. Modelo novo: rodar a ferramenta. `?inteiras` desliga, para comparar.
+- Medido a 1280x720: sala inteira de 1.162 para 408 mil triângulos, sombra de 974 para 199 mil. Fotos em 7 enquadramentos: semelhança (SSIM) de 0,992 ou mais.
+- Tela de celular (384x694 a 2,81) no chip AMD, nível 1, plano aberto: 25,0 -> 21,5 ms com sombra refeita. No celular real ainda não foi medido.
+- O que sobra nesse teste (18,9 ms sem refazer a sombra): sem luzes pontuais 13,7; sem cálculo de luz 7,6; sem transparentes 13,7; sem filtro anisotrópico 12,2; só efeitos finais 1,7. Próximo: luz do cenário parado já pronta na pintura, filtro das texturas e transparentes.
