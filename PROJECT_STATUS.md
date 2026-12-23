@@ -1,0 +1,27 @@
+# Papai Noel interativo: estado do projeto (23/12/2026)
+
+Abrir: `outputs/Noel3D.cmd` (fechar a janela desliga tudo). Versão antiga: `outputs/Conversar.cmd`.
+Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-BACKUP-funcional`.
+
+## Arquitetura (`outputs/noel3d`)
+- `iniciar.py`: liga o motor, abre o Chrome em modo app com perfil próprio (`.perfil`) e desliga tudo ao fechar.
+- `motor/`: Python em 127.0.0.1:8790. Escuta, Luna, voz e visemas. Detalhes e latências em `motor/LEIA.md`.
+- `web/js/noel.js`: personagem (clipes, olhar, mãos, rosto por shader em espaço 3D).
+- `web/js/palco-cena.js`: cenário. `palco-presentes.js`: catálogo de presentes. `palco.js`: câmera, ações, fala, espelho.
+- `web/js/camera.js` e `ar.js`: espelho, gestos e fantasias (MediaPipe local).
+- `CONTRATO.md`: mensagens entre as partes. `CREDITOS.md`: licenças.
+
+## Decisões
+- Personagem 3D com esqueleto no lugar da foto. LivePortrait, MuseTalk e SadTalker foram descartados sem teste: animam o rosto, não o corpo andando.
+- Mantidos: voz Kokoro pm_santa, gpt-5.6-luna com raciocínio low, limite de 95% da cota, nada pago.
+- Kokoro roda na placa de vídeo; `--voz cpu` volta ao áudio idêntico ao aprovado, mais lento.
+
+## Pendências
+- Testar com microfone, câmera e TV reais, crianças e várias pessoas.
+- Baixar a música do YouTube durante a conversa (não iniciado). Música cantada pode ser confundida com fala.
+- Não dá para interromper o Noel enquanto ele fala. Uso por horas não testado.
+- RAM livre baixa neste notebook: fechar outros programas antes da festa.
+
+## Testes úteis
+- `Noel3D.cmd --simulado`: conversa roteirizada, sem gastar cota.
+- `?solo` no endereço: palco sem motor, com botões de ação.

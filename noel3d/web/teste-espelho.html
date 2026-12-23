@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><title>Teste do espelho mágico</title>
+<style>
+body{margin:0;background:#0b1224;color:#e8eefc;font:15px system-ui;display:grid;grid-template-rows:1fr auto;height:100vh}
+#palco{position:relative;min-height:0}canvas#espelho{width:100%;height:100%;object-fit:contain}video{position:absolute;width:2px;height:2px;opacity:0}
+#barra{display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:#131d38}button{font:inherit;padding:8px 14px;border:0;border-radius:8px;background:#2a3d6e;color:#fff;cursor:pointer}
+#info{position:absolute;left:10px;top:10px;margin:0;font:12px ui-monospace,monospace;background:#0009;padding:8px;border-radius:8px;white-space:pre;pointer-events:none}#foto{position:absolute;right:10px;top:10px;width:30%}
+</style>
+<div id="palco"><canvas id="espelho"></canvas><video id="v"></video><pre id="info"></pre><img id="foto" hidden alt="Foto com moldura"></div>
+<div id="barra"></div>
+<script type="module">
+import { Espelho } from './js/camera.js';
+const $ = (s) => document.querySelector(s), op = new URLSearchParams(location.search), eventos = (window.eventos = []);
+const e = (window.espelho = new Espelho({ video: $('#v'), canvas: $('#espelho'), delegate: op.get('delegate') ?? 'GPU',
+  aoEvento: (m) => { eventos.push({ t: Math.round(performance.now()), ...m }); }, aoAviso: (a) => { eventos.push({ aviso: a.texto }); console.warn(a.texto); } }));
+let fundo = false, neve = false;
+const botoes = { Vigiar: () => e.vigiar(), Ligar: () => e.ligar(), Desligar: () => e.desligar(), 'Gorro vermelho': () => e.vestir('gorro', 'vermelho'), 'Gorro verde': () => e.vestir('gorro', 'verde'), Chifres: () => e.vestir('chifres'), Nariz: () => e.vestir('nariz'), Barba: () => e.vestir('barba'), Luvas: () => e.vestir('luvas'), 'Tirar tudo': () => e.vestir('nenhuma'),
+  Neve: () => e.neve((neve = !neve)), 'Trocar fundo': () => e.fundo((fundo = !fundo)), Foto: async () => { $('#foto').src = URL.createObjectURL(await e.foto()); $('#foto').hidden = false; } };
+for (const [n, f] of Object.entries(botoes)) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => Promise.resolve().then(f).catch((x) => eventos.push({ erro: x.message })); $('#barra').append(b); }
+if (op.has('semInfo')) $('#info').hidden = true;
+setInterval(() => { $('#info').textContent = JSON.stringify(e.metricas(), null, 1) + '\n' + eventos.slice(-6).map((x) => JSON.stringify(x)).join('\n'); }, 400);
+</script></html>

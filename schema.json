@@ -1,0 +1,1 @@
+{"type":"object","properties":{"fala":{"type":"string"},"efeito":{"type":"string","enum":["luvas","gorro","neve"]}},"required":["fala","efeito"],"additionalProperties":false}

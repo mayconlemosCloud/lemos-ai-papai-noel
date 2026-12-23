@@ -1,0 +1,13 @@
+# Navegador do palco (dados pessoais) e registros de uso
+noel3d/.perfil/
+*.log
+# Gerados
+__pycache__/
+*.pyc
+# Bibliotecas e modelos de terceiros: grandes demais para o git, não mudam
+noel3d/motor/lib/
+face_lib/
+voz/lib/
+voz/santa/
+*.onnx
+*.bin

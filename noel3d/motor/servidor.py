@@ -1,0 +1,671 @@
+"""Motor do Papai Noel 3D: HTTP + WebSocket em 127.0.0.1:8790, escuta, conversa e voz.
+
+python servidor.py [--simulado] [--sem-microfone] [--porta 8790] [--whisper cpu|cuda] [--voz cpu|cuda]
+"""
+import argparse
+import asyncio
+import json
+import mimetypes
+import re
+import sys
+import time
+from collections import OrderedDict, deque
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI))
+import cerebro as cb                                                      # noqa: E402
+import codex as cx                                                        # noqa: E402
+import escuta as es                                                       # noqa: E402
+import voz as vz                                                          # noqa: E402
+from acoes import Cena, plano                                             # noqa: E402
+
+WEB = AQUI.parent / "web"
+for ext, tipo in {".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm",
+                  ".glb": "model/gltf-binary", ".gltf": "model/gltf+json", ".task": "application/octet-stream",
+                  ".tflite": "application/octet-stream", ".hdr": "application/octet-stream", ".ktx2": "image/ktx2",
+                  ".json": "application/json", ".css": "text/css", ".html": "text/html", ".webp": "image/webp",
+                  ".mp3": "audio/mpeg", ".wav": "audio/wav", ".svg": "image/svg+xml", ".woff2": "font/woff2",
+                  ".bin": "application/octet-stream"}.items():
+    mimetypes.add_type(tipo, ext)            # o registro do Windows às vezes traz .js como text/plain
+
+CAUDA = .35                 # s de microfone fechado depois da voz do Noel
+SILENCIO_1, SILENCIO_2, SILENCIO_FIM = 13., 22., 32.
+SEM_NINGUEM = 25.
+relogio = time.perf_counter
+
+
+class Motor:
+    def __init__(self, simulado=False, microfone=True, whisper=None, fonte=None, onde_voz=None):
+        self.simulado, self.microfone, self.fonte = simulado, microfone, fonte
+        self.clientes = set()
+        vz.preparar_gpu()
+        self.voz = vz.Voz(4, onde_voz)
+        self.transcritor = es.Transcritor(whisper)
+        self.codex = cx.Codex()
+        self.luna = cb.Luna(self.codex)
+        self.sorteio = cb.Sorteio()
+        self.roteiro = cb.Roteiro(self.sorteio)
+        self.sons = OrderedDict()                 # id -> wav
+        self.cache = {}                           # chave -> (wav, dur, visemas)
+        self._ex_voz = ThreadPoolExecutor(1, "voz")
+        self.escuta = None
+        self.pronto = False
+        self.modo = "parado"                      # parado | ocioso | conversa | pausado
+        self.estado_atual = ("carregando", "Acendendo as luzes do Polo Norte")
+        self.n = 0
+        self.tarefa = None
+        self.vez = 0                              # muda quando uma resposta é cancelada
+        self.pendentes = OrderedDict()            # falas enviadas e ainda não terminadas: id -> prazo
+        self.gerando = False
+        self.pessoas = None                       # None = câmera não informou
+        self.vazio_desde = None
+        self.medidas = deque(maxlen=200)
+        self.reiniciar_memoria()
+
+    def reiniciar_memoria(self):
+        self.cena = Cena()
+        self.nomes = []
+        self.historia = deque(maxlen=8)
+        self.silencios = 0
+        self.calado_desde = relogio()
+        self.riso_ha = 9
+        self.falhas_ouvir = 0
+        self.ultima_fala = ""
+        self.ultimo_gesto = {}
+        self.ja_abriu = False
+        self.luna.esquecer()
+
+    # ------------------------------------------------------ mensagens
+    async def mandar(self, **m):
+        txt = json.dumps(m, ensure_ascii=False)
+        for ws in list(self.clientes):
+            try:
+                await ws.send_str(txt)
+            except Exception:
+                self.clientes.discard(ws)
+
+    async def estado(self, valor, texto=None):
+        if self.simulado:
+            texto = "MODO SIMULADO (respostas de teste, sem IA)" + (f": {texto}" if texto else "")
+        if (valor, texto) == self.estado_atual:
+            return
+        self.estado_atual = (valor, texto)
+        await self.mandar(tipo="estado", valor=valor, **({"texto": texto} if texto else {}))
+
+    # ------------------------------------------------------ preparação
+    async def aquecer(self):
+        """Carrega um modelo por vez para não lotar a memória."""
+        t = relogio()
+        laco = asyncio.get_running_loop()
+        await self.estado("carregando", "Acendendo as luzes do Polo Norte")
+        ligar = None if self.simulado else asyncio.create_task(self._ligar_codex())
+        try:
+            fixas = cb.ABERTURAS + cb.ESPERA + cb.FALHA + cb.REPETIR + cb.VOLTAS + cb.RECOLHER + [cb.TCHAU]
+            fixas += [s[0] for s in cb.SILENCIO] + [f[0] for _, fs, _ in cb.ROTEIRO for f in fs] + [f[0] for f in cb.SOLTAS]
+            await laco.run_in_executor(self._ex_voz, self._cache_do_disco, fixas)
+            await laco.run_in_executor(self._ex_voz, self.voz.carregar)
+            await laco.run_in_executor(self._ex_voz, self.voz.sintetizar, "Que alegria, vamos ver as renas?")
+            print(f"[motor] voz pronta em {relogio()-t:.1f}s ({self.voz.onde})", flush=True)
+        except Exception as e:
+            await self.estado("erro", "Não consegui carregar a voz")
+            print("[motor] voz:", repr(e), flush=True)
+            return
+        if self.microfone or self.fonte:
+            try:
+                await laco.run_in_executor(None, self.transcritor.carregar)
+                print(f"[motor] escuta pronta em {relogio()-t:.1f}s ({self.transcritor.onde})", flush=True)
+                self.escuta = es.Escuta(self.transcritor, lambda a, b: laco.call_soon_threadsafe(self._da_escuta, a, b), self.fonte)
+                self.escuta.start()
+            except Exception as e:
+                print("[motor] escuta:", repr(e), flush=True)
+                await self.estado("erro", "Não consegui carregar a escuta")
+                return
+        if ligar:
+            await ligar
+        self.pronto = True
+        if self.modo == "parado":
+            await self.estado("ocioso", "Pronto")
+        elif self.modo == "conversa":
+            self.abrir_conversa()
+        self._fundo = asyncio.create_task(self._completar_cache(fixas))
+
+    async def _ligar_codex(self):
+        try:
+            await self.luna.preparar()
+            print("[motor] Codex pronto; cota:", await self.codex.cota(), flush=True)
+        except Exception as e:
+            print("[motor] Codex indisponível agora:", repr(e)[:200], flush=True)
+
+    def _cache_do_disco(self, textos):
+        for t in textos:
+            k = vz.chave(t)
+            w, j = vz.CACHE / f"{k}.wav", vz.CACHE / f"{k}.json"
+            if w.exists() and j.exists():
+                d = json.loads(j.read_text(encoding="utf-8"))
+                self.cache[k] = (w.read_bytes(), d["dur"], d["visemas"])
+        riso, sr = vz.ler_wav(vz.VOZ / "riso.wav")
+        self.riso = ((vz.VOZ / "riso.wav").read_bytes(), round(len(riso) / sr, 3), vz.visemas_por_energia(riso, sr))
+
+    async def _completar_cache(self, textos):
+        """Sintetiza as falas fixas que faltam, só nos momentos em que ninguém espera."""
+        for t in textos:
+            while vz.chave(t) not in self.cache and (self.gerando or self.pendentes or self.modo == "conversa"):
+                await asyncio.sleep(1)
+            await self.som(t, guardar=True)
+            await asyncio.sleep(.3)
+
+    def _sintetizar(self, texto, guardar):
+        a, sr, vis = self.voz.sintetizar(texto)
+        r = (vz.para_wav(a, sr), round(len(a) / sr, 3), vis)
+        if guardar:
+            vz.CACHE.mkdir(exist_ok=True)
+            k = vz.chave(texto)
+            (vz.CACHE / f"{k}.wav").write_bytes(r[0])
+            (vz.CACHE / f"{k}.json").write_text(json.dumps(dict(texto=texto, dur=r[1], visemas=vis), ensure_ascii=False), encoding="utf-8")
+            self.cache[k] = r
+        return r
+
+    async def som(self, texto, guardar=False):
+        k = vz.chave(texto)
+        if k in self.cache:
+            return self.cache[k]
+        return await asyncio.get_running_loop().run_in_executor(self._ex_voz, self._sintetizar, texto, guardar)
+
+    # ------------------------------------------------------ falar
+    @staticmethod
+    def partir(texto):
+        """Primeira frase separada: chega antes ao palco."""
+        m = re.search(r"[.!?…]+\s+", texto)
+        return [texto[:m.end()].strip(), texto[m.end():].strip()] if m and m.end() >= 6 else [texto]
+
+    async def enviar_fala(self, vez, texto, emocao, acoes, som=None):
+        if som is None:
+            som = await self.som(texto)
+        if vez != self.vez or not self.clientes:
+            return False
+        wav, dur, vis = som
+        self.n += 1
+        i = f"f{self.n}-{int(time.time()) % 100000}"
+        self.sons[i] = wav
+        while len(self.sons) > 40:
+            self.sons.popitem(last=False)
+        antes = max(self.pendentes.values(), default=0)
+        # Rede de segurança: se o palco nunca avisar o fim, a conversa não trava.
+        self.pendentes[i] = max(relogio(), antes) + dur + 7
+        if self.escuta:
+            self.escuta.abrir(False)
+        extra = {"simulado": True} if self.simulado else {}
+        await self.mandar(tipo="fala", id=i, texto=("[SIMULADO] " if self.simulado else "") + texto, audio=f"/audio/{i}.wav",
+                          dur=dur, visemas=vis, emocao=emocao, acoes=acoes, **extra)
+        self.ultima_fala = texto
+        return True
+
+    def dizer(self, frases, depois=None, riso=False):
+        """Fala fixa local: [(texto, emocao, acoes_compactas)]."""
+        self.cancelar()
+        self.tarefa = asyncio.create_task(self._dizer(self.vez, frases, depois, riso))
+
+    async def _dizer(self, vez, frases, depois, riso):
+        self.gerando = True
+        try:
+            if riso:
+                await self.enviar_fala(vez, "Ho ho ho!", "riso", [], self.riso)
+                self.riso_ha = 0
+            for texto, emocao, acoes in frases:
+                acoes = self.cena.filtrar(acoes)
+                partes = [texto] if vz.chave(texto) in self.cache else self.partir(texto)
+                for j, p in enumerate(partes):
+                    await self.enviar_fala(vez, p, emocao, acoes if j == 0 else [])
+            self.historia.append(("[noel]", " ".join(f[0] for f in frases)))
+        finally:
+            if vez == self.vez:
+                self.gerando = False
+                if depois:
+                    depois()
+                await self.talvez_ouvir()
+
+    def cancelar(self):
+        self.vez += 1
+        self.gerando = False
+        self.pendentes.clear()
+        if self.tarefa and not self.tarefa.done():
+            self.tarefa.cancel()
+
+    # ------------------------------------------------------ responder
+    def responder(self, evento, med=None):
+        self.cancelar()
+        self.tarefa = asyncio.create_task(self._responder(self.vez, evento, med or {"t0": relogio()}))
+
+    async def _responder(self, vez, evento, med):
+        self.gerando = True
+        if self.escuta:
+            self.escuta.abrir(False)
+        aviso = None
+        dito = []
+        tchau = False
+        await self.estado("pensando")
+        fila = asyncio.Queue()
+        produtor = asyncio.create_task(self._produzir(evento, fila, med))
+        try:
+            espera = 2.6 if evento["evento"] == "fala" and not self.simulado else None
+            while True:
+                try:
+                    item = await asyncio.wait_for(fila.get(), espera)
+                except asyncio.TimeoutError:
+                    espera = None                          # um único "deixa eu pensar" por resposta
+                    t = self.sorteio("espera", cb.ESPERA)
+                    if vz.chave(t) in self.cache:
+                        self.so_enrolou = True
+                        await self.enviar_fala(vez, t, "curioso", [{"nome": "gesto", "qual": "pensar"}])
+                    continue
+                espera = None
+                if item is None:
+                    break
+                if isinstance(item, str):
+                    aviso = item
+                    continue
+                if len(item) == 2:
+                    nome, tchau = item
+                    if nome and nome not in self.nomes:
+                        self.nomes = (self.nomes + [nome])[-12:]
+                    continue
+                texto, emocao, brutas = item
+                texto = vz.limpar(texto)
+                if not texto:
+                    continue
+                acoes = self.cena.filtrar(brutas)
+                if emocao == "riso" and self.riso_ha >= 3:
+                    self.riso_ha = 0
+                    if await self.enviar_fala(vez, "Ho ho ho!", "riso", [], self.riso):
+                        med.setdefault("t_primeiro_som", relogio())
+                t = relogio()
+                som = await self.som(texto)
+                med.setdefault("sintese_1a", round(relogio() - t, 3))
+                if not await self.enviar_fala(vez, texto, emocao, acoes, som):
+                    return
+                self.so_enrolou = False
+                med.setdefault("t_primeira_fala", relogio())
+                med.setdefault("t_primeiro_som", med["t_primeira_fala"])
+                dito.append(texto)
+            self.riso_ha += 1
+            self.historia.append((evento.get("texto") or f"[{evento['evento']}]", " ".join(dito)))
+        finally:
+            produtor.cancel()
+            if vez == self.vez:
+                self.gerando = False
+                self._medir(evento, med)
+                if tchau:
+                    self.modo = "ocioso"
+                    self.vazio_desde = None
+                    self.despediu = relogio()
+                if aviso:
+                    self.aviso = aviso
+                else:
+                    self.aviso = None
+                await self.talvez_ouvir()
+
+    aviso = None
+    so_enrolou = False
+    despediu = -99.
+
+    async def _produzir(self, evento, fila, med):
+        """Coloca na fila frases, (nome, despedida), um aviso (str) e None no fim."""
+        try:
+            motivo = None
+            if self.simulado:
+                await asyncio.sleep(.5)
+                motivo = "simulado"
+            else:
+                t = relogio()
+                sit, usado = await self.codex_cota()
+                med["cota"] = round(relogio() - t, 3)
+                med["cota_pct"] = usado
+                if sit == "limite":
+                    motivo = f"Falas fixas, sem IA: a cota do ChatGPT está em {usado}% (limite de segurança {cx.LIMITE}%)"
+                elif sit == "desconhecida":
+                    motivo = "Falas fixas, sem IA: não consegui consultar a cota do ChatGPT"
+            if motivo is None:
+                med["t_ia"] = relogio()
+                saiu = False
+                try:
+                    async for item in self.luna.falar({**evento, **self.contexto()}, self.memoria()):
+                        if len(item) == 3 and not saiu:
+                            saiu = True
+                            med["ia_1a_frase"] = round(relogio() - med["t_ia"], 3)
+                        fila.put_nowait(item)
+                    med["ia_total"] = round(relogio() - med["t_ia"], 3)
+                    if saiu:
+                        return
+                except Exception as e:
+                    print("[luna] falhou:", type(e).__name__, str(e)[:160], flush=True)
+                if not saiu:
+                    fila.put_nowait("A IA não respondeu. Confira a internet")
+                    fila.put_nowait((self.sorteio("falha", cb.FALHA), "surpreso", []))
+                return
+            falas, nome, tchau = self.roteiro.responder(evento)
+            if motivo != "simulado":
+                fila.put_nowait(motivo)
+            for f in falas:
+                partes = [f[0]] if vz.chave(f[0]) in self.cache else self.partir(f[0])
+                for j, p in enumerate(partes):
+                    fila.put_nowait((p, f[1], f[2] if j == 0 else []))
+            fila.put_nowait((nome, tchau))
+        finally:
+            fila.put_nowait(None)
+
+    async def codex_cota(self):
+        try:
+            await self.codex.iniciar()
+            return await self.codex.cota()
+        except Exception as e:
+            print("[codex]", type(e).__name__, str(e)[:120], flush=True)
+            return "desconhecida", None
+
+    def contexto(self):
+        c = {"noel_esta": self.cena.lugar}
+        if self.pessoas is not None:
+            c["pessoas_na_camera"] = self.pessoas
+        if self.nomes:
+            c["nomes_conhecidos"] = self.nomes
+        return c
+
+    def memoria(self):
+        """Só vai quando a conversa do Codex é nova (reabertura, falha ou 40 turnos)."""
+        return [{"convidado": a, "noel": b} for a, b in self.historia]
+
+    def _medir(self, ev, m):
+        if "t_primeira_fala" not in m:
+            return
+        t0 = m.get("t_fim_voz", m.get("t0"))
+        linha = {"evento": ev["evento"], "total_ate_1o_som": round(m["t_primeiro_som"] - t0, 2),
+                 "total_ate_1a_frase": round(m["t_primeira_fala"] - t0, 2)}
+        linha.update({k: m[k] for k in ("espera_fim", "transcricao", "cota", "cota_pct", "ia_1a_frase", "ia_total", "sintese_1a") if k in m})
+        self.medidas.append(linha)
+        print("[tempo]", json.dumps(linha), flush=True)       # só números, nunca o que foi dito
+
+    # ------------------------------------------------------ ouvir
+    async def talvez_ouvir(self):
+        """Fim de tudo o que havia para falar: reabre o microfone após uma pequena cauda."""
+        if self.gerando or self.pendentes or self.modo in ("parado", "pausado"):
+            return
+        vez = self.vez
+        self.calado_desde = relogio()
+        await asyncio.sleep(CAUDA)
+        if vez != self.vez or self.gerando or self.pendentes or self.modo in ("parado", "pausado"):
+            return
+        self.calado_desde = relogio()
+        if self.escuta:
+            self.escuta.abrir(True)
+        await self.estado("ouvindo" if self.modo == "conversa" else "ocioso", self.aviso)
+
+    def _da_escuta(self, tipo, d):
+        if tipo == "nivel":
+            asyncio.create_task(self.mandar(tipo="nivel", valor=d))
+        elif tipo == "inicio":
+            if not self.simulado and self.modo == "conversa":
+                asyncio.create_task(self.codex_cota())       # adianta a cota enquanto a pessoa fala
+        elif tipo == "fala":
+            asyncio.create_task(self.ouviu(d["texto"], {
+                "t0": d["t_pronto"], "t_fim_voz": d["t_fim_voz"], "espera_fim": round(d["t_pronto"] - d["t_fim_voz"], 3),
+                "transcricao": d["transcricao"]}))
+        elif tipo == "nada" and d == "nao_entendi" and self.modo == "conversa" and not self.gerando and not self.pendentes:
+            self.falhas_ouvir += 1
+            if self.falhas_ouvir == 2:                       # música cantada também cai aqui: não insiste
+                self.dizer([(self.sorteio("repetir", cb.REPETIR), "curioso", [])])
+        elif tipo == "microfone":
+            self.aviso = None if d else "Não consegui abrir o microfone"
+            if not d:
+                asyncio.create_task(self.estado("erro", self.aviso))
+        elif tipo == "erro":
+            asyncio.create_task(self.estado("erro", "A escuta parou"))
+            print("[escuta] erro", d, flush=True)
+
+    async def ouviu(self, texto, med=None):
+        if self.modo in ("parado", "pausado") or self.gerando or self.pendentes:
+            return
+        s = plano(texto)
+        if self.modo == "ocioso" and not re.search(r"\b(noel|oi|ola|ei|bom dia|boa tarde|boa noite)\b", s):
+            return                                           # conversa da família ao fundo: não gasta cota
+        self.modo = "conversa"
+        self.silencios = self.falhas_ouvir = 0
+        self.ja_abriu = True
+        await self.mandar(tipo="ouvido", texto=texto)
+        self.responder({"evento": "fala", "texto": texto[:450]}, med)
+
+    # ------------------------------------------------------ iniciativa
+    def abrir_conversa(self):
+        self.modo = "conversa"
+        self.silencios = 0
+        nova = not self.ja_abriu
+        self.ja_abriu = True
+        texto = self.sorteio("aberturas", cb.ABERTURAS) if nova and not self.nomes else self.sorteio("voltas", cb.VOLTAS)
+        if nova and "ABRIU" not in self.sorteio.restam:
+            texto = cb.ABERTURAS[0]                          # a primeira é a já aprovada pela família
+            self.sorteio.restam["ABRIU"] = [0]
+        self.dizer([(texto, "alegre", ["gesto:acenar"])], riso=True)
+
+    async def ritmo(self):
+        """Bate uma vez por segundo: silêncio, presença e falas sem retorno do palco."""
+        while True:
+            await asyncio.sleep(1)
+            try:
+                agora = relogio()
+                vencidas = [i for i, p in self.pendentes.items() if agora > p]
+                for i in vencidas:
+                    self.pendentes.pop(i, None)
+                if vencidas:
+                    print("[motor] palco não confirmou o fim de", len(vencidas), "fala(s)", flush=True)
+                    await self.talvez_ouvir()
+                if self.modo != "conversa" or self.gerando or self.pendentes or not self.pronto:
+                    continue
+                if self.escuta and self.escuta.ocupada:
+                    self.calado_desde = max(self.calado_desde, agora - 6)
+                    continue
+                calado = agora - self.calado_desde
+                if self.vazio_desde and agora - self.vazio_desde > SEM_NINGUEM and calado > 10:
+                    self.modo = "ocioso"
+                    self.cena.filtrar(["espelho:off", "neve:off"])
+                    await self.estado("ocioso", self.aviso)
+                elif self.silencios == 0 and calado > SILENCIO_1:
+                    self.silencios = 1
+                    self.responder({"evento": "silencio", "segundos": round(calado)})
+                elif self.silencios == 1 and calado > SILENCIO_2:
+                    self.silencios = 2
+                    self.dizer([self.sorteio("silencio", cb.SILENCIO)])
+                elif self.silencios == 2 and calado > SILENCIO_FIM:
+                    self.silencios = 3
+
+                    def recolher():
+                        self.modo = "ocioso"
+                    self.dizer([(self.sorteio("recolher", cb.RECOLHER), "carinhoso", ["espelho:off", "ir:poltrona"])], recolher)
+            except Exception as e:
+                print("[ritmo]", repr(e), flush=True)
+
+    def presenca(self, n):
+        antes, self.pessoas = self.pessoas, n
+        agora = relogio()
+        if n == 0:
+            self.vazio_desde = self.vazio_desde or agora
+            return
+        fora = agora - self.vazio_desde if self.vazio_desde else 0
+        self.vazio_desde = None
+        # Só cumprimenta quem CHEGA: alguém parado vendo TV não é chamado de novo.
+        if self.modo == "ocioso" and self.pronto and not self.pendentes and agora - self.despediu > 20 and (antes == 0 and fora > 4):
+            self.abrir_conversa()
+
+    def gesto(self, qual):
+        agora = relogio()
+        if qual not in ("maos_para_cima", "acenou", "joinha") or not self.pronto:
+            return
+        if agora - self.ultimo_gesto.get(qual, -99) < (6 if qual != "acenou" else 20):
+            return
+        if self.modo == "ocioso" and qual == "acenou" and agora - self.despediu > 8:
+            self.ultimo_gesto[qual] = agora
+            self.abrir_conversa()
+            return
+        if self.modo != "conversa" or self.gerando or self.pendentes or (self.escuta and self.escuta.ocupada):
+            return
+        pediu = re.search(r"\b(maos?|bracos?)\b", plano(self.ultima_fala))
+        if qual == "maos_para_cima" and not pediu and agora - self.ultimo_gesto.get(qual, -99) < 60:
+            return
+        if qual == "acenou" or qual == "joinha" and "?" not in self.ultima_fala:
+            return
+        self.ultimo_gesto[qual] = agora
+        self.silencios = 0
+        self.responder({"evento": "gesto", "gesto": qual, **({"texto": "sim (fez joinha)"} if qual == "joinha" else {})})
+
+    # ------------------------------------------------------ palco
+    async def do_palco(self, m):
+        t = m.get("tipo")
+        if t == "iniciar":
+            if self.modo in ("parado", "ocioso"):
+                self.modo = "conversa"
+                if self.pronto and not self.pendentes:
+                    self.abrir_conversa()
+                else:
+                    await self.mandar(tipo="estado", valor=self.estado_atual[0], texto=self.estado_atual[1] or "")
+            elif self.modo == "pausado":
+                self.modo = "conversa"
+                self.silencios = 0
+                await self.talvez_ouvir()
+        elif t == "pausar":
+            self.cancelar()
+            self.modo = "pausado"
+            if self.escuta:
+                self.escuta.abrir(False)
+            await self.estado("pausado")
+        elif t == "reiniciar":
+            self.cancelar()
+            self.reiniciar_memoria()
+            if self.pronto:
+                self.abrir_conversa()
+        elif t == "fala_inicio" and m.get("id") in self.pendentes:
+            await self.estado("falando", self.aviso)
+        elif t == "fala_fim" and self.pendentes.pop(m.get("id"), None):
+            if self.gerando and not self.pendentes and self.so_enrolou:
+                await self.estado("pensando")
+            await self.talvez_ouvir()
+        elif t == "presenca":
+            self.presenca(max(0, min(20, int(m.get("pessoas") or 0))))
+        elif t == "gesto_convidado":
+            self.gesto(m.get("qual"))
+        elif t == "texto" and str(m.get("texto", "")).strip():
+            if self.modo in ("parado", "pausado"):
+                return
+            if self.pendentes or self.gerando:               # digitado no meio da fala: interrompe
+                self.cancelar()
+            self.modo = "conversa"
+            await self.ouviu(str(m["texto"])[:450], {"t0": relogio()})
+
+    # ------------------------------------------------------ rede
+    async def ws(self, req):
+        origem = req.headers.get("Origin")
+        if origem and not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", origem):
+            raise web.HTTPForbidden()                        # outra página do navegador não conversa com o motor
+        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 16)
+        await ws.prepare(req)
+        self.clientes.add(ws)
+        v, texto = self.estado_atual
+        await ws.send_str(json.dumps({"tipo": "estado", "valor": v, **({"texto": texto} if texto else {})}, ensure_ascii=False))
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.TEXT:
+                    try:
+                        m = json.loads(msg.data)
+                        if isinstance(m, dict):
+                            await self.do_palco(m)
+                    except (ValueError, TypeError) as e:
+                        print("[ws] mensagem ignorada:", type(e).__name__, flush=True)
+        finally:
+            self.clientes.discard(ws)
+            if not self.clientes and self.modo in ("conversa", "ocioso"):
+                self.cancelar()                              # sem palco, ninguém ouve: para e não gasta cota
+                self.modo = "parado"
+                self.ja_abriu = bool(self.historia)
+                if self.escuta:
+                    self.escuta.abrir(False)
+                if self.pronto:
+                    await self.estado("ocioso", "Pronto")
+        return ws
+
+    async def audio(self, req):
+        som = self.sons.get(req.match_info["id"])
+        if som is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=som, content_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+    async def saude(self, req):
+        return web.json_response({"pronto": self.pronto, "modo": self.modo, "estado": self.estado_atual, "simulado": self.simulado,
+                                  "whisper": self.transcritor.onde, "voz": self.voz.onde, "turnos_ia": self.codex.turnos,
+                                  "cota": self.codex._cota[0] if self.codex._cota else None, "medidas": list(self.medidas)[-20:]})
+
+    def app(self):
+        @web.middleware
+        async def local(req, handler):
+            if req.host.split(":")[0] not in ("127.0.0.1", "localhost"):
+                raise web.HTTPForbidden()
+            r = await handler(req)
+            if isinstance(r, web.FileResponse) and (tipo := mimetypes.guess_type(req.path if req.path != "/" else "index.html")[0]):
+                r.content_type = tipo                        # o aiohttp usa uma tabela própria, sem .glb e .task
+            if not r.prepared:
+                r.headers.setdefault("Cache-Control", "no-cache")
+            return r
+
+        async def raiz(req):
+            p = WEB / "index.html"
+            if not p.exists():
+                return web.Response(text="O palco (web/index.html) ainda não existe.", status=404)
+            return web.FileResponse(p)
+
+        async def ligar(app):
+            self._tarefas = [asyncio.create_task(self.aquecer()), asyncio.create_task(self.ritmo())]
+
+        async def desligar(app):
+            self.cancelar()
+            if self.escuta:
+                self.escuta.parar.set()
+            for x in self._tarefas:
+                x.cancel()
+            await self.codex.fechar()
+
+        a = web.Application(middlewares=[local])
+        a.router.add_get("/", raiz)
+        a.router.add_get("/ws", self.ws)
+        a.router.add_get("/saude", self.saude)
+        a.router.add_get("/audio/{id}.wav", self.audio)
+        a.router.add_static("/", WEB)
+        a.on_startup.append(ligar)
+        a.on_shutdown.append(self._fechar_ws)
+        a.on_cleanup.append(desligar)
+        return a
+
+    async def _fechar_ws(self, app):
+        for ws in list(self.clientes):
+            await ws.close()
+
+
+def principal():
+    p = argparse.ArgumentParser()
+    p.add_argument("--simulado", action="store_true", help="respostas roteirizadas de teste, sem IA e sem cota")
+    p.add_argument("--sem-microfone", action="store_true")
+    p.add_argument("--porta", type=int, default=8790)
+    p.add_argument("--whisper", choices=["cpu", "cuda"])
+    p.add_argument("--voz", choices=["cpu", "cuda"])
+    a = p.parse_args()
+    for s in (sys.stdout, sys.stderr):
+        if s:
+            s.reconfigure(encoding="utf-8", errors="replace")
+    m = Motor(a.simulado, not a.sem_microfone, a.whisper, onde_voz=a.voz)
+    try:
+        web.run_app(m.app(), host="127.0.0.1", port=a.porta, print=None, shutdown_timeout=2)
+    except OSError as e:
+        print("Não consegui abrir a porta", a.porta, "-", e, flush=True)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    principal()

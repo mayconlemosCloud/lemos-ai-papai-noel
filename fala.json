@@ -1,0 +1,1 @@
+{"type":"object","properties":{"fala":{"type":"string"}},"required":["fala"],"additionalProperties":false}

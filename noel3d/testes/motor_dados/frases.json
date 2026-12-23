@@ -1,0 +1,86 @@
+[
+ {
+  "i": 0,
+  "texto": "Oi Papai Noel, meu nome é Pedro.",
+  "voz": "pf_dora",
+  "crianca": true,
+  "fim_fala": 2.4351875
+ },
+ {
+  "i": 1,
+  "texto": "Sim.",
+  "voz": "pm_alex",
+  "crianca": false,
+  "fim_fala": 1.532
+ },
+ {
+  "i": 2,
+  "texto": "Eu quero ver as renas!",
+  "voz": "pf_dora",
+  "crianca": false,
+  "fim_fala": 2.3893125
+ },
+ {
+  "i": 3,
+  "texto": "Eu gostaria muito de uma televisão.",
+  "voz": "pm_alex",
+  "crianca": true,
+  "fim_fala": 2.6543125
+ },
+ {
+  "i": 4,
+  "texto": "Quero uma bicicleta azul e uma boneca.",
+  "voz": "pf_dora",
+  "crianca": false,
+  "fim_fala": 3.1273125
+ },
+ {
+  "i": 5,
+  "texto": "Não, prefiro as luvas mágicas.",
+  "voz": "pm_alex",
+  "crianca": false,
+  "fim_fala": 2.95
+ },
+ {
+  "i": 6,
+  "texto": "Quantos anos você tem?",
+  "voz": "pf_dora",
+  "crianca": true,
+  "fim_fala": 2.1554375
+ },
+ {
+  "i": 7,
+  "texto": "Eu me chamo Valentina e tenho seis anos.",
+  "voz": "pm_alex",
+  "crianca": false,
+  "fim_fala": 3.4473125
+ },
+ {
+  "i": 8,
+  "texto": "Tchau Papai Noel, até o ano que vem.",
+  "voz": "pf_dora",
+  "crianca": false,
+  "fim_fala": 3.0153125
+ },
+ {
+  "i": 9,
+  "texto": "Coloca o gorro verde em mim.",
+  "voz": "pm_alex",
+  "crianca": true,
+  "fim_fala": 2.4351875
+ },
+ {
+  "i": 10,
+  "texto": "O que as renas comem?",
+  "voz": "pf_dora",
+  "crianca": false,
+  "fim_fala": 2.284
+ },
+ {
+  "i": 11,
+  "texto": "Eu queria um carrinho de controle remoto.",
+  "voz": "pm_alex",
+  "crianca": false,
+  "fim_fala": 3.3193125
+ }
+]

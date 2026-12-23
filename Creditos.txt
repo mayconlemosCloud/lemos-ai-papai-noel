@@ -1,0 +1,10 @@
+Voz local Piper pt_BR-faber-medium. Dados CC0. Timbre, velocidade e volume ajustados com FFmpeg.
+https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium
+Risada "Ho Ho Ho Santa Claus Sound Effect" por Alexander, Orange Free Sounds. Altura, ritmo e volume ajustados.
+https://orangefreesounds.com/ho-ho-ho-santa-claus-sound-effect/
+CC BY-NC 4.0 https://creativecommons.org/licenses/by-nc/4.0/
+Uso não comercial com crédito. Mantenha estes créditos com a amostra.
+Versão Kokoro (Noel-Kokoro): voz pm_santa do Kokoro-82M, Apache 2.0, via kokoro-onnx. Velocidade ajustada. A risada de Alexander foi ajustada em ritmo e volume.
+https://huggingface.co/hexgrad/Kokoro-82M
+https://github.com/thewh1teagle/kokoro-onnx
+https://www.apache.org/licenses/LICENSE-2.0

@@ -1,0 +1,206 @@
+"""Cliente persistente do `codex app-server` (stdio, JSON-RPC). Uma conexão para tudo:
+turnos em streaming e cota. Usa o login oficial do próprio Codex; este código nunca
+abre arquivos de credencial."""
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+MODELO, ESFORCO = "gpt-5.6-luna", "low"
+LIMITE = 95
+SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+# O Papai Noel só conversa: nada de terminal, plugins, navegador, imagens, subagentes.
+DESLIGAR = """shell_tool unified_exec plugins remote_plugin apps multi_agent image_generation browser_use
+browser_use_external computer_use in_app_browser tool_suggest hooks goals skill_mcp_dependency_install
+sleep_tool view_image workspace_dependencies memories code_mode_host""".split()
+
+
+class ErroCodex(Exception):
+    pass
+
+
+def achar_codex():
+    c = shutil.which("codex.exe")
+    if c:
+        return c
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", "(Get-AppxPackage OpenAI.Codex).InstallLocation"],
+                       capture_output=True, text=True, creationflags=SEM_JANELA, timeout=20)
+    p = Path(r.stdout.strip()) / "app" / "resources" / "codex.exe"
+    if r.stdout.strip() and p.exists():
+        return str(p)
+    raise ErroCodex("codex.exe não encontrado")
+
+
+class Codex:
+    def __init__(self):
+        self.p = None
+        self._n = 0
+        self._espera = {}
+        self._filas = {}
+        self._trava = asyncio.Lock()
+        self.geracao = 0             # muda quando o processo é reaberto; conversas antigas deixam de valer
+        self._cota = None            # (percentual, permitido, quando)
+        self._cota_tarefa = None
+        self.turnos = 0
+        self.uso = None
+        self.itens_estranhos = []
+
+    # ---------------------------------------------------------- conexão
+    async def iniciar(self):
+        async with self._trava:
+            if self.p and self.p.returncode is None:
+                return
+            exe = await asyncio.to_thread(achar_codex)
+            args = [exe, "app-server"]
+            for f in DESLIGAR:
+                args += ["--disable", f]
+            for c in ('web_search="disabled"', "mcp_servers.node_repl.enabled=false", "project_doc_max_bytes=0"):
+                args += ["-c", c]
+            self.p = await asyncio.create_subprocess_exec(
+                *args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                creationflags=SEM_JANELA, limit=1 << 24)
+            self.geracao += 1
+            self._leitor = asyncio.create_task(self._ler(self.p))
+            await self.pedir("initialize", {"clientInfo": {"name": "natal", "version": "2"}})
+            self._mandar({"method": "initialized"})
+
+    def _mandar(self, o):
+        if not self.p or self.p.returncode is not None:
+            raise ErroCodex("conexão com o Codex fechada")
+        self.p.stdin.write((json.dumps(o, ensure_ascii=False) + "\n").encode())
+
+    async def pedir(self, metodo, params, prazo=20):
+        self._n += 1
+        n = self._n
+        fut = self._espera[n] = asyncio.get_running_loop().create_future()
+        try:
+            self._mandar({"id": n, "method": metodo, "params": params})
+            return await asyncio.wait_for(fut, prazo)
+        finally:
+            self._espera.pop(n, None)
+
+    async def _ler(self, p):
+        try:
+            while linha := await p.stdout.readline():
+                try:
+                    m = json.loads(linha)
+                except ValueError:
+                    continue
+                if "method" in m and "id" in m:
+                    # Pedido de aprovação ou ferramenta: sempre recusado.
+                    self._mandar({"id": m["id"], "error": {"code": -32601, "message": "recusado"}})
+                elif "method" in m:
+                    self._aviso(m["method"], m.get("params") or {})
+                elif (f := self._espera.get(m.get("id"))) and not f.done():
+                    if "error" in m:
+                        f.set_exception(ErroCodex(str(m["error"].get("message"))[:200]))
+                    else:
+                        f.set_result(m.get("result"))
+        except Exception as e:
+            print("[codex] leitura:", type(e).__name__, flush=True)
+        finally:
+            for f in self._espera.values():
+                if not f.done():
+                    f.set_exception(ErroCodex("Codex encerrou"))
+            for q in self._filas.values():
+                q.put_nowait(("morto", {}))
+
+    def _aviso(self, metodo, d):
+        if metodo == "account/rateLimits/updated":
+            # Atualização parcial: só apressa a próxima consulta completa.
+            if self._cota:
+                self._cota = (*self._cota[:2], self._cota[2] - 45)
+            return
+        if metodo == "thread/tokenUsage/updated":
+            self.uso = d.get("tokenUsage", {}).get("last")
+        if metodo == "item/started" and (t := d.get("item", {}).get("type")) not in ("userMessage", "agentMessage", "reasoning"):
+            self.itens_estranhos.append(t)
+        if q := self._filas.get(d.get("threadId")):
+            q.put_nowait((metodo, d))
+
+    async def fechar(self):
+        p, self.p = self.p, None
+        if p and p.returncode is None:
+            p.stdin.close()
+            try:
+                await asyncio.wait_for(p.wait(), 3)
+            except asyncio.TimeoutError:
+                p.kill()                  # apenas o processo que este motor abriu
+
+    # -------------------------------------------------------------- cota
+    async def _ler_cota(self):
+        r = await self.pedir("account/rateLimits/read", {}, 10)
+        lim = r.get("rateLimits") or {}
+        usos = [lim[k]["usedPercent"] for k in ("primary", "secondary")
+                if isinstance(lim.get(k), dict) and lim[k].get("usedPercent") is not None]
+        if not usos:
+            raise ErroCodex("cota sem percentual")
+        permitido = r.get("ordinaryUsageAllowed") is not False and not lim.get("rateLimitReachedType")
+        self._cota = (max(usos), permitido, time.monotonic())
+        self.janelas = {k: lim.get(k) for k in ("primary", "secondary")}
+
+    async def cota(self, validade=60):
+        """-> ('ok'|'limite'|'desconhecida', percentual real ou None)."""
+        if not self._cota or time.monotonic() - self._cota[2] > validade:
+            if not self._cota_tarefa or self._cota_tarefa.done():
+                self._cota_tarefa = asyncio.create_task(self._ler_cota())
+            try:
+                await asyncio.shield(self._cota_tarefa)
+            except Exception as e:
+                print("[cota] consulta falhou:", type(e).__name__, flush=True)
+                self._cota = None
+                return "desconhecida", None
+        usado, permitido, _ = self._cota
+        return ("ok" if permitido and usado < LIMITE else "limite"), usado
+
+    # ------------------------------------------------------------ turnos
+    async def nova_conversa(self, instrucoes):
+        vazio = Path(tempfile.gettempdir()) / "noel3d-vazio"
+        vazio.mkdir(exist_ok=True)
+        r = await self.pedir("thread/start", {
+            # O config.toml do usuário pede "priority" (mais rápido, gasta mais cota). Aqui é sempre o padrão.
+            "serviceTier": "default", "model": MODELO, "cwd": str(vazio), "ephemeral": True, "sandbox": "read-only",
+            "approvalPolicy": "never", "baseInstructions": instrucoes,
+            "config": {"model_reasoning_effort": ESFORCO, "include_environment_context": False,
+                       "include_permissions_instructions": False, "include_apps_instructions": False}})
+        if r["model"] != MODELO or r.get("serviceTier") not in (None, "default"):
+            raise ErroCodex(f"o Codex abriu com {r['model']} / {r.get('serviceTier')}")
+        return r["thread"]["id"]
+
+    async def turno(self, conversa, texto, esquema, prazo=30):
+        """Gerador assíncrono com os pedaços de texto conforme chegam."""
+        q = self._filas[conversa] = asyncio.Queue()
+        turno_id, fim = None, False
+        limite = time.monotonic() + prazo
+        try:
+            self.turnos += 1
+            r = await self.pedir("turn/start", {
+                "threadId": conversa, "input": [{"type": "text", "text": texto}],
+                "effort": ESFORCO, "outputSchema": esquema}, prazo)
+            turno_id = r["turn"]["id"]
+            while True:
+                metodo, d = await asyncio.wait_for(q.get(), max(.1, limite - time.monotonic()))
+                if metodo == "item/agentMessage/delta":
+                    yield d["delta"]
+                elif metodo == "model/rerouted":
+                    raise ErroCodex("modelo redirecionado")
+                elif metodo == "turn/completed":
+                    fim = True
+                    if d["turn"].get("status") != "completed":
+                        raise ErroCodex(str((d["turn"].get("error") or {}).get("message") or d["turn"].get("status"))[:200])
+                    return
+                elif metodo == "morto":
+                    fim = True
+                    raise ErroCodex("Codex encerrou")
+        finally:
+            self._filas.pop(conversa, None)
+            if turno_id and not fim:
+                try:
+                    self._mandar({"id": 0, "method": "turn/interrupt", "params": {"threadId": conversa, "turnId": turno_id}})
+                except Exception:
+                    pass
