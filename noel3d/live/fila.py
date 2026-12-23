@@ -111,7 +111,7 @@ class Fila:
     def espera_presente(self):
         return any(c["pres"] or c["ja"] for c in self.itens.values())
 
-    def proximo(self, sortear=False):
+    def proximo(self, sortear=False, preferir=None):
         """Liberado no painel > quem mandou presente, por ordem de chegada > um qualquer, se for hora de sortear."""
         self.limpar()
         quem = [c for c in self.itens.values() if c["ja"]] or [c for c in self.itens.values() if c["pres"]]
@@ -119,6 +119,7 @@ class Fila:
             c = min(quem, key=lambda c: c["n"])
         elif sortear and self.itens:
             quem = list(self.itens.values())
+            quem = [c for c in quem if preferir and preferir(c["texto"])] or quem
             # Sorteio de verdade; só evita "oi" solto e quem já foi atendido há pouco, quando há outros.
             for bom in (lambda c: len(c["texto"].split()) > 1, lambda c: self.agora() - self.pessoas[c["uid"]].respondida > 600):
                 quem = [c for c in quem if bom(c)] or quem

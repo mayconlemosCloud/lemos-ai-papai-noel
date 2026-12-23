@@ -135,7 +135,8 @@ function mostraMenu() {
 setInterval(mostraMenu, 10000);
 
 // ---------- convite para conversar: aparece 10 s, descansa 14 s ----------
-const CONVITES = [['🛷', 'De que cidade você é?', 'Escreve aí! O Papai Noel pode passar de trenó'], ['💬', 'Conta pro Papai Noel', 'Como foi o seu Natal?'], ['🛷', 'Comenta a sua cidade', 'O trenó tá pronto pra dar uma volta por aí']];
+const PEDE = ['🎁', 'Peça o seu presente de Natal', 'Escreve aí o que você quer ver sair do saco!'];
+const CONVITES = [PEDE, ['🛷', 'De que cidade você é?', 'Escreve aí! O Papai Noel pode passar de trenó'], PEDE, ['🛷', 'Comenta a sua cidade', 'O trenó tá pronto pra dar uma volta por aí']];
 document.body.insertAdjacentHTML('beforeend', '<div id="convite"><i></i><b></b><span></span></div>'); let qual = 0;
 function convida() {
   const c = $('#convite'); if (menu.itens.length || !document.body.classList.contains('ativo')) return;

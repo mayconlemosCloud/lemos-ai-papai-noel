@@ -40,6 +40,12 @@ TEMAS = [(re.compile(r), i, e, [filtro.soltar(x) for x in f]) for r, i, e, f in 
 ACHOU, SURPRESA = [filtro.soltar(x) for x in ACHOU], [(i, e, filtro.soltar(x)) for i, e, x in SURPRESA]
 
 
+def pediu(texto):
+    """Escreveu o que quer ganhar: "queria um violão" ou só "bicicleta"."""
+    t = filtro.plano(texto)
+    return bool(re.search(r"\b(quero|queria|gostaria|pedi|peco|desejo|me da)\b", t)) or len(t.split()) <= 6 and any(re.sub(r"s$", "", p) in _POR_PALAVRA for p in re.findall(r"\w+", t))
+
+
 def escolher(texto, nome, sorteio):
     """-> (fala, emoção, ações) com um presente que aparece em 3D."""
     t = filtro.plano(texto)

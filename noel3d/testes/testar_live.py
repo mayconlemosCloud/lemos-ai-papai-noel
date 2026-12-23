@@ -134,7 +134,13 @@ async def _vai():
         m.receber({"tipo": "comentario", "uid": u, "apelido": "Ana", "texto": t})
     return [v["lugar"]["nome"] for v in m.viajantes.lista], [c["texto"] for c in m.fila.itens.values()]
 r = asyncio.run(_vai()); ve("um voo por pessoa, dois na espera, o resto vira conversa", r == (["Recife", "Niterói"], ["Curitiba", "Manaus", "adorei"]), r)
-ve("quem puxa conversa não fala de presente nem de seguidor", not [f for f in sac.PUXA if fi.fala_ok(f[0]) or re.search(r"presente|curt|segu|moeda", fi.plano(f[0]))])
+ve("quem puxa conversa não fala de presente nem de seguidor", not [f for f in sac.PUXA if fi.fala_ok(f[0]) or re.search(r"mand|envi|curt|segu|moeda|rosa", fi.plano(f[0]))])
+for t, q in (("queria um violão", True), ("bicicleta", True), ("quero uma casa na praia", True), ("adorei a live", False), ("boa noite", False)):
+    ve(f"pedido de presente: '{t}'", brinde.pediu(t) == q)
+F = Fila()
+for i, t in enumerate(("adorei a live toda", "muito bom isso aqui", "queria um violão", "que legal ficou")):
+    F.entrar(str(i), "Ana", t)
+c = F.proximo(sortear=True, preferir=brinde.pediu); ve("pedido passa na frente no sorteio", c and "violão" in c["texto"], c)
 # passeio de trenó
 import voo
 for t, q, c in (("sou de Niterói RJ", 0, "Niterói"), ("moro em bh", 0, "Belo Horizonte"), ("Campina Grande", 1, "Campina Grande"), ("aqui é de São Paulo!!", 0, "São Paulo"), ("oi papai noel feliz natal", 1, None),

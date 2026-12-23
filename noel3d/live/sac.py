@@ -261,8 +261,12 @@ SOZINHO = [
     ("descanso", [("Vou sentar um pouquinho. Férias, dia um: três reclamações e nenhuma soneca.", "carinhoso", ["ir:poltrona"])]),
     ("descanso", [("Que lareira boa. É a única chaminé em que eu não preciso entrar.", "carinhoso", ["ir:lareira"])]),
 ]
-# Puxa conversa. Nunca fala de presente do TikTok, curtida ou seguidor, e só promete o que acontece de verdade.
-PUXA = [("De que cidade você tá me vendo? Escreve aí, que o trenó tá com o motor quente!", "curioso", ["gesto:chamar"]),
+# Puxa conversa. "Presente" aqui é o de Natal, que a pessoa pede escrevendo. Nunca fala de presente do TikTok, curtida ou seguidor, e só promete o que acontece de verdade.
+PUXA = [("Faltou presente na sua árvore? Escreve aí o que você queria, que eu procuro no saco!", "alegre", ["gesto:chamar"]),
+        ("Pede um presente de Natal, qualquer um! Eu tiro do saco aqui na tela. É de mentirinha, mas é de coração.", "carinhoso", []),
+        ("O saco ainda tá cheio e a minha coluna não aguenta. Escreve o que você quer, que eu tiro daqui!", "riso", ["gesto:apontar"]),
+        ("Bicicleta, violão, dinossauro... O que eu tiro do saco para você? Escreve aí!", "curioso", ["gesto:pensar"]),
+        ("De que cidade você tá me vendo? Escreve aí, que o trenó tá com o motor quente!", "curioso", ["gesto:chamar"]),
         ("Me conta a sua cidade! Se as renas toparem, eu passo aí agora.", "alegre", ["gesto:apontar"]),
         ("Quero dar uma volta de trenó e não sei para onde. Escreve a sua cidade e me ajuda!", "alegre", ["gesto:pensar"]),
         ("Como foi o seu Natal? Pode reclamar, que hoje eu tô pago para ouvir. Aliás, nem pago.", "carinhoso", []),

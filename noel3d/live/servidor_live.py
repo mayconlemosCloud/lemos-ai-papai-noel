@@ -41,6 +41,7 @@ FORA = {"vestir", "espelho", "foto", "musica"}               # não existem na l
 RISADA = "Rô, rô, rô!"                                       # na voz do Noel: a gravação da festa não permite uso comercial
 RESPIRO = 1.1                                                # s entre uma fala e outra
 PAUSA = (3.5, 7.5)                                           # s entre um causo e outro enquanto ele fala sozinho
+PEDIDO = 20.                                                 # s no mínimo entre dois pedidos de presente de Natal feitos por comentário
 PASSEIA = 150.                                               # sem ninguém por tanto tempo: pode sair do balcão (renas, bancada, árvore)
 DESCANSA = 1800.                                             # sem ninguém por tanto tempo: quase só cuida da oficina
 TURNOS_IA = 15                                               # recomeça a conversa da IA para o contexto não crescer
@@ -235,7 +236,10 @@ class MotorLive(sv.Motor):
         self.agradeceu = 0
         vendo_renas = self.cena.lugar == "renas" and not self.mostrou_renas       # pediram para vê-las: o sorteio espera
         hora = not vendo_renas and self.sortear_min > 0 and agora - self.ultimo_sorteio >= self.sortear_min * 60
-        if c := self.fila.proximo(sortear=hora):
+        # A tela convida a pedir o presente de Natal: esses pedidos não esperam o minuto inteiro.
+        if not hora and not vendo_renas and self.sortear_min > 0 and agora - self.ultimo_sorteio >= PEDIDO:
+            hora = any(brinde.pediu(c["texto"]) for c in self.fila.itens.values())
+        if c := self.fila.proximo(sortear=hora, preferir=brinde.pediu):
             if c.get("sorteado"):
                 self.ultimo_sorteio = agora
             self.responder_comentario(c, agora)
