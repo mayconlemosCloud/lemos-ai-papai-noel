@@ -2,7 +2,7 @@
 
 python servidor_live.py [--porta 8801] [--voz cpu|cuda] [--ia-por-minuto 1] [--simular normal]
 Palco: http://127.0.0.1:8801/live   Painel: http://127.0.0.1:8801/painel
-Nada aqui se conecta ao TikTok: por enquanto só o simulador e o painel mandam eventos (veja receber()).
+Só se liga ao TikTok quando você clica em Conectar no painel (tiktok.py e leitor.py). Os eventos entram por receber().
 """
 import argparse
 import asyncio
@@ -28,6 +28,7 @@ import filtro                                                             # noqa
 import presentes as pr                                                    # noqa: E402
 import sac                                                                # noqa: E402
 import simulador as sim                                                   # noqa: E402
+import tiktok                                                             # noqa: E402
 from fila import Fila                                                     # noqa: E402
 
 relogio = sv.relogio
@@ -83,7 +84,7 @@ class MotorLive(sv.Motor):
         self.mostrou_renas = False
         self.mostrando = {}                                  # efeito -> até quando está na tela
         self.passeios = 0                                    # saídas do balcão nesta calmaria
-        self.fonte_viva = None                               # "simulação" ou, no futuro, "tiktok"
+        self.leitor = tiktok.Leitor(self.receber)            # comentários e presentes de verdade
         self.simulador = sim.Simulador(self.receber)
         if BLOQUEADOS.exists():
             self.fila.bloqueados.update(json.loads(BLOQUEADOS.read_text(encoding="utf-8")))
@@ -129,7 +130,7 @@ class MotorLive(sv.Motor):
 
     # ------------------------------------------------------ o que chega do público
     def receber(self, e):
-        """Porta única dos eventos da live, venham do simulador ou, depois, do TikTok.
+        """Porta única dos eventos da live, venham do simulador ou do TikTok.
         comentario {uid, apelido, texto} | presente {uid, apelido, presente, moedas?, quantidade, fim} | entrou {uid, apelido}"""
         try:
             t, uid, ap = e["tipo"], str(e["uid"])[:80], str(e.get("apelido") or "")[:60]
@@ -385,7 +386,7 @@ class MotorLive(sv.Motor):
         cota = self.codex._cota[0] if self.codex._cota else None
         return {"modo": self.modo, "pronto": self.pronto, "palco": len(self.clientes), "estado": self.estado_atual, "falando": bool(self.pendentes), "atual": self.atual,
                 "fila": filas[:25], "na_fila": len(filas), "duvidas": duvidas, "eventos": list(self.eventos)[:30], "ditas": list(self.ditas)[:12], "conta": self.fila.conta,
-                "presentes": self.presentes.total, "tema": self.tema, "musica": self.musica_fundo, "sortear": self.sortear_min, "sorteio_em": max(0, round(self.ultimo_sorteio + self.sortear_min * 60 - agora)) if self.sortear_min else None, "cena_sim": self.simulador.cena, "bloqueados": len(self.fila.bloqueados),
+                "presentes": self.presentes.total, "tema": self.tema, "musica": self.musica_fundo, "sortear": self.sortear_min, "sorteio_em": max(0, round(self.ultimo_sorteio + self.sortear_min * 60 - agora)) if self.sortear_min else None, "cena_sim": self.simulador.cena, "tiktok": self.leitor.resumo(), "bloqueados": len(self.fila.bloqueados),
                 "ia": {"conectada": self.conectada, "usar": self.usar_ia, "cota": cota, "limite": cx.LIMITE, "ultima_hora": sum(agora - x < 3600 for x in self.ia_em),
                        "por_minuto": round(60 / self.intervalo_ia, 2), "tokens": self.tokens}}
 
@@ -445,6 +446,18 @@ class MotorLive(sv.Motor):
             await self.mandar(tipo="live", musica={**self.musica_fundo, "proxima": bool(m.get("proxima"))})
         elif f == "ia":
             self.usar_ia = bool(m.get("usar"))
+        elif f == "tiktok":
+            if m.get("ligar"):
+                self.simulador.desligar()                    # público de mentira nunca se mistura com o de verdade
+                self.fila.itens.clear()
+                self.presentes.abertas.clear()
+                self.presentes.prontas.clear()
+                await self.mandar(tipo="live", simulacao=False)
+                await self.leitor.ligar(m.get("nome"))
+            else:
+                await self.leitor.desligar()
+        elif f in ("simular", "presente_teste", "comentario_teste") and self.leitor.nome:
+            return                                           # conectado: os testes ficam travados
         elif f == "simular":
             self.simulador.ligar(m.get("cena"))
             await self.mandar(tipo="live", simulacao=bool(self.simulador.cena))
@@ -500,6 +513,7 @@ class MotorLive(sv.Motor):
 
         async def fechar(app):
             self.simulador.desligar()
+            await self.leitor.desligar()
             for ws in list(self.paineis):
                 await ws.close()
 
