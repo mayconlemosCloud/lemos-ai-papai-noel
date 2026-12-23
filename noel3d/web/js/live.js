@@ -5,7 +5,7 @@ import { PALAVRAS } from './palco-presentes.js';
 Object.assign(PALAVRAS, { 'realistic-christmas-stocking': 'meia meias', 'realistic-santa-sleigh': 'treno', 'realistic-gingerbread-house': 'panetone biscoito' });
 const $ = s => document.querySelector(s), espera = s => new Promise(r => setTimeout(r, s * 1000));
 $('#capa h1').innerHTML = 'SAC do<br>Papai Noel'; $('#capa p').textContent = 'Ele está de férias, mas atende.'; $('#comecar').textContent = 'Abrir o atendimento';
-document.body.insertAdjacentHTML('beforeend', '<canvas id="fx"></canvas><div id="sac"><div id="placa"><b>SAC do Papai Noel</b><span>Personagem com IA</span></div><div id="cartao"><b></b><span></span></div></div><div id="simula">SIMULAÇÃO</div>');
+document.body.insertAdjacentHTML('beforeend', '<canvas id="fx"></canvas><div id="sac"><div id="placa"><b>SAC do Papai Noel</b><span>Personagem com IA</span></div><div id="faz">🎁 Pedidos de Natal &nbsp;·&nbsp; 🛷 Passeios de trenó</div><div id="cartao"><b></b><span></span></div></div><div id="simula">SIMULAÇÃO</div>');
 const quedas = () => JSON.parse(sessionStorage.getItem('quedas') || '[]').filter(t => Date.now() - t < 6e5), voltar = sessionStorage.getItem('voltar') === '1'; sessionStorage.removeItem('voltar'); let caiu = false;
 function recarrega() { // faltou memória e o 3D caiu (tela branca): recarrega sozinho e volta ao ar
   if (caiu) return; const q = quedas(); if (q.length >= 4) return; caiu = true; // caindo sem parar: não fica piscando na frente do público
@@ -134,16 +134,6 @@ function mostraMenu() {
 }
 setInterval(mostraMenu, 10000);
 
-// ---------- convite para conversar: aparece 10 s, descansa 14 s ----------
-const PEDE = ['🎁', 'Peça o seu presente de Natal', 'Escreve aí o que você quer ver sair do saco!'];
-const CONVITES = [PEDE, ['🛷', 'De que cidade você é?', 'Escreve aí! O Papai Noel pode passar de trenó'], PEDE, ['🛷', 'Comenta a sua cidade', 'O trenó tá pronto pra dar uma volta por aí']];
-document.body.insertAdjacentHTML('beforeend', '<div id="convite"><i></i><b></b><span></span></div>'); let qual = 0;
-function convida() {
-  const c = $('#convite'); if (menu.itens.length || !document.body.classList.contains('ativo')) return;
-  c.querySelectorAll('i,b,span').forEach((e, i) => { e.textContent = CONVITES[qual][i]; }); qual = (qual + 1) % CONVITES.length;
-  c.classList.add('on'); setTimeout(() => c.classList.remove('on'), 10000);
-}
-setInterval(convida, 24000); setTimeout(convida, 6000);
 
 // ---------- cartão e comandos do motor ----------
 let some; function atende(a) {

@@ -48,7 +48,7 @@ def achar_cidade(texto, perguntou=False):
 
 
 def cidade_do_convite(texto):
-    """A tela convida a escrever a cidade: comentário curto ("Recife", "Niterói RJ") já vale como resposta."""
+    """A placa fala dos passeios: comentário curto ("Recife", "Niterói RJ") já vale como resposta."""
     return achar_cidade(texto, len(texto.split()) <= 5)
 
 

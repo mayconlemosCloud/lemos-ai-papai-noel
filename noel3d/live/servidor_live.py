@@ -236,7 +236,7 @@ class MotorLive(sv.Motor):
         self.agradeceu = 0
         vendo_renas = self.cena.lugar == "renas" and not self.mostrou_renas       # pediram para vê-las: o sorteio espera
         hora = not vendo_renas and self.sortear_min > 0 and agora - self.ultimo_sorteio >= self.sortear_min * 60
-        # A tela convida a pedir o presente de Natal: esses pedidos não esperam o minuto inteiro.
+        # A placa diz que ele atende pedidos de Natal: eles não esperam o minuto inteiro.
         if not hora and not vendo_renas and self.sortear_min > 0 and agora - self.ultimo_sorteio >= PEDIDO:
             hora = any(brinde.pediu(c["texto"]) for c in self.fila.itens.values())
         if c := self.fila.proximo(sortear=hora, preferir=brinde.pediu):
@@ -320,11 +320,6 @@ class MotorLive(sv.Motor):
             self.dizer([self.sorteio("com_renas", sac.COM_RENAS)])
             return
         fala = self.passeios == 1 or (self.sozinho_n % 4 == 1 if quieto > DESCANSA else self.sozinho_n % 4 != 0)
-        if self.sozinho_n % 4 == 0 and quieto <= DESCANSA:   # de vez em quando puxa conversa, sem falar de presente
-            t, em, a = self.sorteio("puxa", sac.PUXA)
-            self.dizer([(t, em, ["ir:centro", *a] if self.cena.lugar != "centro" else a)])
-            self.pausa = 9.                                  # dá tempo de a pessoa escrever
-            return
         if not fala:                                         # nem toda pausa pede fala: às vezes ele só faz um gesto
             self.ultimo_fim = agora
             asyncio.create_task(self._so_agir(self.sorteio("mudo_longe", sac.MUDO_PASSEIO) if longe else self.sorteio("mudo", sac.MUDO)))

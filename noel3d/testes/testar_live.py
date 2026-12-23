@@ -134,7 +134,8 @@ async def _vai():
         m.receber({"tipo": "comentario", "uid": u, "apelido": "Ana", "texto": t})
     return [v["lugar"]["nome"] for v in m.viajantes.lista], [c["texto"] for c in m.fila.itens.values()]
 r = asyncio.run(_vai()); ve("um voo por pessoa, dois na espera, o resto vira conversa", r == (["Recife", "Niterói"], ["Curitiba", "Manaus", "adorei"]), r)
-ve("quem puxa conversa não fala de presente nem de seguidor", not [f for f in sac.PUXA if fi.fala_ok(f[0]) or re.search(r"mand|envi|curt|segu|moeda|rosa", fi.plano(f[0]))])
+juntas = " ".join(f[0] for _, l in sac.SOZINHO for f in l) + " ".join(f[0] for f in sac.ABERTURAS + sac.VOLTA + sac.CHEGOU) + (Path(__file__).parents[1] / "web/js/live.js").read_text(encoding="utf-8")
+ve("ninguém pede comentário, curtida ou seguidor (aviso do TikTok)", not re.search(r"\b(escrev[ae] (?:ai|aqui|a sua|o que)|coment[ae] |comentem|curt[ae]|sig[ao]m?|segue a|compartilh)", fi.plano(juntas)), re.findall(r".{25}\b(?:escrev[ae] (?:ai|aqui|a sua|o que)|coment[ae] |comentem|curt[ae]|sig[ao]m?|segue a|compartilh).{15}", fi.plano(juntas)))
 for t, q in (("queria um violão", True), ("bicicleta", True), ("quero uma casa na praia", True), ("adorei a live", False), ("boa noite", False)):
     ve(f"pedido de presente: '{t}'", brinde.pediu(t) == q)
 F = Fila()
