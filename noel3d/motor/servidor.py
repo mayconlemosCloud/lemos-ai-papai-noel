@@ -362,8 +362,7 @@ class Motor:
                     fila.put_nowait((self.sorteio("falha", cb.FALHA), "surpreso", []))
                 return
             falas, nome, tchau = self.roteiro.responder(evento)
-            if motivo != "simulado":
-                fila.put_nowait(motivo)
+            # O motivo (cota ou conexão) fica só no registro: na tela, quebraria a magia da festa.
             for f in falas:
                 partes = [f[0]] if vz.chave(f[0]) in self.cache else self.partir(f[0])
                 for j, p in enumerate(partes):
@@ -576,6 +575,15 @@ class Motor:
             if self.escuta:
                 self.escuta.abrir(False)
             await self.estado("pausado")
+        elif t == "sair":                                    # voltou ao menu: a próxima entrada começa do zero
+            self.cancelar()
+            self.reiniciar_memoria()
+            self.modo = "parado"
+            self.aviso = None
+            if self.escuta:
+                self.escuta.com_musica(False)
+                self.escuta.abrir(False)
+            await self.estado("ocioso")
         elif t == "reiniciar":
             self.cancelar()
             self.reiniciar_memoria()

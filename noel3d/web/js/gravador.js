@@ -3,26 +3,37 @@
 import { reg } from './registro.js';
 const VIRTUAL = /cable|vb-audio|voicemeeter|virtual/i;
 export class Gravador {
-  constructor(ctx, vozNoel) { this.ctx = ctx; this.voz = vozNoel; this.ativo = false; }
+  constructor(ctx, vozNoel, situacao) { this.ctx = ctx; this.voz = vozNoel; this.situacao = situacao; // situacao() -> { falando, musica, atencao }
+    this.ativo = false; }
   async comecar() {
     if (this.ativo) return; this.ativo = true; this.faixas = [];
     try {
       const tela = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser', frameRate: 30, width: { max: 1920 }, height: { max: 1080 } }, audio: { suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false }, preferCurrentTab: true, selfBrowserSurface: 'include' });
       this.faixas.push(...tela.getTracks());
-      const op = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      const op = { echoCancellation: true, noiseSuppression: true, autoGainControl: false };
       let mic = await navigator.mediaDevices.getUserMedia({ audio: op });
       if (VIRTUAL.test(mic.getAudioTracks()[0].label)) { // microfone padrão é um cabo virtual: procura um de verdade
         const m = (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'audioinput' && !['default', 'communications'].includes(d.deviceId) && !VIRTUAL.test(d.label) && !/broadcast/i.test(d.label));
         if (m) { mic.getTracks().forEach(t => t.stop()); mic = await navigator.mediaDevices.getUserMedia({ audio: { ...op, deviceId: { exact: m.deviceId } } }); }
       }
       this.faixas.push(...mic.getTracks());
-      const c = this.ctx, junta = c.createMediaStreamDestination(), teto = c.createDynamicsCompressor(), entrada = c.createMediaStreamSource(mic), ganho = c.createGain(), olho = c.createAnalyser(); ganho.gain.value = .8; olho.fftSize = 2048;
-      teto.threshold.value = -6; teto.ratio.value = 20; teto.attack.value = .002; teto.connect(junta); entrada.connect(ganho).connect(teto); ganho.connect(olho);
-      // o som da própria página já traz o Noel e a música; sem ele, pega só a voz do Noel
-      const som = tela.getAudioTracks()[0], fonte = som ? c.createMediaStreamSource(new MediaStream([som])) : this.voz; const reforco = c.createGain(); reforco.gain.value = som ? 1.5 : 1; fonte.connect(reforco).connect(teto); this.soltar = () => { entrada.disconnect(); ganho.disconnect(); fonte.disconnect(reforco); reforco.disconnect(); teto.disconnect(); };
-      const onda = new Float32Array(2048); this.micMax = 0; this.relogio = setInterval(() => { olho.getFloatTimeDomainData(onda); for (const x of onda) this.micMax = Math.max(this.micMax, Math.abs(x)); }, 100);
+      // Mistura: a voz do Noel vai direto (som original). O som da página só entra com música tocando.
+      // O microfone fecha enquanto o Noel fala (senão grava a caixa de som, com eco) e é nivelado pela voz dele.
+      const c = this.ctx, junta = c.createMediaStreamDestination(), teto = c.createDynamicsCompressor(), entrada = c.createMediaStreamSource(mic), olho = c.createAnalyser(), g = v => { const x = c.createGain(); x.gain.value = v; x.connect(teto); return x; };
+      teto.threshold.value = -3; teto.knee.value = 0; teto.ratio.value = 20; teto.attack.value = .002; teto.connect(junta); olho.fftSize = 4096;
+      const gMic = g(0), gNoel = g(1), gPagina = g(0), som = tela.getAudioTracks()[0], pagina = som && c.createMediaStreamSource(new MediaStream([som]));
+      entrada.connect(gMic); entrada.connect(olho); this.voz.connect(gNoel); pagina?.connect(gPagina);
+      const onda = new Float32Array(4096); let nivel = .8, livre = 0; this.micMax = 0;
+      this.relogio = setInterval(() => {
+        const s = this.situacao(), agora = c.currentTime; olho.getFloatTimeDomainData(onda); let q = 0, pico = 0; for (const x of onda) { q += x * x; pico = Math.max(pico, Math.abs(x)); } const rms = Math.sqrt(q / 4096);
+        if (s.falando) livre = agora + .3; const aberto = agora >= livre;
+        if (aberto && !s.musica) { this.micMax = Math.max(this.micMax, pico); if (rms > .012) { const quer = Math.min(4, Math.max(.08, .085 / rms)); nivel += (quer - nivel) * (quer < nivel ? .5 : .06); } }
+        gMic.gain.setTargetAtTime(aberto ? nivel * (s.musica && !s.atencao ? .3 : 1) : 0, agora, aberto ? .03 : .012);
+        const m = !!(pagina && s.musica); gPagina.gain.setTargetAtTime(m ? 1.6 : 0, agora, .05); gNoel.gain.setTargetAtTime(m ? 0 : 1, agora, .05);
+      }, 40);
+      this.soltar = () => { entrada.disconnect(); pagina?.disconnect(); this.voz.disconnect(gNoel); teto.disconnect(); };
       const tipo = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
-      const r = this.r = new MediaRecorder(new MediaStream([...tela.getVideoTracks(), ...junta.stream.getAudioTracks()]), { mimeType: tipo, videoBitsPerSecond: 8e6, audioBitsPerSecond: 160e3 });
+      const r = this.r = new MediaRecorder(new MediaStream([...tela.getVideoTracks(), ...junta.stream.getAudioTracks()]), { mimeType: tipo, videoBitsPerSecond: 8e6, audioBitsPerSecond: 192e3 });
       const nome = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-') + (tipo.includes('mp4') ? '.mp4' : '.webm'); let n = 0, erro = null; this.fila = Promise.resolve();
       const manda = (corpo, fim) => fetch(`/gravacao/${nome}?parte=${n++}${fim ? '&fim=1' : ''}`, { method: 'POST', body: corpo }).then(async x => { if (!x.ok) throw new Error('gravação ' + x.status); return x.json(); });
       r.ondataavailable = e => { if (e.data.size) this.fila = this.fila.then(() => manda(e.data)).catch(x => { erro ||= x; if (r.state !== 'inactive') r.stop(); }); };

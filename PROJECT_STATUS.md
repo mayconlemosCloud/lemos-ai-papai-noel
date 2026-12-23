@@ -45,3 +45,8 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Gravadoras bloqueiam vários vídeos fora do YouTube (erro 150): o palco pula e, no fim, toca outra de Natal.
 - Volume abaixa quando o Noel fala ou alguém começa a falar. Com música, ele só responde se ouvir "Noel" ou um pedido sobre a música.
 - Falta conferir: chamar o Noel por voz com a música alta e as caixas da TV.
+
+## Menu, aviso de cota e som da gravação (23/12/2026)
+- Botão da casinha (ou tecla M) volta à tela inicial, salva a gravação em curso, desliga câmera e música e zera a conversa.
+- O aviso "Falas fixas, sem IA" não aparece mais na tela; fica no registro (`sem_ia`).
+- Som do vídeo: voz do Noel direto do sistema (99,8% igual ao original), microfone fechado enquanto ele fala e nivelado; som da página só com música.
