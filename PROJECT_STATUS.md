@@ -204,3 +204,7 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Renas, trenó, casinha e pinheiro agora são um só na memória.
 - Webcam liga na janela de entrada (desliga se a pessoa desistir) e o botão de gravar aparece na tela inicial.
 - Testado: voo completo pelo link; IA real sugerindo e decolando; celular simulado; AMD 1280x720: 68 a 268 qps. Falta: microfone real, celular real e TV real.
+
+## Gravação e GitHub (23/12/2026, 19h35)
+- Vídeo parava em ~5 s: o navegador deixava a duração em zero (corrigido em `web/js/mp4.js`, sem recodificar) e, ao entrar em tela cheia, a imagem mudava de tamanho e perdia a parte de baixo (corrigido em `gravador.js`, quadro fixo). Testado numa página leve; falta gravar uma sessão inteira. No modo festa (porta 8790) o índice ainda não é refeito.
+- Repositório privado: https://github.com/mayconlemosCloud/lemos-ai-papai-noel (só a `main`).
