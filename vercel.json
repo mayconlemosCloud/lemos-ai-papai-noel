@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "echo sem dependencias",
+  "buildCommand": "node publicar/montar.mjs",
+  "git": { "deploymentEnabled": { "main": true, "tiktok-live": false } }
+}

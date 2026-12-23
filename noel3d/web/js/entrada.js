@@ -11,7 +11,8 @@ export class Entrada {
   get aberta() { return this.d.open; }
   // Site: entra direto, sem conta. O login por código exige mexer na segurança do ChatGPT; fica só em ?conta, para teste, até a OpenAI liberar o login de site.
   async direto() { try { await this.pede(); this.entrar(); } catch (e) { this.d.showModal(); this.botoes('denovo'); this.titulo('Não deu para entrar agora'); for (const k of ['ia', 'voz', 'mic']) this.item(k, 'espera', ''); this.item('conta', 'ruim', e.message); } }
-  get semConta() { return this.microfone && !new URLSearchParams(location.search).has('conta'); }
+  get semConta() { return this.microfone && !this.quer && !new URLSearchParams(location.search).has('conta'); }
+  comConta() { this.quer = true; this.d.showModal(); this.conferir().then(() => { if (!$('#e-login').hidden && this.aberta) this.login(); }); } // a pessoa escolheu entrar: já pede o código, sem mais um botão
   abrir() { if (this.semConta) return this.direto(); if (Date.now() - this.aprovado < 15 * 6e4) return this.entrar(); this.d.showModal(); this.conferir(); } // passou no check-up há pouco: não repete a cada convidado
   entrar() { this.d.close(); this.comecar(); }
   item(k, estado, texto) { const l = $(`#entrada [data-item=${k}]`); l.dataset.s = estado; l.querySelector('span').textContent = texto; }
@@ -22,7 +23,7 @@ export class Entrada {
     const vez = ++this.vez; this.botoes('cancelar'); this.titulo('Entre na sua conta'); this.item('conta', 'indo', 'Abrindo a página do ChatGPT…');
     try {
       let c = await this.pede('entrar'); if (vez !== this.vez) return;
-      if (c.codigo) { this.item('conta', 'indo', 'Abra a página do ChatGPT, entre na sua conta e digite este código:'); $('#e-codigo b').textContent = c.codigo; $('#e-abrir').href = c.url; $('#e-codigo').hidden = false; }
+      if (c.codigo) { this.item('conta', 'indo', 'Toque no botão: ele copia o código e abre o ChatGPT. Lá, é só colar e autorizar.'); $('#e-codigo b').textContent = c.codigo; $('#e-abrir').href = c.url; $('#e-codigo').hidden = false; }
       else this.item('conta', 'indo', 'Termine o login no navegador que abriu e volte para cá.');
       while (c.esperando) { await new Promise(f => setTimeout(f, 1000)); if (vez !== this.vez) return; c = await this.pede(); }
       if (vez !== this.vez) return; if (c.erro || !c.conectada) throw new Error(c.erro || 'o login não foi concluído'); this.conferir();

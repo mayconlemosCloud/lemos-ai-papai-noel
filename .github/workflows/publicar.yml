@@ -1,34 +1,26 @@
-name: Publicar o site
-# Cada commit na main que muda o site vai sozinho para a Vercel.
+name: Conferir
+# A cada commit: confere o código. A Vercel, ligada a este repositório, publica o site sozinha no mesmo commit.
 on:
   push:
     branches: [main]
-    paths: ['noel3d/web/**', 'publicar/**', '.github/workflows/publicar.yml']
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: publicar
-  cancel-in-progress: true
 jobs:
-  publicar:
+  conferir:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Conferir o código
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: O código do site abre
         run: for f in noel3d/web/js/*.js; do cp "$f" /tmp/c.mjs; node --check /tmp/c.mjs; done
-      - name: Montar o site
-        env:
-          MOTOR: ${{ vars.MOTOR }}
-        run: node publicar/montar.mjs "$RUNNER_TEMP/papai-noel"
-      - name: Publicar na Vercel
-        working-directory: ${{ runner.temp }}/papai-noel
-        run: |
-          npx --yes vercel@latest link --yes --project "${{ vars.PROJETO || 'papai-noel' }}" --token "$VERCEL_TOKEN"
-          npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
+      - name: O site monta
+        run: MOTOR=motor.exemplo node publicar/montar.mjs /tmp/site
+      - name: As conversas do Papai Noel
+        run: python noel3d/testes/testar_roteiro.py

@@ -178,3 +178,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Gravar no celular: o Chrome do Android não grava a tela e o botão ficava escondido; agora grava o próprio desenho com a webcam dentro (sem legendas nem som do YouTube).
 - Botões centralizados no celular e acima da barra do navegador (`--sobra`); diário `enquadre`.
 - Reconhecimento em aparelho fraco: começa no processador, carrega um por vez, mãos por último, só trabalha quando precisa. `?visao=gpu|cpu` compara. Ganho no celular real ainda não medido.
+
+## Conversa sem IA, login e publicação (23/12/2026, 18h20)
+- Pelo link não há IA (ninguém entra com conta): as respostas são do `Roteiro` em `cerebro.py`, não do prompt. Corrigido com as conversas reais do dia: "não, eu quero...", cor mal ouvida (`cor_ouvida`), hesitação, frase que não é presente, nome da rena, pedidos diretos (neve, barba, chifres, nariz, tirar, sentar, árvore, lareira, piada, estilo de música). `testes/testar_roteiro.py` cobre tudo. Prompt da IA ganhou 3 regras iguais; ainda não testado com IA real.
+- Login: botão "Entrar com o ChatGPT" de volta (`#com-conta`), opcional, por código. Documentação oficial conferida hoje: login de um clique só volta para `127.0.0.1` (mesmo computador) ou para site aprovado (formulário da OpenAI). Falta concluir um login real por esse botão.
+- Publicação: `vercel.json` + `publicar/montar.mjs` (site estático; pedidos repassados ao motor; conversa por passe de uso único, `/bilhete`). GitHub Actions confere código e conversas; a Vercel ligada ao repositório publica no mesmo commit (evita o limite de 100 MB do envio por linha de comando). Motor precisa de `NOEL_SITE=<dominio da Vercel>` e a Vercel de `MOTOR=<endereço do motor>`. Testado imitando a Vercel; falta criar repositório e projeto.
+- TV pelo notebook: agora também pelo receptor direto; antes o Chrome comprimia de novo (16 a 20 qps, 1342 de largura). Falta TV real.
