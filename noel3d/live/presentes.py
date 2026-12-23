@@ -169,10 +169,10 @@ def reacao(rajadas, sorteio):
         "bone": ("chapeu", "alegre", ["gesto:comemorar"]), "bigode": ("chapeu", "alegre", ["gesto:comemorar"]),
         "confete": ("danca", "alegre", ["gesto:dancar", A("confete")]), "maos": ("danca", "carinhoso", ["gesto:dancar", A("coracoes")]),
         "oculos": ("oculos", "alegre", ["presente:oculos sol:Modo praia"]), "corgi": ("corgi", "surpreso", ["presente:cachorrinho:Novo ajudante"]),
-        "galaxia": ("galaxia", "surpreso", ["neve:on", "gesto:dancar", A("confete")]),
+        "galaxia": ("galaxia", "surpreso", [A("galaxia"), "neve:on", A("confete")]),
         "carro": ("carro", "surpreso", ["presente:carro esportivo:Trenó novo", A("confete")]),
         "leao": ("leao", "surpreso", ["gesto:comemorar", "neve:on", A("confete")]),
-        "universo": ("universo", "surpreso", ["neve:on", A("confete")]),
+        "universo": ("universo", "surpreso", [A("universo"), "neve:on", A("confete")]),
     }.get(k) or (("pequeno", "alegre", ["gesto:acenar"]) if v < 99 else ("medio", "alegre", ["gesto:comemorar"]) if v < GRANDE else
                  ("grande", "alegre", ["gesto:dancar", A("confete")]) if v < 5000 else ("enorme", "surpreso", ["neve:on", "gesto:dancar", A("confete")]))
     # Muitos presentes baratos somando bastante também ganham festa.

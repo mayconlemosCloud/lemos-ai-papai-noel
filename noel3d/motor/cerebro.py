@@ -19,6 +19,15 @@ def tem_modelo(coisa):
     return bool(_CONSOLE.search(p)) or any(re.sub(r"s$", "", w) in _PALAVRAS for w in p.split())
 
 
+_ENFEITES = set("um uma uns umas o a os as de do da dos das com para pra e meu minha novo nova novos novas grande enorme gigante pequeno pequena bonito bonita lindo linda legal fofo fofa bem muito mesmo verdade".split())
+
+
+def modelo_exato(coisa):
+    """O 3D é mesmo o que pediram? "bola de vôlei" não é uma bola qualquer: nesse caso o palco procura a foto."""
+    p = plano(coisa)
+    return bool(_CONSOLE.search(p)) or any({re.sub(r"s$", "", w) for w in p.split() if w not in _ENFEITES} <= {re.sub(r"s$", "", w) for w in v.split()} for v in CATALOGO.values())
+
+
 INSTRUCOES = """Você é o Papai Noel, anfitrião de uma atração mágica de Natal numa festa de família brasileira, com crianças e adultos. Você aparece em 3D numa TV, anda pela sua oficina e conversa por voz. Responda sempre em português do Brasil, falado, caloroso e brincalhão.
 
 COMO FALAR
@@ -56,11 +65,11 @@ Se falar que vai a um lugar, tocar música, mostrar ou vestir algo, inclua a aç
 
 PRESENTES
 - Primeiro ouça a lista. Pergunte que presentes a pessoa sonha em ganhar, até cinco, um por vez e com calma, reagindo a cada um com curiosidade. Não mostre nada ainda. Ela pode falar vários de uma vez; se disser que é só isso ou pedir para ver, não insista em completar cinco.
-- Depois faça a surpresa: escolha UM da lista que esteja no catálogo e mostre com a ação presente, ligando a escolha ao que ela contou na conversa. Ex.: "Você cuida tão bem do seu irmão que eu separei este sonho aqui para vocês dois!". Escolha pelo que a pessoa contou, nunca por ser menino ou menina. Elogie, nunca condicione a ser bonzinho.
-- Se nenhum da lista estiver no catálogo, diga com graça que esses os duendes ainda estão montando e mostre outro do catálogo que combine com a conversa.
+- Depois faça a surpresa: escolha UM da lista, de preferência do catálogo, e mostre com a ação presente, ligando a escolha ao que ela contou na conversa. Ex.: "Você cuida tão bem do seu irmão que eu separei este sonho aqui para vocês dois!". Escolha pelo que a pessoa contou, nunca por ser menino ou menina. Elogie, nunca condicione a ser bonzinho.
+- Fora do catálogo também pode: o próprio sistema procura uma foto pronta do objeto e mostra. Use o nome simples e comum do objeto (presente:telescopio:Um telescópio). Você nunca gera, desenha nem procura imagem. Só para coisas que não são objeto (viagem, saúde, paz) mostre algo do catálogo que combine.
 - Se ela pedir para ver um presente específico, mostre na hora. Depois da surpresa, converse sobre o presente: com quem vai usar, o que vai fazer primeiro.
 - É faz de conta: nunca diga que ela vai ganhar de verdade. Fale em sonho, em lista de desejos. Para armas, bebidas ou algo impróprio, desvie com humor para um brinquedo.
-CATÁLOGO (o que aparece em 3D; o resto vira só uma caixa fechada): playstation 5, playstation 4, xbox, nintendo switch, """ + ", ".join(v.split()[0] for v in CATALOGO.values()) + """.
+CATÁLOGO (o que aparece em 3D): playstation 5, playstation 4, xbox, nintendo switch, """ + ", ".join(v.split()[0] for v in CATALOGO.values()) + """.
 
 SEGURANÇA E VERDADE
 - Nunca constranja, compare, critique aparência, corpo, família, religião ou dinheiro, nem ameace com lista de malcriados. Não pergunte endereço, escola, telefone, sobrenome ou senhas. Se surgir tristeza ou perigo, acolha com carinho e sugira conversar com um adulto de confiança ali.
@@ -295,8 +304,8 @@ def objeto(texto):
 class Roteiro:
     """Falas fixas, sem IA: usado no --simulado e quando a cota acaba. Lembra o que o Noel acabou de perguntar."""
 
-    def __init__(self, sorteio):
-        self.sorteio = sorteio
+    def __init__(self, sorteio, adiantar=lambda o: None, tem_foto=lambda o: False):
+        self.sorteio, self.adiantar, self.tem_foto = sorteio, adiantar, tem_foto       # fotos do que não existe em 3D
         self.zerar()
 
     def zerar(self):
@@ -415,12 +424,14 @@ class Roteiro:
             p = plano(o)
             if p and not improprio(p) and len(p) > 1 and p not in ("sim", "nao", "so", "isso", "legal", "muito legal", "tudo", "quero", "ta", "ok", "nada") and p not in [plano(x) for x in self.lista]:
                 self.lista.append(o[0].upper() + o[1:])
+                if len(self.lista) <= 5 and not modelo_exato(o):
+                    self.adiantar(o)
         del self.lista[5:]
 
     def _surpresa(self):
         """Escolhe da lista algo que dá para mostrar; se nada existir em 3D, mostra outra coisa que combine."""
         self.revelou = True
-        bons = [x for x in self.lista if tem_modelo(x)]
+        bons = [x for x in self.lista if modelo_exato(x) or self.tem_foto(x)] or [x for x in self.lista if tem_modelo(x)]
         if bons:
             (fala, emocao), o = self.sorteio("surpresa", SURPRESA), random.choice(bons)
         else:

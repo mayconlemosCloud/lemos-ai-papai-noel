@@ -3,6 +3,7 @@ python live_navegador.py <pasta das fotos> <passos.json> [endereço]   passos: [
 import asyncio
 import base64
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,9 @@ async def principal():
             print("erros na página:", erros or "nenhum")
             leitor.cancel(); escoa.cancel(); await painel.close(); await cdp.close()
     finally:
-        ch.kill()                                            # só o navegador que este teste abriu
+        subprocess.run(["taskkill", "/PID", str(ch.pid), "/T", "/F"], capture_output=True)      # só o navegador que este teste abriu
+        await asyncio.sleep(.5)
+        shutil.rmtree(perfil, ignore_errors=True)
 
-asyncio.run(principal())
+# Prazo próprio: assim o navegador sempre é fechado, mesmo se a página travar.
+asyncio.run(asyncio.wait_for(principal(), 45 + sum(p[0] for p in passos)))

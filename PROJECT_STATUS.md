@@ -102,8 +102,16 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Código em `noel3d/live/`, `web/js/live.js`, `web/css/live.css`, `web/painel.html`. Herda o motor da festa; câmera, microfone e música ficam desligados, não apagados, para trazer a `main` sem conflito.
 - Regra: ele conta causos o tempo todo. Responde quem manda qualquer presente (o que já escreveu e até 3 comentários em 4 min). Dos outros, sorteia um a cada 3 min (muda no painel). Nunca pede presente nem diz que só responde quem manda.
 - Fica no balcão. Renas ou trenó só com 2min30 sem ninguém, ou quando um comentário atendido pede.
+- Presente aparece na tela assim que chega (rosa, planeta do Universo, galáxia, confete; os outros, corações). O agradecimento falado espera ele terminar a frase. O TikTok mostra a animação dele por cima: a combinação só dá para ver numa live real.
+- Foto da internet (novidade da `main`) fica desligada na live, por risco de imagem imprópria.
 - Filtro: ofensa, link, contato, política e ordem para a IA não entram; duvidosos e sinais de perigo esperam o painel. Toda fala, inclusive da IA, é conferida antes da voz.
 - IA: no máximo 1 resposta por minuto, para em 95% da cota; o resto são falas prontas. Falta testar com a IA real: precisa entrar com o ChatGPT pelo painel.
 - Risada: feita na voz do Noel; a gravação da festa não permite uso comercial.
 - Testes: `testes/testar_live.py` (regras) e `testes/live_navegador.py` (palco invisível, com fotos).
 - Falta: leitor dos comentários reais do TikTok (só com autorização), gasto real da IA, uma sessão longa.
+## Presentes fora do catálogo: foto recortada na hora (23/12/2026)
+- `motor/imagens.py`: busca foto pronta (Wikipédia/Wikimedia; reforço: busca do Bing com filtro estrito), só aceita título com todas as palavras do pedido, recorta com o modelo ISNet local (`~/.rembg`, CPU, cerca de 200 MB). Não usa IA de conversa nem gera imagem.
+- Tela: `/foto-presente?q=`; objeto exato em 3D tem preferência; sem foto boa, modelo parecido ou caixa fechada.
+- As fotos da lista são preparadas enquanto a pessoa ainda fala. Ficam só na memória.
+- Medido: típico 3 a 4 s, pior perto de 10 s. Sem foto: personagem (Homem-Aranha), piscina e raquete de tênis nos testes. O acervo recusa muitos pedidos seguidos (429).
+- Antes de site público: tirar o Bing (não é um serviço oficial para programas) e mostrar o crédito das fotos.

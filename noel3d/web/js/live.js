@@ -45,9 +45,27 @@ let rosaVez = 0; async function rosa(q = 1) {
   palco.noel.gesto = { qual: 'magia', ini: palco.noel.t, fim: palco.noel.t + 2 }; await espera(.5); if (v !== rosaVez) return;
   const ini = performance.now(), dur = 5200; vaso.visible = true; coracoes();
   const passo = () => { if (v !== rosaVez) return; const k = (performance.now() - ini) / dur; if (k >= 1) { vaso.visible = false; return; } const p = palco.noel.grupo.position, c = palco.cam.position, m = 1 - Math.pow(1 - Math.min(1, k * 2.4), 3); // sai do peito dele e vem na direção de quem assiste
-    const de = new T.Vector3(p.x, 1.0, p.z + .42), ate = de.clone().lerp(c, .2); ate.x += n > 1 ? 0 : .2; ate.y += .02; vaso.position.lerpVectors(de, ate, m); const e = Math.min(1, k * 7) * Math.min(1, (1 - k) * 7) * 1.12; vaso.scale.setScalar(Math.max(.01, e)); vaso.rotation.set(.62, Math.sin(k * 7) * .5, Math.sin(k * 5) * .07); requestAnimationFrame(passo); }; passo();
+    const de = new T.Vector3(p.x, 1.0, p.z + .42), ate = de.clone().lerp(c, .2); ate.x += n > 1 ? .04 : .2; ate.y += n > 1 ? -.1 : .02; vaso.position.lerpVectors(de, ate, m); const e = Math.min(1, k * 7) * Math.min(1, (1 - k) * 7) * 1.12; vaso.scale.setScalar(Math.max(.01, e)); vaso.rotation.set(.62, Math.sin(k * 7) * .5, Math.sin(k * 5) * .07); requestAnimationFrame(passo); }; passo();
 }
-{ vaso.visible = true; vaso.scale.setScalar(.01); await espera(.2); vaso.visible = false; } // compila antes, para não engasgar na primeira
+// ---------- universo e galáxia: feitos aqui também ----------
+function fazPlaneta() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); for (let y = 0; y < 128; y++) { const k = Math.sin(y * .16) * .5 + Math.sin(y * .43 + 1) * .3; x.fillStyle = `hsl(${265 + k * 55},70%,${46 + k * 16}%)`; x.fillRect(0, y, 256, 1); }
+  for (let i = 0; i < 26; i++) { x.fillStyle = `hsla(${rnd(180, 330)},80%,72%,.28)`; x.beginPath(); x.ellipse(rnd(0, 256), rnd(14, 114), rnd(6, 26), rnd(1.5, 5), 0, 0, 7); x.fill(); }
+  const mapa = new T.CanvasTexture(c); mapa.colorSpace = T.SRGBColorSpace; const g = new T.Group(), bola = new T.Mesh(new T.SphereGeometry(.2, 40, 28), new T.MeshStandardMaterial({ map: mapa, roughness: .6, emissive: 0xffffff, emissiveMap: mapa, emissiveIntensity: .28 })); g.add(bola);
+  for (const [a, b, cor, op] of [[.26, .32, 0xffd9a0, .85], [.33, .38, 0xff9ad5, .55]]) { const an = new T.Mesh(new T.RingGeometry(a, b, 72), new T.MeshBasicMaterial({ color: cor, transparent: true, opacity: op, side: T.DoubleSide })); an.rotation.x = 1.25; an.rotation.y = .3; g.add(an); }
+  const luas = [0x9fd8ff, 0xffe08a, 0xff8f6b].map((cor, i) => { const m = new T.Mesh(new T.SphereGeometry(.028 + i * .008, 16, 12), new T.MeshStandardMaterial({ color: cor, emissive: cor, emissiveIntensity: .35 })); g.add(m); return m; });
+  g.userData.anda = s => { bola.rotation.y = s * .9; luas.forEach((m, i) => { const a = s * (1.5 - i * .3) + i * 2.1, r = .43 + i * .05; m.position.set(Math.cos(a) * r, Math.sin(a) * .12 + i * .03, Math.sin(a) * r); }); }; return g;
+}
+function fazGalaxia() {
+  const n = 2600, p = new Float32Array(n * 3), k = new Float32Array(n * 3), cor = new T.Color(); for (let i = 0; i < n; i++) { const r = Math.pow(Math.random(), .7) * .46, a = r * 13 + (i % 2) * Math.PI + rnd(-.38, .38), h = rnd(-1, 1) * .05 * (1 - r * 1.8); p.set([Math.cos(a) * r, h, Math.sin(a) * r], i * 3); cor.setHSL(r < .08 ? .12 : .62 + r * .6, .85, r < .08 ? .8 : .66).toArray(k, i * 3); }
+  const f = new T.BufferGeometry(); f.setAttribute('position', new T.BufferAttribute(p, 3)); f.setAttribute('color', new T.BufferAttribute(k, 3)); const pts = new T.Points(f, new T.PointsMaterial({ size: .013, vertexColors: true, transparent: true, depthWrite: false })), g = new T.Group(); g.add(pts); g.userData.anda = s => { pts.rotation.y = -s * .8; }; g.rotation.x = .75; return g;
+}
+const ceus = { universo: fazPlaneta(), galaxia: fazGalaxia() }; for (const o of Object.values(ceus)) { o.visible = false; palco.cena.add(o); }
+let ceuVez = 0; async function ceu(qual) { // fica ao lado do rosto, na altura do ombro: o meio da tela sobra para a animação do próprio TikTok
+  const v = ++ceuVez; Object.values(ceus).forEach(o => { o.visible = false; }); const o = ceus[qual]; palco.noel.gesto = { qual: 'magia', ini: palco.noel.t, fim: palco.noel.t + 2 }; await espera(.4); if (v !== ceuVez) return; const ini = performance.now(), dur = 9000; o.visible = true;
+  const passo = () => { if (v !== ceuVez) return; const s = (performance.now() - ini) / 1000, k = s * 1000 / dur; if (k >= 1) { o.visible = false; return; } const p = palco.noel.grupo.position, m = 1 - Math.pow(1 - Math.min(1, s / 1.4), 3); o.position.set(p.x + .1 + .27 * m, .95 + .3 * m + Math.sin(s * 1.6) * .02, p.z + .5); o.scale.setScalar(Math.max(.01, Math.min(1, s * 1.3) * Math.min(1, (1 - k) * 8))); o.userData.anda(s); requestAnimationFrame(passo); }; passo();
+}
+{ const os = [vaso, ...Object.values(ceus)]; for (const o of os) { o.visible = true; o.scale.setScalar(.01); } await espera(.2); for (const o of os) o.visible = false; } // compila antes, para não engasgar na primeira
 
 // ---------- cartão e comandos do motor ----------
 let some; function atende(a) {
@@ -55,7 +73,7 @@ let some; function atende(a) {
   c.className = a.tipo + (a.festa ? ' festa' : ''); c.querySelector('b').textContent = a.tipo === 'presente' ? (a.quem ? `Obrigado, ${a.quem}!` : 'Obrigado!') : `${a.quem} perguntou ao SAC`; if (a.tipo === 'comentario' && !/\?\s*$/.test(a.texto)) c.querySelector('b').textContent = `${a.quem} disse`;
   c.querySelector('span').textContent = a.texto; void c.offsetWidth; c.classList.add('on'); some = setTimeout(() => c.classList.remove('on'), 16000);
 }
-export function agir(a) { if (a?.nome === 'rosa') rosa(a.q); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
+export function agir(a) { if (a?.nome === 'rosa') rosa(a.q); else if (ceus[a?.nome]) ceu(a.nome); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
 addEventListener('live', e => {
   const d = e.detail; if (d.acao) agir(d.acao); if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
   if (d.comecar) $('#comecar').click(); if ('pausar' in d) palco.pausar(d.pausar); if (d.cortar) { palco.pausar(true); setTimeout(() => palco.pausar(false), 120); }

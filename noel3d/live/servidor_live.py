@@ -77,6 +77,7 @@ class MotorLive(sv.Motor):
         self.ultimo_sorteio = relogio()
         self.no_balcao = False                               # atendendo: não sai do lugar
         self.mostrou_renas = False
+        self.mostrando = {}                                  # efeito -> até quando está na tela
         self.passeios = 0                                    # saídas do balcão nesta calmaria
         self.fonte_viva = None                               # "simulação" ou, no futuro, "tiktok"
         self.simulador = sim.Simulador(self.receber)
@@ -138,6 +139,7 @@ class MotorLive(sv.Motor):
                 q = max(1, min(99999, int(e.get("quantidade") or 1)))
                 r = self.presentes.entrar(uid, ap, str(e.get("presente", ""))[:40], e.get("moedas"), q, bool(e.get("fim", True)))
                 self.ultimo_publico = relogio()
+                self.mostrar_na_hora(r["k"], q)
                 if e.get("fim", True) or q == 1:
                     self.fila.presenteou(uid, ap, pr.CATALOGO[r["k"]][0] if r["k"] else "presente")
                 if e.get("fim", True):
@@ -149,6 +151,15 @@ class MotorLive(sv.Motor):
                     self.novos = (self.novos + [n])[-6:]
         except Exception as x:
             falha("evento do público", x, evento=e)
+
+    def mostrar_na_hora(self, k, q):
+        """O presente surge na tela assim que chega; o agradecimento falado espera ele terminar a frase."""
+        nome = {"rosa": "rosa", "universo": "universo", "galaxia": "galaxia", "confete": "confete"}.get(k, "coracoes")
+        agora, dura = relogio(), {"universo": 9., "galaxia": 9., "rosa": 4.}.get(nome, 2.)
+        if self.modo != "conversa" or agora < self.mostrando.get(nome, 0.):
+            return                                           # rajada: não recomeça o efeito a cada unidade
+        self.mostrando[nome] = agora + dura
+        asyncio.create_task(self.mandar(tipo="live", acao={"nome": nome, "q": q}))
 
     def _evento(self, tipo, quem, texto, sit, motivo):
         self.eventos.appendleft({"tipo": tipo, "quem": quem, "texto": str(texto)[:160], "sit": sit, "motivo": motivo})
@@ -185,6 +196,8 @@ class MotorLive(sv.Motor):
         if not vez_do_comentario and (g := self.presentes.proxima()):
             self.agradeceu += 1
             r = pr.reacao(g, self.sorteio)
+            # Já apareceu na chegada: se ainda está na tela, não recomeça. A rosa volta se já estava sumindo, para ele devolver.
+            r["falas"] = [(t, em, [x for x in a if not (isinstance(x, dict) and x["nome"] in ("rosa", "universo", "galaxia") and agora + (2. if x["nome"] == "rosa" else 0.) < self.mostrando.get(x["nome"], 0.))]) for t, em, a in r["falas"]]
             self.atender({"tipo": "presente", "quem": r["quem"], "texto": r["cartaz"], "festa": r.get("festa", False)})
             reg("live", "agradeceu", quem=r["quem"], cartaz=r["cartaz"], rajadas=len(g))
             if self.cena.lugar != "centro":
@@ -341,6 +354,10 @@ class MotorLive(sv.Motor):
             if isinstance(self._disse, list):
                 self._disse.append(texto)
         return ok
+
+    async def foto_presente(self, req):
+        """Na festa, busca foto na internet. Ao vivo não: poderia aparecer imagem imprópria ou de terceiros. O palco usa a caixa."""
+        raise web.HTTPNotFound()
 
     def abrir_conversa(self):
         self.modo, self.ja_abriu = "conversa", True

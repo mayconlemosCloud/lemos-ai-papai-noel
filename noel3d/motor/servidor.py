@@ -24,6 +24,7 @@ import escuta as es                                                       # noqa
 import voz as vz                                                          # noqa: E402
 from registro import abrir as abrir_registro, conversa, falha, reg, vigiar_computador      # noqa: E402
 import conversas                                                       # noqa: E402
+import imagens                                                         # noqa: E402
 import musica                                                          # noqa: E402
 from acoes import Cena, plano                                             # noqa: E402
 
@@ -58,7 +59,7 @@ class Motor:
         self.plano = None                         # plano da conta que entrou pela tela
         self.evento_atual = self.retomar = None
         self.sorteio = cb.Sorteio()
-        self.roteiro = cb.Roteiro(self.sorteio)
+        self.roteiro = cb.Roteiro(self.sorteio, imagens.adiantar, imagens.pronta)
         self.sons = OrderedDict()                 # id -> wav
         self.cache = {}                           # chave -> (wav, dur, visemas)
         self._ex_voz = ThreadPoolExecutor(1, "voz")
@@ -783,6 +784,19 @@ class Motor:
         reg("motor", "musica_achou", busca=q, s=round(relogio() - t0, 2), opcoes=[x["titulo"] for x in v])
         return web.json_response(v)
 
+    async def foto_presente(self, req):
+        """Foto recortada do presente que não existe em 3D. 404 = não achou uma boa: o palco usa o plano B."""
+        q = " ".join(req.query.get("q", "").split())[:60]
+        t0, png, d = relogio(), None, {"motivo": "demorou"}
+        try:
+            png, d = await asyncio.wait_for(asyncio.to_thread(imagens.achar, q), 11)
+        except Exception as e:
+            d = {"motivo": repr(e)[:160]}
+        reg("motor", "foto_presente", pedido=q, achou=bool(png), s=round(relogio() - t0, 2), **d)
+        if not png:
+            raise web.HTTPNotFound()
+        return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "no-store"})
+
     async def gravacao(self, req):
         """Junta os pedaços do vídeo que o palco grava. Só o próprio palco pode enviar."""
         nome, origem = req.match_info["nome"], req.headers.get("Origin", "")
@@ -867,6 +881,7 @@ class Motor:
         a.router.add_get("/conta", self.conta_http)
         a.router.add_post("/conta/{fazer:entrar|desistir|sair|testar}", self.conta_http)
         a.router.add_get("/musica", self.procurar_musica)
+        a.router.add_get("/foto-presente", self.foto_presente)
         a.router.add_get("/audio/{id}.wav", self.audio)
         a.router.add_static("/", WEB)
         a.on_startup.append(ligar)

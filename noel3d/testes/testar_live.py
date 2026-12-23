@@ -76,6 +76,10 @@ p.entrar("l", "Leo", "Lion"); g = p.proxima(); ve("leão vem primeiro e sozinho"
 ve("pequenos vão juntos", len(p.proxima()) == 3)
 ve("números", [pr.extenso(n, True) for n in (1, 2, 21, 100, 250, 1000, 1200, 2002)] == ["uma", "duas", "vinte e uma", "cem", "duzentas e cinquenta", "mil", "mil e duzentas", "duas mil e duas"], [pr.extenso(n, True) for n in (1, 2, 21, 100, 250, 1000, 1200, 2002)])
 
+for k in ("rosa", "galaxia", "universo"):
+    for q in (1, 12, 300):
+        r = pr.reacao([{"uid": "1", "k": k, "q": q, "valor": q * pr.CATALOGO[k][3], "moedas": pr.CATALOGO[k][3], "nome": "Ana"}], cb.Sorteio())
+        ve(f"{k} x{q} aparece na tela", k in [a["nome"] for f in r["falas"] for a in f[2] if isinstance(a, dict)], r)
 # toda fala pronta: passa no próprio filtro, cabe na boca e só usa ação que existe
 S = cb.Sorteio(); falas = []
 for k in pr.CATALOGO:
