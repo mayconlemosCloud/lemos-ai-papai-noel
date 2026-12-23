@@ -32,7 +32,7 @@ import imagens                                                         # noqa: E
 import musica                                                          # noqa: E402
 import registro                                                        # noqa: E402
 import visitas                                                         # noqa: E402
-from acoes import Cena, plano                                             # noqa: E402
+from acoes import Cena, mandou_parar, plano                                             # noqa: E402
 
 WEB = AQUI.parent / "web"
 for ext, tipo in {".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm",
@@ -156,6 +156,7 @@ class Motor:
                 await laco.run_in_executor(None, self.transcritor.carregar)
                 print(f"[motor] escuta pronta em {relogio()-t:.1f}s ({self.transcritor.onde})", flush=True)
                 self.escuta = es.Escuta(self.transcritor, lambda a, b: laco.call_soon_threadsafe(self._da_escuta, a, b), self.fonte)
+                self.escuta.dica = self.dica
                 self.escuta.start()
             except Exception as e:
                 print("[motor] escuta:", repr(e), flush=True)
@@ -183,6 +184,7 @@ class Motor:
         laco, ctx = asyncio.get_running_loop(), contextvars.copy_context()
         self.escuta = es.Escuta(self.transcritor, lambda a, b: laco.call_soon_threadsafe(self._da_escuta, a, b, context=ctx),
                                 lambda por: setattr(self, "som_do_navegador", por))
+        self.escuta.dica = self.dica
         self.escuta.start()
         self.pronto = True
         if self.modo == "parado":
@@ -585,6 +587,10 @@ class Motor:
             self.escuta.abrir(True)
         await self.estado("ouvindo" if self.modo == "conversa" else "ocioso", self.aviso)
 
+    def dica(self):
+        """Quando ele acabou de perguntar a cor, a escuta espera ouvir uma cor."""
+        return es.DICA_COR if re.search(r"\bcor\b", plano(self.ultima_fala)) and not self.musica else None
+
     def _da_escuta(self, tipo, d):
         if tipo != "nivel":
             reg("escuta", tipo, dados=d)
@@ -622,6 +628,11 @@ class Motor:
         if self.modo == "ocioso" and not re.search(r"\b(noel|oi|ola|ei|bom dia|boa tarde|boa noite)\b", s):
             reg("motor", "ignorou_fala", texto=texto, porque="Noel em descanso e ninguém o chamou")
             return                                           # conversa da família ao fundo: não gasta cota
+        if self.musica and mandou_parar(texto):              # na hora e sem gastar a IA
+            reg("motor", "parou_musica", texto=texto)
+            await self.mandar(tipo="ouvido", texto=texto)
+            self.dizer([("Pronto, desliguei a vitrola!", "alegre", ["musica:parar"])])
+            return
         if self.musica and med and "t_fim_voz" in med and not PARA_ELE.search(s):
             reg("motor", "ignorou_fala", texto=texto, porque="música tocando e ninguém chamou o Noel")
             return                                           # letra da música ou conversa da festa: não gasta cota

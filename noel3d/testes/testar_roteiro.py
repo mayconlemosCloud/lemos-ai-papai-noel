@@ -19,6 +19,7 @@ CONVERSAS = {
     "tudo de uma vez": [("Caio", "Caio"), ("Um celular, uma bola, um skate, uma casa e um cavalo", "presente:"), (PULA, "?")],
     "fica em silêncio": [("Lia", "Lia"), ("Uma boneca", "segundo"), ("[silencio]", "presente:uma boneca"), ("[silencio]", "?")],
     "não quer presente": [("Rui", "Rui"), ("Não, obrigado", "?"), ("Quero um gorro", "cor"), ("rosa choque", "vestir:gorro:rosa choque")],
+    "não entendeu a cor da luva": [("Leo", "Leo"), ("Não", "?"), ("Quero uma luva", "cor"), ("Pause!", "cor das luvas"), ("azul", "vestir:luvas:azul"), ("Quero um gorro", "cor"), ("Pantera", "cor do gorro"), ("Hum, sei lá", "vestir:gorro:vermelho")],
     "muda por conta própria": [("Meu nome é João", "João"), ("Quero ver as renas", "ir:renas"), ("Pipoca", "Pipoca"), ("Eu também quero ganhar uma bola", "segundo"), ("Quantos anos você tem?", "Voltando para a lista"), ("Quero uma arma", "trenó"), ("Toca uma música", "musica:natal"), ("para a música", "musica:parar")],
 }
 ruins = 0

@@ -26,6 +26,7 @@ MAXIMO = 620                      # ~20 s
 
 DICA_CURTA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Quer ver as renas? Sim!"
 DICA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Meu nome é Ana. Eu me chamo João. Quer ver as renas? Sim! Quero um PlayStation 5, PlayStation 4, Xbox, Nintendo Switch, bicicleta ou boneca."
+DICA_COR = "Conversa com o Papai Noel sobre luvas mágicas e gorro. De que cor você quer? Azul! Vermelho, verde, amarelo, rosa, roxo, laranja, branco, preto, dourado."
 
 _FANTASMA = re.compile(r"amara\.org|legendas? (pela|por)|inscreva-se|obrigad[oa] por assistir|assista (ao|o) v[ií]deo|"
                        r"^\W*(m[úu]sica|aplausos|risos)\W*$|conversa com o papai noel sobre", re.I)
@@ -88,12 +89,12 @@ class Transcritor:
                           "usado": bool(s.no_speech_prob < .8 and s.avg_logprob > -1.2)} for s in seg])
         return " ".join(s.text.strip() for s in seg if s.no_speech_prob < .8 and s.avg_logprob > -1.2).strip()[:450]
 
-    def __call__(self, audio):
+    def __call__(self, audio, dica=None):
         self.carregar()
         pico = float(np.abs(audio).max())
         if pico > 1e-4:
             audio = audio * min(12., .5 / pico)            # voz baixa ou distante
-        return self._usar(self.m, audio) or self._usar(self.m, audio, DICA_CURTA)      # um "sim" curto às vezes só sai na segunda dica
+        return self._usar(self.m, audio, dica) or self._usar(self.m, audio, DICA_CURTA)      # um "sim" curto às vezes só sai na segunda dica
 
 
 # ------------------------------------------------------------- detector
@@ -162,6 +163,7 @@ class Escuta(threading.Thread):
         super().__init__(daemon=True, name="escuta")
         self.transcrever, self.avisar = transcrever, avisar
         self.fonte = fonte                    # testes: callable(fila); None = microfone
+        self.dica = None                      # callable: o que a conversa espera ouvir agora
         self.fila = queue.Queue(maxsize=400)
         self.aberta = False
         self.perdidos = 0                     # quadros jogados fora por falta de tempo
@@ -285,4 +287,5 @@ class Escuta(threading.Thread):
 
     def _cronometrar(self, audio):
         t = time.perf_counter()
-        return self.transcrever(audio), time.perf_counter() - t
+        d = self.dica and self.dica()
+        return (self.transcrever(audio, d) if d else self.transcrever(audio)), time.perf_counter() - t

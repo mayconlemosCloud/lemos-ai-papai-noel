@@ -6,7 +6,7 @@ from pathlib import Path
 
 import codex as cx
 from registro import reg
-from acoes import EMOCOES, achar_cor, improprio, plano
+from acoes import EMOCOES, achar_cor, improprio, mandou_parar, plano
 
 CATALOGO = json.loads((Path(__file__).resolve().parents[1] / "web/js/catalogo.json").read_text(encoding="utf-8"))
 _CONSOLE = re.compile(r"\bplay ?station|\bps ?[45]\b|\bx ?box\b|\bnintendo\b|\bswitch\b")
@@ -232,6 +232,7 @@ CONVITES = {
 DE_NOVO = [("Quer pedir outro presente ou ouvir mais uma música?", "curioso", []), ("O que a gente apronta agora: outro presente ou mais música?", "riso", []),
            ("Ainda cabe presente no saco! Quer pedir mais um?", "alegre", []), ("Quer trocar a cor desse gorro?", "curioso", [])]
 QUE_COR = [("Oba! De que cor?", "alegre", []), ("Pode escolher: que cor vai ser?", "curioso", [])]
+SEM_COR = {"luvas": ("Não peguei a cor! Qual vai ser a cor das luvas?", "curioso", []), "gorro": ("Não peguei a cor! Qual vai ser a cor do gorro?", "curioso", [])}
 REACOES = [("Olha só!", "alegre", ["gesto:concordar"]), ("Gostei dessa!", "alegre", ["gesto:concordar"]), ("Ah, essa eu vou contar para a Mamãe Noel!", "riso", []), ("É mesmo?", "surpreso", []),
            ("Rapaz, que coisa boa!", "alegre", []), ("Os duendes vão adorar saber disso!", "riso", []), ("Está certo, está certo!", "carinhoso", ["gesto:concordar"]), ("Eita, que beleza!", "alegre", [])]
 AVULSAS = [("Já anotei na lista de desejos!", "alegre", []), ("Tudo bem, fica para depois!", "carinhoso", []), ("Por aqui, tudo na paz!", "alegre", []),
@@ -468,7 +469,7 @@ class Roteiro:
             if a:                                             # calou depois de conversar: o assunto se esgotou
                 return self._encerrar([], "a pessoa ficou em silêncio"), "", False
             return [self.convite()] if len(self.feitos) < len(CONVITES) else [self.sorteio("silencio", SILENCIO)], "", False
-        if self.tocando and len(t.split()) <= 5 and re.search(r"\b(chega|para|pare|parar|desliga|ja deu)\b", t):
+        if self.tocando and mandou_parar(texto):
             return [ROTEIRO[1][1][0]], "", False
         for rx, falas, tchau in ROTEIRO[:2]:
             if re.search(rx, t):
@@ -514,6 +515,13 @@ class Roteiro:
             if self.cor_de and not achar_cor(texto):           # já perguntou uma vez: escolhe por ela
                 texto = "vermelho"
             return self._veste(peca, texto), "", False
+        # perguntou a cor e não entendeu a resposta: pergunta de novo uma vez; depois escolhe, em vez de pular a brincadeira
+        if peca and not nega and re.search(r"\bcor\b", u) and "enfeite" not in u and not self.assunto and not re.search(r"\?\s*$", texto) \
+                and not re.search(r"\b(renas?|fotos?|musica|dancar|presentes?|neve)\b", t) and not _PEDIU.search(t):
+            if "nao peguei a cor" in u:
+                return self._veste(peca, "vermelho"), "", False
+            self.cor_de = peca
+            return [SEM_COR[peca]], "", False
         if self.cor_de and nega:
             self.feitos.add(self.cor_de)
         self.cor_de = ""

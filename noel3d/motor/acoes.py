@@ -24,6 +24,17 @@ def plano(s):
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
+_PARE = r"(para|pare|parar|pausa|pausar|chega|desliga|desligar|acaba|acabar|acabou|encerra|encerrar|tira|tirar|corta|cortar|stop|basta|silencio)"
+_PARE_TUDO = re.compile(rf"^((papai )?noel |ta bom |ta |ja |pode |ai |ok |agora |entao |por favor |vai |eu quero |quero |ja deu )*({_PARE}|deu|ja deu)( (ja|ai|agora|chega|por favor|isso|noel|papai|com|a|essa|o|esse|de|da|musica|som|tocar|cantar|vitrola))*$|"
+                        rf"\b{_PARE}\b.*\b(musica|som|vitrola|tocar)\b|\bpode (ja )?{_PARE}\b|\bsem musica\b|\bnao quero (mais )?(ouvir|musica|essa musica)\b")
+
+
+def mandou_parar(texto):
+    """Com música tocando: 'ok, pode acabar', 'chega', 'desliga o som'. 'Não para a música!' é o contrário."""
+    s = plano(texto)
+    return len(s.split()) <= 9 and bool(_PARE_TUDO.search(s)) and not re.search(rf"\bnao (pode |deixa )?{_PARE}\b", s)
+
+
 def achar_cor(texto):
     """'quero azul-claro' -> ('azul claro', '#a5cff2'). A combinação mais longa vence. None se não houver cor."""
     if m := re.search(r"#[0-9a-fA-F]{6}\b", str(texto)):

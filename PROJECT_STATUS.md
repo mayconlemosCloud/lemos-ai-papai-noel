@@ -134,3 +134,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Medido no mesmo chip AMD: abre em 7 s; 12 a 33 qps nos primeiros ~30 s, com trancos, enquanto a câmera se prepara; depois 50 a 58. NVIDIA continua no nível cheio.
 - Site entra direto, sem ChatGPT, com frases prontas. O login por código ficou só em `?conta`, para teste (exige ativar opção de segurança na conta).
 - Login oficial em site: a OpenAI só libera para parceiros selecionados; lista de espera em https://openai.com/form/sign-in-with-chatgpt-interest/ (developers.openai.com/siwc/request-client-id).
+
+## Correções do teste do usuário (23/12/2026, 16:25)
+- Luva: a cor foi ouvida como "Pause!" e o roteiro pulou para o gorro. Agora pergunta de novo uma vez e depois escolhe vermelho; a escuta usa uma dica de cores quando ele acabou de perguntar a cor (16 de 24 falas certas contra 9).
+- Música: "Ok, pode acabar" era ignorado. `acoes.mandou_parar` aceita várias formas de parar, sem IA; botão "Parar a música" no quadro do vídeo.
+- TV: a lista do Chrome não aparecia (provável causa: tela cheia e janela modal). Agora sai da tela cheia antes, avisa e não trava no segundo clique; aberta pela lista, a TV começa sozinha. Só testado com uma lista simulada; falta TV real.
+- Login: cada visita começa sem conta. Teste em `/?conta`, por código.
