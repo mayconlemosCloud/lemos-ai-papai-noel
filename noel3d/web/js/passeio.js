@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { peca, modelo } from './palco-cena.js';
 import { ruido } from './noel.js';
+import { ligarMalhas } from './malhas.js';
 
 const V = (...a) => new T.Vector3(...a), RAD = Math.PI / 180, sua = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k;
 export const FASES = [['agenda', 9.5], ['prepara', 5.5], ['sobe', 6.5], ['voa', 7], ['nuvens', 6], ['globo', 13], ['desce', 11], ['casa', 12]];
@@ -21,7 +22,7 @@ function ceu() {
     void main(){vec3 n=normalize(d);float y=n.y;vec3 c=mix(vec3(.10,.15,.30),vec3(.012,.022,.075),smoothstep(-.05,.7,y));c+=vec3(.22,.16,.20)*exp(-abs(y)*9.);
     vec3 g=floor(n*95.);float s=h(g);vec3 f=fract(n*95.)-.5;c+=step(.988,s)*smoothstep(.34,.0,length(f))*(.55+.45*sin(t*2.+s*900.))*smoothstep(.0,.25,y+.05);
     float a=atan(n.x,n.z);for(int i=0;i<2;i++){float k=float(i),b=.30+k*.13+.05*sin(a*3.+t*.25+k*2.)+.025*sin(a*8.-t*.4);float q=smoothstep(0.,.02,y-b)*exp(-(y-b)*(7.+k*3.));c+=aurora*q*(.45+.35*sin(a*22.+t*.8+k)+.2*sin(a*47.-t))*mix(vec3(.12,.75,.45),vec3(.42,.25,.75),smoothstep(0.,.28,y-b))*.55;}
-    vec3 l=normalize(vec3(-.55,.42,.75));float m=dot(n,l);c+=vec3(1.,.95,.82)*smoothstep(.9972,.9976,m)*(.86+.1*sin(n.x*90.)*sin(n.y*70.))+vec3(.30,.32,.42)*pow(max(m,0.),60.);gl_FragColor=vec4(c,1.);}` }));
+    vec3 l=normalize(vec3(-.55,.42,.75));float m=dot(n,l);c+=vec3(1.,.95,.82)*smoothstep(.9972,.9976,m)*(.62+.10*sin(n.x*150.+sin(n.y*90.)*2.)*sin(n.y*130.))+vec3(.26,.28,.38)*pow(max(m,0.),60.);gl_FragColor=vec4(c,1.);}` }));
 }
 // rena que galopa: cabeça e pernas mexem no próprio desenho dela
 function galope(rena, s, tempo) {
@@ -34,20 +35,22 @@ function galope(rena, s, tempo) {
   });
 }
 
+async function baixa(u, vezes = 3) { for (let i = 1; ; i++) try { const q = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!q.ok) throw new Error(q.status); return await createImageBitmap(await q.blob()); } catch (e) { if (i === vezes) throw e; await new Promise(f => setTimeout(f, 500 * i)); } }
+
 export class Passeio {
   constructor(r, noel) { this.r = r; this.noel = noel; this.cam = new T.PerspectiveCamera(38, 1, .08, 700); this.camG = new T.PerspectiveCamera(38, 1, .01, 60); this.camM = new T.PerspectiveCamera(38, 1, .01, 4000); this.t = 0; this.fase = ''; this.ativo = false; this.niveis = []; this.tempo = []; this.centro = V(); }
   async carregar() {
     const s = this.cena = new T.Scene(), I = n => `assets/itens/${n}.glb`; this.ceu = ceu(); s.add(this.ceu);
     { const pm = new T.PMREMGenerator(this.r), a = new T.Scene(); a.add(new T.Mesh(new T.SphereGeometry(20), new T.MeshBasicMaterial({ color: 0x33456e, side: T.BackSide }))); for (const [x, y, z, c] of [[-6, 9, 8, 0xdfe8ff], [9, 4, 6, 0xffb866]]) { const q = new T.Mesh(new T.SphereGeometry(2.4), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(5) })); q.position.set(x, y, z); a.add(q); } s.environment = pm.fromScene(a).texture; s.environmentIntensity = .75; pm.dispose(); }
     const lua = new T.DirectionalLight(0xbcd0ff, 2.1); lua.position.set(-5, 6, 7); const q = this.quente = new T.PointLight(0xffa850, 9, 9, 1.7); q.position.set(.7, 2.3, 1.3); s.add(lua, new T.HemisphereLight(0x8fa8e8, 0x3a3350, .9), q);
-    const [tr, rena, saco, casa, pin] = await Promise.all([peca(I('realistic-santa-sleigh')), modelo(I('reindeer')), peca(I('santa-sack-presents')), peca(I('snowy-cabin'), { rico: 1 }), peca(I('snowy-pine-tree'), { rico: 1 })]);
-    const v = this.veiculo = new T.Group(); s.add(v); this.treno = tr; tr.rotation.y = TRENO.giro; tr.scale.setScalar(TRENO.escala); v.add(tr); saco.scale.setScalar(.95); saco.position.set(...TRENO.saco); v.add(saco); this.saco = saco;
-    this.renas = [[-.52, 3.15], [.52, 3.15], [-.52, 5.0], [.52, 5.0]].map(([x, z], i) => { const c = rena.scene.clone(); c.traverse(m => m.isMesh && (m.material.envMapIntensity = .8)); galope(c, i * 1.7, this.tempo); c.position.set(x, 0, z); c.userData = { y: 0, i }; v.add(c); return c; }); // primeira dupla mais perto do trenó
+    const [tr, rena, casa, pin] = await Promise.all([peca(I('realistic-santa-sleigh')), modelo(I('reindeer')), peca(I('snowy-cabin'), { rico: 1 }), peca(I('snowy-pine-tree'), { rico: 1 })]);
+    const v = this.veiculo = new T.Group(); s.add(v); this.treno = tr; tr.rotation.y = TRENO.giro; tr.scale.setScalar(TRENO.escala); v.add(tr);
+    this.renas = [[-.52, 3.15], [.52, 3.15], [-.52, 5.0], [.52, 5.0]].map(([x, z], i) => { const c = rena.scene.clone(); c.traverse(m => m.isMesh && (m.material.envMapIntensity = .8)); galope(c, i * 1.7, this.tempo); ligarMalhas(c); c.position.set(x, 0, z); c.userData = { y: 0, i }; v.add(c); return c; }); // primeira dupla mais perto do trenó
     { const p = [], l = (a, b) => { for (let i = 0; i < 12; i++) for (const k of [i, i + 1]) { const x = k / 12; p.push(mix(a[0], b[0], x), mix(a[1], b[1], x) - Math.sin(x * Math.PI) * .10, mix(a[2], b[2], x)); } }; for (const x of [-.52, .52]) { l([x * .7, 1.02, 1.35], [x - .17, 1.0, 3.35]); l([x * .7, 1.02, 1.35], [x + .17, 1.0, 3.35]); l([x + .17, 1.0, 3.35], [x + .17, 1.0, 5.2]); l([x - .17, 1.0, 3.35], [x - .17, 1.0, 5.2]); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); this.redeas = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xc9933f })); v.add(this.redeas); }
     // pátio de partida
     const y = this.patio = new T.Group(); y.matrixAutoUpdate = false; s.add(y); const chao = new T.Mesh(new T.CircleGeometry(120, 48), new T.MeshStandardMaterial({ color: 0xcfdcf6, roughness: .95 })); chao.rotation.x = -Math.PI / 2; y.add(chao);
     { const m = new T.TextureLoader().load('assets/tex/neve_nor.jpg'); m.wrapS = m.wrapT = T.RepeatWrapping; m.repeat.set(50, 50); chao.material.normalMap = m; }
-    for (const [x, z, e] of [[-6, 3, 1], [-8, 9, 1.3], [7.5, -5, 1.2], [6.5, 13, 1.2], [-5.5, -5, 1.1], [10, 5, 1.4], [-7, 17, 1.2], [8, 21, 1.3], [-10, 27, 1.5], [12, 30, 1.5], [-12, -2, 1.5], [3.5, -9, 1.1]]) { const c = pin.clone(); c.position.set(x, -.04, z); c.scale.setScalar(e); c.rotation.y = x * z; y.add(c); }
+    for (const [x, z, e] of [[-6, 3, 1], [-8, 9, 1.3], [7.5, -5, 1.2], [6.5, 13, 1.2], [-5.5, -5, 1.1], [10, 5, 1.4], [-7, 17, 1.2], [8, 21, 1.3], [-10, 27, 1.5], [12, 30, 1.5], [-12, -2, 1.5], [3.5, -9, 1.1]]) { const c = pin.clone(); c.position.set(x, -.04, z); c.scale.setScalar(e); c.rotation.y = x * z; ligarMalhas(c); y.add(c); }
     casa.position.set(-4.2, 0, -7.5); casa.rotation.y = .45; y.add(casa);
     const nuvem = new T.SpriteMaterial({ map: borrao, transparent: true, depthWrite: false, opacity: .5, color: 0xb9c6ea }); this.nuvens = new T.Group(); for (let i = 0; i < 34; i++) { const n = new T.Sprite(nuvem.clone()); n.userData = { x: (i % 2 ? 1 : -1) * (5 + (i * 37 % 23)), y: -3.2 - (i * 13 % 9) * .8, z: i / 34 * 90, e: 9 + i * 7 % 9 }; this.nuvens.add(n); } s.add(this.nuvens);
     this.faiscas = this._pontos(260, .16, brilho, T.AdditiveBlending, 0xffd27a); this.neve = this._pontos(500, .05, brilho, T.NormalBlending, 0xffffff); s.add(this.faiscas, this.neve);
@@ -63,7 +66,7 @@ export class Passeio {
   _globo() {
     const s = this.cenaG = new T.Scene(), t = new T.TextureLoader().load('assets/passeio/globo.jpg'); t.anisotropy = 8; t.generateMipmaps = true; this.ceuG = ceu(); this.ceuG.scale.setScalar(.15); this.ceuG.material.uniforms.aurora.value = 0; s.add(this.ceuG);
     this.terra = new T.Mesh(new T.SphereGeometry(1, 96, 64), new T.ShaderMaterial({ uniforms: { m: { value: t }, sol: { value: V(.3, .7, .6).normalize() } }, vertexShader: 'varying vec3 n,p;void main(){n=position;p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
-      fragmentShader: `uniform sampler2D m;uniform vec3 sol;varying vec3 n,p;void main(){vec3 q=normalize(n);float la=asin(clamp(q.y,-1.,1.)),lo=atan(q.x,q.z);vec2 u=vec2(lo/6.2831853+.5,.5+log(tan(.7853981+clamp(la,-1.4835,1.4835)*.5))/6.2831853);vec2 dx=dFdx(u),dy=dFdy(u);dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);vec3 c=textureGrad(m,u,dx,dy).rgb;c=mix(c,vec3(.88,.93,1.),smoothstep(1.36,1.47,la));float d=.38+.72*max(0.,dot(q,sol));c*=vec3(.88,.96,1.14)*d*1.12;float f=pow(1.-max(0.,dot(q,normalize(cameraPosition-p))),3.);c+=vec3(.22,.46,1.)*f*.75;gl_FragColor=vec4(c,1.);}` }));
+      fragmentShader: `uniform sampler2D m;uniform vec3 sol;varying vec3 n,p;void main(){vec3 q=normalize(n);float la=asin(clamp(q.y,-1.,1.)),lo=atan(q.x,q.z);vec2 u=vec2(lo/6.2831853+.5,.5+log(tan(.7853981+clamp(la,-1.4835,1.4835)*.5))/6.2831853);vec2 dx=dFdx(u),dy=dFdy(u);dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);vec3 c=textureGrad(m,u,dx,dy).rgb;c=mix(c,vec3(.88,.93,1.),smoothstep(1.36,1.47,la));float d=.38+.72*max(0.,dot(q,sol));c=pow(c,vec3(.72))*vec3(.92,.98,1.12)*d*1.12;float f=pow(1.-max(0.,dot(q,normalize(cameraPosition-p))),3.);c+=vec3(.22,.46,1.)*f*.75;gl_FragColor=vec4(c,1.);}` }));
     const ar = new T.Mesh(new T.SphereGeometry(1.09, 64, 48), new T.ShaderMaterial({ side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: 'varying vec3 n,p;void main(){n=position;p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}', fragmentShader: 'varying vec3 n,p;void main(){float f=max(0.,-dot(normalize(n),normalize(cameraPosition-p)));gl_FragColor=vec4(vec3(.25,.5,1.)*pow(f*2.3,3.)*.55,1.);}' }));
     s.add(this.terra, ar); this.polo = this._luz(.09); this.polo.position.copy(naEsfera(90, 0, 1.01)); this.alvoG = this._luz(.10); s.add(this.polo, this.alvoG);
   }
@@ -77,7 +80,7 @@ export class Passeio {
   // ---------- descida pelo satélite ----------
   _mapa(casa) {
     const s = this.cenaM = new T.Scene(); s.environment = this.cena.environment; s.environmentIntensity = .8; const l = new T.DirectionalLight(0xffe0b0, 2.2); l.position.set(-3, 5, 4); s.add(l, new T.HemisphereLight(0xa9bcf0, 0x4a4058, 1.2));
-    this.geoM = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.casa = casa.clone(); this.casa.position.set(0, 0, 0); this.casa.rotation.y = -.35; this.casa.scale.setScalar(.001); this.luzCasa = this._luz(1); this.anel = new T.Mesh(new T.RingGeometry(.86, 1, 64).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffd27a, transparent: true, depthTest: false, blending: T.AdditiveBlending })); this.anel.renderOrder = 50; this.luzCasa.renderOrder = 51; this.casa.traverse(m => m.renderOrder = 60);
+    this.geoM = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.casa = casa.clone(); ligarMalhas(this.casa); this.casa.position.set(0, 0, 0); this.casa.rotation.y = -.35; this.casa.scale.setScalar(.001); this.luzCasa = this._luz(1); this.anel = new T.Mesh(new T.RingGeometry(.86, 1, 64).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffd27a, transparent: true, depthTest: false, blending: T.AdditiveBlending })); this.anel.renderOrder = 50; this.luzCasa.renderOrder = 51; this.casa.traverse(m => { m.renderOrder = 60; if (m.isMesh) { m.material = m.material.clone(); m.material.transparent = true; } }); // depois do mapa, que é desenhado como camada
     this.nuvM = new T.Group(); for (let i = 0; i < 14; i++) { const n = new T.Sprite(new T.SpriteMaterial({ map: borrao, transparent: true, depthWrite: false, depthTest: false, color: 0xdfe6fb })); n.renderOrder = 80; n.userData = { a: i * 2.4, i }; this.nuvM.add(n); } s.add(this.casa, this.luzCasa, this.anel, this.nuvM);
   }
   async _ladrilhos(la, lo) { // baixa na hora do embarque; cada nível vira uma imagem só
@@ -85,9 +88,10 @@ export class Passeio {
     for (let z = Z0; z <= Z1; z++) {
       const [x, y] = merc(la, lo, z), n = 2 ** z, x0 = Math.round(x) - N / 2, y0 = Math.min(n - N, Math.max(0, Math.round(y) - N / 2)), c = document.createElement('canvas'); c.width = c.height = N * 256; const g = c.getContext('2d'), tx = new T.CanvasTexture(c); tx.generateMipmaps = false; tx.minFilter = T.LinearFilter; tx.anisotropy = 8;
       const m = new T.Mesh(this.geoM, new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { m: { value: tx }, ok: { value: 0 }, borda: { value: z === Z0 ? 0 : .10 }, neblina: { value: 1 } }, vertexShader: 'varying vec2 u;varying vec3 p;void main(){u=uv;p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
-        fragmentShader: `uniform sampler2D m;uniform float ok,borda,neblina;varying vec2 u;varying vec3 p;void main(){vec3 c=texture2D(m,u).rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.2);c=pow(c,vec3(.86))*vec3(.80,.90,1.16);c+=vec3(1.,.62,.22)*smoothstep(.34,.62,l)*.20;vec2 q=min(u,1.-u);float a=borda>0.?smoothstep(0.,borda,min(q.x,q.y)):1.;c=mix(c,vec3(.13,.19,.36),smoothstep(neblina*2.2,neblina*7.,distance(p.xz,cameraPosition.xz)));gl_FragColor=vec4(c,a*ok);}` }));
+        fragmentShader: `uniform sampler2D m;uniform float ok,borda,neblina;varying vec2 u;varying vec3 p;void main(){vec4 x=texture2D(m,u);vec3 c=x.rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.2);c=pow(c,vec3(.86))*vec3(.80,.90,1.16);c+=vec3(1.,.62,.22)*smoothstep(.34,.62,l)*.20;vec2 q=min(u,1.-u);float a=borda>0.?smoothstep(0.,borda,min(q.x,q.y)):1.;c=mix(c,vec3(.13,.19,.36),smoothstep(neblina*2.2,neblina*7.,distance(p.xz,cameraPosition.xz)));gl_FragColor=vec4(c,a*ok*x.a);}` }));
       const e = 2 ** (Z1 - z); m.scale.set(N * e, 1, N * e); m.position.set((x0 + N / 2 - x) * e, 0, (y0 + N / 2 - y) * e); m.renderOrder = z; m.frustumCulled = false; this.niveis.push(m); this.cenaM.add(m);
-      let k = 0; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) tudo.push(fetch(MOSAICO(z, ((x0 + i) % n + n) % n, y0 + j)).then(q => { if (!q.ok) throw 0; return q.blob(); }).then(createImageBitmap).then(b => { g.drawImage(b, i * 256, j * 256); b.close(); if (++k === N * N && vez === this.vez) { tx.needsUpdate = true; this.r.initTexture(tx); m.userData.pronto = 1; } }).catch(() => { this.faltou++; }));
+      let k = 0; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) tudo.push(baixa(MOSAICO(z, ((x0 + i) % n + n) % n, y0 + j)).then(b => { g.drawImage(b, i * 256, j * 256); b.close(); }).catch(e => { this.faltou++; (this.falhas ||= []).push([z, x0 + i, y0 + j, String(e)]); }).then(() => { if (++k === N * N && vez === this.vez) { tx.needsUpdate = true; this.r.initTexture(tx); m.userData.pronto = 1; } }) // pedaço que não veio fica transparente e mostra o nível de cima
+        );
     }
     await Promise.all(tudo); return this.faltou;
   }
@@ -107,9 +111,9 @@ export class Passeio {
   parar() { if (!this.ativo) return; this.ativo = false; const n = this.noel; n.calar(); n.sentado = false; n.transita = null; if (this.antes?.pai) { this.antes.pai.add(n.grupo); n.grupo.position.copy(this.antes.p); n.grupo.rotation.y = this.antes.g; } this.fim?.(); }
   _entra(f) {
     const n = this.noel; if (f === 'agenda') { n.gesto = { qual: 'magia', ini: n.t, fim: n.t + 2.2 }; this.solta(2.9, 1.25, 1.5, 70, .7); } if (f === 'prepara') { n.gesticula('comemorar', 2); }
-    if (f === 'sobe') n.irPara([[1.35, .1]], -1.2); if (f === 'voa' || f === 'nuvens') this._senta(); if (f === 'voa') n.gesticula('comemorar', 2); this.aoFase?.(f);
+    if (f === 'sobe') n.irPara([[1.35, .1]], -1.2); if (f === 'voa' || f === 'nuvens') this._senta(); this.aoFase?.(f);
   }
-  _senta() { const n = this.noel; if (n.sentado) return; n.rota = []; n.andando = false; n.sentado = true; n.transita = null; n.avulso = null; n.gesto = null; n.grupo.position.set(...TRENO.noel); n.grupo.rotation.y = 0; this.solta(...TRENO.noel.map((x, i) => x + (i === 1 ? 1 : 0)), 120, 1); }
+  _senta() { const n = this.noel; if (n.sentado) return; n.rota = []; n.sentado = true; n.transita = null; n.avulso = null; n.gesto = null; n.grupo.position.set(...TRENO.noel); n.grupo.rotation.y = 0; this.solta(...TRENO.noel.map((x, i) => x + (i === 1 ? 1 : 0)), 120, 1); }
   quadro(dt) {
     if (!this.ativo) return; this.t += dt; let t = this.t, i = 0; while (i < FASES.length && t >= FASES[i][1]) t -= FASES[i++][1]; if (i === FASES.length) return this.parar(); const [f, dur] = FASES[i]; if (f !== this.fase) { this.fase = f; this._entra(f); } const T1 = this.t, r = this.r, el = r.domElement, asp = el.width / el.height, pe = asp < 1 ? 1 : 0, n = this.noel; this.k = t / dur;
     // altura e inclinação do trenó no pátio
@@ -123,11 +127,11 @@ export class Passeio {
     this._particulas(dt, voando, i);
     // câmera (no espaço do trenó)
     const c = this.cam; let p, o, fov = 38; const sac = V(ruido(T1 * .5, 3), ruido(T1 * .6, 4), 0).multiplyScalar(voando ? .035 : .015);
-    if (f === 'agenda') { const k = sua(1.6, 3.4, t); p = V(mix(3.6, 3.32, k), mix(1.55, 1.42, k), mix(5.1, pe ? 3.7 : 3.05, k)); o = V(mix(2.35, pe ? 2.75 : 2.62, k), mix(1.12, 1.27, k), 1.0); fov = pe ? 50 : 36; }
+    if (f === 'agenda') { const k = sua(1.6, 3.4, t); p = V(mix(3.6, 3.32, k), mix(1.55, 1.42, k), mix(pe ? 6 : 5.1, pe ? 4.15 : 3.05, k)); o = V(mix(2.35, pe ? 2.93 : 2.62, k), mix(1.12, 1.27, k), 1.0); fov = pe ? 50 : 36; }
     else if (f === 'prepara') { const k = sua(0, dur, t); p = V(mix(4.6, 5.2, k), mix(1.5, 1.9, k), mix(7.6, 5.2, k)); o = V(.2, .95, mix(3.0, 1.4, k)); fov = pe ? 62 : 40; }
-    else if (f === 'sobe') { const k = sua(1.6, 4.6, t), z = sua(4.2, 6.5, t); p = V(mix(4.4, OLHO.x, k), mix(1.7, OLHO.y, k) + Math.sin(k * Math.PI) * .45, mix(2.6, OLHO.z, k)); o = V(mix(.4, mix(-.42, -.12, z), k), mix(1.1, mix(1.42, 1.32, z), k), mix(.3, mix(.15, 4, z), k)); fov = mix(pe ? 54 : 42, pe ? 66 : 52, k); }
-    else if (f === 'voa') { const z = sua(1.5, 2.6, t) * (1 - sua(3.6, 4.6, t)); p = V(OLHO.x, OLHO.y, OLHO.z); o = V(mix(-.12, -.55, z), mix(1.28, 1.42, z) - sua(4.4, 6, t) * .15, mix(4, .5, z)); fov = pe ? 66 : 54; }
-    else { const a = mix(1.15, .55, sua(0, dur, t)), d = pe ? 13 : 9; p = V(Math.sin(a) * d, 1.4 + t * .18, 1.6 + Math.cos(a) * d); o = V(0, .9, 1.9); fov = pe ? 50 : 40; }
+    else if (f === 'sobe') { const k = sua(1.6, 4.6, t), z = sua(4.2, 6.5, t); p = V(mix(4.4, OLHO.x, k), mix(1.7, OLHO.y, k) + Math.sin(k * Math.PI) * .45, mix(2.6, OLHO.z, k)); o = V(mix(.4, mix(-.36, .12, z), k), mix(1.1, mix(1.36, 1.45, z), k), mix(.3, mix(.15, 4, z), k)); fov = mix(pe ? 54 : 42, pe ? 66 : 52, k); }
+    else if (f === 'voa') { const z = sua(1.5, 2.6, t) * (1 - sua(3.6, 4.6, t)); p = V(OLHO.x, OLHO.y, OLHO.z); o = V(mix(.12, -.36, z), mix(1.45, 1.36, z) - sua(4.4, 6, t) * .15, mix(4, pe ? -.02 : .16, z)); fov = pe ? 66 : 54; }
+    else { const a = mix(1.15, .55, sua(0, dur, t)), d = pe ? 17 : 9; p = V(Math.sin(a) * d, 1.4 + t * .18, 1.6 + Math.cos(a) * d); o = V(0, .9, 2.3); fov = pe ? 50 : 40; }
     c.position.copy(p).add(sac); c.lookAt(o); this._lente(c, fov, asp); n.alvo.copy(c.position); n.update(dt); r.autoClear = false; r.clear();
     if (i < 5) { r.render(this.cena, c); } else if (f === 'globo') this._quadroGlobo(t, dur, asp, pe, T1); else this._quadroMapa(f, t, dur, asp, pe, T1);
   }
@@ -144,19 +148,19 @@ export class Passeio {
     const u = sua(1.4, dur - 1.6, t), P = this.curva.getPointAt(u), tg = this.curva.getTangentAt(Math.min(.999, u)), up = P.clone().normalize(), lado = V().crossVectors(up, tg).normalize(), fr = V().crossVectors(lado, up), D = naEsfera(this.destino.lat, this.destino.lon), c = this.camG; this.u = u;
     const olho = up.clone().multiplyScalar(1).addScaledVector(lado, -.34).addScaledVector(fr, -.18).normalize().multiplyScalar(mix(mix(pe ? 4.3 : 3.0, pe ? 3.2 : 2.35, sua(0, 6, t)), pe ? 1.75 : 1.5, sua(dur - 3, dur, t))); c.position.copy(olho); c.up.copy(Math.abs(up.y) > .9 ? V().copy(fr) : V(0, 1, 0)).lerp(fr.y < 0 ? fr.clone().negate() : fr, 1 - sua(0, .45, 1 - Math.abs(up.y))).normalize(); c.lookAt(P.clone().multiplyScalar(mix(.55, .95, sua(dur - 3, dur, t)))); this._lente(c, 40, asp);
     this.ceuG.material.uniforms.t.value = T1; this.traco.material.uniforms.u.value = u; this.traco.material.uniforms.t.value = T1; this.alvoG.scale.setScalar(.09 + .03 * Math.sin(T1 * 5)); this.polo.scale.setScalar(.10); this.r.render(this.cenaG, c);
-    const e = mix(.021, .010, sua(dur - 3, dur, t)) * (pe ? .85 : 1), m = new T.Matrix4().makeBasis(lado, up, fr).scale(V(e, e, e)); m.setPosition(P); this._comTreno(c, m);
+    const e = mix(.032, .017, sua(dur - 3, dur, t)) * (pe ? .85 : 1), m = new T.Matrix4().makeBasis(lado, up, fr).scale(V(e, e, e)); m.setPosition(P); this._comTreno(c, m);
   }
   _quadroMapa(f, t, dur, asp, pe, T1) {
     const casa = f === 'casa', k = casa ? 1 : sua(0, dur, t), alto = 1.5 * 2 ** (mix(8, 0, casa ? 1 : Math.pow(k, .92))) * (casa ? mix(1, .72, sua(0, 5, t)) : 1) * (pe ? 1.35 : 1), inc = casa ? mix(.62, .86, sua(0, 6, t)) : .62 * sua(.55, 1, k), gira = casa ? t * .045 : -.5 * (1 - k), c = this.camM;
     c.up.set(0, 1, 0); c.position.set(Math.sin(gira) * Math.sin(inc) * alto, Math.cos(inc) * alto, Math.cos(gira) * Math.sin(inc) * alto + alto * .0001); if (inc < .02) c.up.set(-Math.sin(gira), 0, -Math.cos(gira)); else c.up.set(-Math.sin(gira), .0, -Math.cos(gira)).lerp(V(0, 1, 0), sua(0, .6, inc)).normalize(); c.lookAt(0, casa ? .05 : 0, 0); c.near = alto * .02; c.far = alto * 60; this._lente(c, 42, asp);
     for (const m of this.niveis) { const u = m.material.uniforms; if (m.userData.pronto) u.ok.value = Math.min(1, u.ok.value + .05); u.neblina.value = alto; const largo = m.scale.x; m.visible = u.ok.value > 0 && largo > alto * .28 && (largo < alto * 90 || m === this.niveis[0]); }
-    const ch = casa ? sua(1.2, 2.2, t) * (1 + .16 * Math.sin(Math.min(1, Math.max(0, (t - 1.8) / .9)) * Math.PI)) : 0; this.casa.scale.setScalar(Math.max(.0001, .062 * ch)); this.casa.visible = ch > .01; const lz = alto * .11; this.luzCasa.scale.setScalar(lz * (1.1 + .25 * Math.sin(T1 * 4))); this.luzCasa.position.set(0, casa ? .16 * ch : 0, 0); this.luzCasa.visible = k > .45; const a = T1 * .7 % 1; this.anel.visible = k > .45; this.anel.scale.setScalar(alto * (.03 + a * .16)); this.anel.material.opacity = (1 - a) * .8;
+    const ch = casa ? sua(1.2, 2.2, t) * (1 + .16 * Math.sin(Math.min(1, Math.max(0, (t - 1.8) / .9)) * Math.PI)) : 0; this.casa.scale.setScalar(Math.max(.0001, (pe ? .036 : .045) * ch)); this.casa.visible = ch > .01; const lz = alto * .11; this.luzCasa.scale.setScalar(lz * (1.1 + .25 * Math.sin(T1 * 4))); this.luzCasa.position.set(0, casa ? .16 * ch : 0, 0); this.luzCasa.visible = k > .45; const a = T1 * .7 % 1; this.anel.visible = k > .45; this.anel.scale.setScalar(alto * (.03 + a * .16)); this.anel.material.opacity = (1 - a) * .8;
     const nu = casa ? 0 : (1 - sua(0, .20, k)) + sua(.52, .62, k) * (1 - sua(.62, .78, k)) * .8; this.nuvM.visible = nu > .01; for (const n of this.nuvM.children) { const { a, i } = n.userData, d = alto * (.10 + (i % 5) * .09) * (1 + k * 2), y = c.position.y - alto * (.45 + i % 3 * .12); n.position.set(Math.cos(a) * d, y, Math.sin(a) * d); n.scale.set(alto * .62, alto * .36, 1); n.material.opacity = Math.min(1, nu); }
     this.r.render(this.cenaM, c);
     // trenó: acompanha a descida e, na chegada, dá uma volta em torno da casa
-    const m = new T.Matrix4(); if (!casa) { const e = alto * .0135, fr = V(Math.sin(gira) * -1, 0, -Math.cos(gira)), up = V(0, 1, 0), la = V().crossVectors(up, fr); m.makeBasis(la, up, fr).scale(V(e, e, e)); m.setPosition(fr.clone().multiplyScalar(-alto * (.15 - .04 * k)).addScaledVector(la, alto * .05 * Math.sin(T1)).setY(alto * .22)); }
-    else { const s = -T1 * .62, R = alto * .27, e = alto * .0115, fr = V(-Math.sin(s), 0, Math.cos(s)).negate(), up = V(-Math.cos(s) * .35, 1, -Math.sin(s) * .35).normalize(), la = V().crossVectors(up, fr).normalize(); m.makeBasis(la, V().crossVectors(fr, la), fr).scale(V(e, e, e)); m.setPosition(Math.cos(s) * R, alto * .20 + Math.sin(T1) * alto * .01, Math.sin(s) * R); }
+    const m = new T.Matrix4(); if (!casa) { const e = alto * .021, fr = V(Math.sin(gira) * -1, 0, -Math.cos(gira)), up = V(0, 1, 0), la = V().crossVectors(up, fr); m.makeBasis(la, up, fr).scale(V(e, e, e)); m.setPosition(fr.clone().multiplyScalar(-alto * (.15 - .04 * k)).addScaledVector(la, alto * .05 * Math.sin(T1)).setY(alto * .22)); }
+    else { const s = -T1 * .62, R = alto * .27, e = alto * .017, fr = V(-Math.sin(s), 0, Math.cos(s)).negate(), up = V(-Math.cos(s) * .35, 1, -Math.sin(s) * .35).normalize(), la = V().crossVectors(up, fr).normalize(); m.makeBasis(la, V().crossVectors(fr, la), fr).scale(V(e, e, e)); m.setPosition(Math.cos(s) * R, alto * .20 + Math.sin(T1) * alto * .01, Math.sin(s) * R); }
     this._comTreno(c, m);
   }
 }
-export const TRENO = { giro: -Math.PI / 2, escala: 1.38, noel: [-.36, .28, -.25], saco: [0, .62, -1.25] }, OLHO = V(.40, 1.62, -.42);
+export const TRENO = { giro: Math.PI / 2, escala: 1.38, noel: [-.36, .34, .22] }, OLHO = V(.50, 2.02, -.16);

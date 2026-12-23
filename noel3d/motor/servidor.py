@@ -276,10 +276,12 @@ class Motor:
             raise web.HTTPForbidden()
         erro = None
         try:
-            if fazer == "entrar" and self.base:                  # a pessoa está longe: código na página da OpenAI
-                url, codigo = await tela.entrar_por_codigo()
-                reg("motor", "login_abriu", modo="codigo")
-                return web.json_response({"esperando": True, "url": url, "codigo": codigo})
+            if fazer == "entrar" and self.base:                  # login de um clique: a OpenAI só devolve para este mesmo computador
+                if req.host.split(":")[0] != "127.0.0.1":
+                    return web.json_response({"conectada": False, "plano": None, "esperando": False, "erro": "O login ainda não funciona pelo link."})
+                url = await tela.entrar()
+                reg("motor", "login_abriu", modo="um_clique")
+                return web.json_response({"esperando": True, "url": url})
             if fazer == "entrar":
                 url = await tela.entrar()
                 if req.query.get("abrir") != "nao":

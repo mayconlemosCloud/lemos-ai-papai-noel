@@ -184,3 +184,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Login: botão "Entrar com o ChatGPT" de volta (`#com-conta`), opcional, por código. Documentação oficial conferida hoje: login de um clique só volta para `127.0.0.1` (mesmo computador) ou para site aprovado (formulário da OpenAI). Falta concluir um login real por esse botão.
 - Publicação: `vercel.json` + `publicar/montar.mjs` (site estático; pedidos repassados ao motor; conversa por passe de uso único, `/bilhete`). GitHub Actions confere código e conversas; a Vercel ligada ao repositório publica no mesmo commit (evita o limite de 100 MB do envio por linha de comando). Motor precisa de `NOEL_SITE=<dominio da Vercel>` e a Vercel de `MOTOR=<endereço do motor>`. Testado imitando a Vercel; falta criar repositório e projeto.
 - TV pelo notebook: agora também pelo receptor direto; antes o Chrome comprimia de novo (16 a 20 qps, 1342 de largura). Falta TV real.
+
+## Passeio de trenó, login de um clique e peso (23/12/2026, 18h30)
+- Protótipo em `/passeio.html` (`web/js/passeio.js`): agenda, embarque, voo, globo e descida até a cidade ou bairro. Ainda NÃO entra na conversa do Papai Noel; espera aprovação. Falas gravadas com a mesma voz (`assets/passeio`).
+- Mapas grátis: NASA Blue Marble (globo), Sentinel-2 cloudless 2016 (CC BY 4.0, crédito na tela), busca de bairro no Photon/OpenStreetMap (recebe só o texto digitado); cidades vêm de lista local (IBGE). A imagem chega até o bairro, não até o telhado.
+- Peso, 1280x720: placa NVIDIA, passeio 829 a 1950 qps contra 97 da oficina. Cópias de renas e pinheiros agora usam a malha leve.
+- Oficina no celular simulado: 121 pinturas ocupam 723 MB de memória. Próximo passo: KTX2 (precisa baixar o KTX-Software da Khronos, 6,4 MB, com aval).
+- Login por código removido da tela. Login de um clique só em `http://127.0.0.1:8900` (a OpenAI devolve para o próprio computador). Testado até a página da OpenAI; falta concluir com a conta do usuário.
