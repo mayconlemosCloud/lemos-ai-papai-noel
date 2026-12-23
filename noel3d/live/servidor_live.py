@@ -80,6 +80,7 @@ class MotorLive(sv.Motor):
         self.sortear_min = 3.                                # de quantos em quantos minutos pega um comentário qualquer; 0 = nunca
         self.ultimo_sorteio = relogio()
         self.musica_fundo = {"ligada": True, "volume": 50}   # toca no palco, sempre abaixo da voz
+        self.ver_menu = True                                 # lista do que cada presente causa, na tela
         self.no_balcao = False                               # atendendo: não sai do lugar
         self.mostrou_renas = False
         self.mostrando = {}                                  # efeito -> até quando está na tela
@@ -353,6 +354,15 @@ class MotorLive(sv.Motor):
         if self.no_balcao:                                   # atendendo, só sai do balcão se pediram
             pediu = self.atual["texto"] if self.atual else ""
             acoes_ = [a for a in acoes_ if not (isinstance(a, str) and a.startswith("ir:")) or a == "ir:centro" or a == "ir:renas" and sac.fala_de_rena(pediu)]
+        try:
+            som = som or await self.som(texto)
+        except Exception as e:                               # sem memória para a voz: a graça do presente acontece mesmo assim
+            reg("live", "voz_falhou", texto=texto, erro=type(e).__name__)
+            self._evento("aviso", "Noel", texto, "sem voz", "faltou memória no computador")
+            if vez == self.vez:
+                await self._so_agir(acoes_)
+                await asyncio.sleep(max(3, len(texto) / 14))  # o tempo que a fala levaria: não queima os causos nem força a voz
+            return True
         ok = await super().enviar_fala(vez, texto, emocao, acoes_, som)
         if ok:
             self.ditas.appendleft(texto)
@@ -374,10 +384,13 @@ class MotorLive(sv.Motor):
         if t in ("texto", "presenca", "gesto_convidado", "musica"):
             return                                           # caminhos da festa que não existem aqui
         if t == "iniciar":
-            await self.mandar(tipo="live", musica=self.musica_fundo)
+            await self.mandar(tipo="live", musica=self.musica_fundo, menu=self.menu())
         if t == "iniciar" and self.modo == "pausado":
             self.retomar = None                              # "calar agora" é para calar: não repete a frase cortada
         await super().do_palco(m)
+
+    def menu(self):
+        return [list(x[1:]) for x in pr.MENU] if self.ver_menu else []
 
     # ------------------------------------------------------ painel
     def resumo(self):
@@ -386,7 +399,7 @@ class MotorLive(sv.Motor):
         cota = self.codex._cota[0] if self.codex._cota else None
         return {"modo": self.modo, "pronto": self.pronto, "palco": len(self.clientes), "estado": self.estado_atual, "falando": bool(self.pendentes), "atual": self.atual,
                 "fila": filas[:25], "na_fila": len(filas), "duvidas": duvidas, "eventos": list(self.eventos)[:30], "ditas": list(self.ditas)[:12], "conta": self.fila.conta,
-                "presentes": self.presentes.total, "tema": self.tema, "musica": self.musica_fundo, "sortear": self.sortear_min, "sorteio_em": max(0, round(self.ultimo_sorteio + self.sortear_min * 60 - agora)) if self.sortear_min else None, "cena_sim": self.simulador.cena, "tiktok": self.leitor.resumo(), "bloqueados": len(self.fila.bloqueados),
+                "presentes": self.presentes.total, "tema": self.tema, "musica": self.musica_fundo, "menu": self.ver_menu, "sortear": self.sortear_min, "sorteio_em": max(0, round(self.ultimo_sorteio + self.sortear_min * 60 - agora)) if self.sortear_min else None, "cena_sim": self.simulador.cena, "tiktok": self.leitor.resumo(), "bloqueados": len(self.fila.bloqueados),
                 "ia": {"conectada": self.conectada, "usar": self.usar_ia, "cota": cota, "limite": cx.LIMITE, "ultima_hora": sum(agora - x < 3600 for x in self.ia_em),
                        "por_minuto": round(60 / self.intervalo_ia, 2), "tokens": self.tokens}}
 
@@ -444,6 +457,9 @@ class MotorLive(sv.Motor):
             if "volume" in m:
                 self.musica_fundo["volume"] = max(0, min(100, int(m["volume"])))
             await self.mandar(tipo="live", musica={**self.musica_fundo, "proxima": bool(m.get("proxima"))})
+        elif f == "menu":
+            self.ver_menu = bool(m.get("ver"))
+            await self.mandar(tipo="live", menu=self.menu())
         elif f == "ia":
             self.usar_ia = bool(m.get("usar"))
         elif f == "tiktok":

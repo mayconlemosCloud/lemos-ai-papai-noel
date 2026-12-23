@@ -1,7 +1,8 @@
 """Presentes do TikTok: soma a rajada, agrupa quem mandou junto e escolhe a reação.
 
 Os valores em moedas vêm de sites de terceiros (dez/2026). Na live de verdade vale o valor que chegar no evento.
-O Noel só agradece: nunca pede presente nem promete nada em troca (regra de monetização da LIVE).
+O Noel nunca pede presente. A lista da tela (MENU) só conta o que cada um causa, sem "mande"; dá para desligar no painel,
+porque o TikTok não gosta de presente em troca de ação (regra de monetização da LIVE).
 """
 import re
 import time
@@ -100,7 +101,7 @@ class Presentes:
         return any(r["valor"] >= GRANDE for r in self.prontas)
 
     def proxima(self):
-        """-> lista de rajadas para uma reação só, ou None. Grande vem primeiro e sozinha; pequenas do momento vão juntas."""
+        """-> lista de rajadas para uma reação só, ou None. Grande vem primeiro e sozinha; pequenas iguais vão juntas."""
         for c in [c for c, r in self.abertas.items() if self.agora() - r["quando"] > FIM_DA_RAJADA]:
             self._fecha(c)
         if not self.prontas:
@@ -109,34 +110,39 @@ class Presentes:
         if maior["valor"] >= GRANDE or len(self.prontas) == 1:
             self.prontas.remove(maior)
             return [maior]
-        juntas, self.prontas = self.prontas, [r for r in self.prontas if r["valor"] >= GRANDE]
-        return [r for r in juntas if r["valor"] < GRANDE]
+        k = self.prontas[0]["k"]
+        juntas = [r for r in self.prontas if r["k"] == k]
+        self.prontas = [r for r in self.prontas if r["k"] != k]
+        return juntas
 
 
 FALAS = {
-    "rosa1": ["{n}, uma rosa! A Mamãe Noel vai querer saber quem mandou. Toma uma de volta!",
+    "rosa1": ["Uma rosa! Snif... Atchim! Desculpa, {n}, é alergia a romantismo. Toma uma de volta!",
               "Uma rosa, {n}! Vou pôr no gorro e fingir que é promoção. Esta aqui é sua!",
               "{n}, que gentileza! Uma rosa por outra, assim ninguém briga.",
               "Rosa para mim, {n}? A última pessoa que me deu flor foi uma rena, e ela comeu depois."],
-    "rosas": ["{n} mandou {x}! Isso já é uma floricultura. Leva esta de volta!",
+    "rosas": ["{x}! Snif... Atchim! {n}, isso já é uma floricultura. Leva esta de volta!",
               "{x}, {n}? A Mamãe Noel já está de braços cruzados ali atrás. Esta é sua!",
               "{n}, {x}! As renas acharam que era o jantar. Salvei uma para você!"],
-    "coracao": ["{n}, recebi {x}! Meu coração derreteu, e olha que eu moro no gelo.",
-                "{x}, {n}! Vou guardar no freezer, para durar até o outro Natal."],
-    "perfume": ["Perfume, {n}? Isso foi carinho ou foi indireta? Passei o dia com nove renas!",
-                "{n} mandou perfume! Finalmente alguém pensou em quem divide o trenó comigo."],
-    "rosquinha": ["Rosquinha! {n}, o médico disse que não pode. Por sorte ele não está assistindo.",
-                  "{n}, a dieta de janeiro acabou de ser adiada para fevereiro."],
-    "chapeu": ["{n}, {x}! Combina com a barba, mas o gorro ficou com ciúme.",
-               "Olha o presente de {n}! Disfarce perfeito para eu sair de férias."],
-    "danca": ["{n}, {x}! Segura a minha coluna, que eu vou dançar!",
-              "É festa, {n}! Se eu travar no meio do passinho, chama um duende!"],
-    "oculos": ["Óculos escuros, {n}! Agora sim: Papai Noel, modo praia."],
-    "corgi": ["Um cachorrinho, {n}! As renas já perguntaram se ele puxa trenó."],
-    "galaxia": ["{n} mandou uma galáxia! E eu reclamando de entregar presente num planeta só!"],
-    "carro": ["Um carro esportivo, {n}! Vou estacionar o trenó e nunca mais olhar para trás!"],
-    "leao": ["Quem soltou um leão perto das minhas renas? Foi {n}! Todo mundo para cima da árvore!"],
-    "universo": ["{n} mandou o universo inteiro! Não cabe no saco, não cabe no trenó, e eu nem sei embrulhar isso!"],
+    "coracao": ["Ai, {n}, derreti! Derreti todinho! Alguém traz um balde e um rodo!",
+                "Derreti, {n}! {x} de uma vez, e eu sou feito para o frio!"],
+    "perfume": ["Perfume, {n}! Snif, snif... Ficou tudo rodando! Isso é perfume ou combustível de trenó?",
+                "Snif, snif... {n}, fiquei tonto! Passei o ano cheirando rena, perdi o costume!"],
+    "rosquinha": ["Nhac, nhac, nhac! {n}, comi tudo! Ué, quem encolheu a minha roupa?",
+                  "Nhac, nhac! Ai, {n}, desceu direto para a barriga. A chaminé que me perdoe!"],
+    "chapeu": ["Plim! Virei duende, {n}! Agora sou eu que peço aumento!",
+               "Plim! {n}, me transformou em duende! Cadê a escada? Não alcanço nada!"],
+    "danca": ["Solta o confete, {n}! Olha o passinho! Ai, a coluna! Olha o passinho!",
+              "É festa, {n}! Quem travar primeiro sou eu. Olha o passinho!"],
+    "maos": ["Ui, {n}, tô flutuando de amor! Segura meu pé, que o teto é baixo!",
+             "{n}, fiquei tão leve que levantei voo sem trenó! Alguém me puxa!"],
+    "tiktok": ["Agora eu sou influenciador, {n}! Olha a dancinha!", "Dancinha para {n}! As renas estão filmando para rir depois."],
+    "oculos": ["Modo praia, {n}! Cadê minha água de coco? Alguém passa protetor na barba!"],
+    "corgi": ["Au, au! {n}, ele me ensinou a pular! Senta, Noel! Dá a patinha, Noel!"],
+    "galaxia": ["Acabou a gravidade, {n}! Socorro, tô virando cambalhota no espaço!"],
+    "carro": ["Vrum, vrum! Sai da frente, {n}! Vrum! Eu nunca tirei carteira de carro!"],
+    "leao": ["Um le, le, leão, {n}! Eu não tô com medo! É a barba que treme sozinha!"],
+    "universo": ["{n} me deu o universo! Tô crescendo! Tô gigante! Agora não passo nem na porta!"],
     "pequeno": ["Obrigado, {n}! Anotei na lista dos bonzinhos.", "{n}, valeu! Isso conta ponto para dezembro.",
                 "Olha, {n} lembrou do velhinho! Obrigado!"],
     "medio": ["{n}, que capricho! Os duendes pararam a pausa do café para aplaudir.", "Obrigado, {n}! Até a rena mais mal-humorada sorriu."],
@@ -149,9 +155,35 @@ FALAS = {
 FALAS = {k: [filtro.soltar(x) for x in v] for k, v in FALAS.items()}
 
 
+def _corpo(jeito, seg=8):
+    return {"nome": "corpo", "jeito": jeito, "seg": seg}
+
+
+# presente -> (falas, emoção, ações). O que está em MENU aparece na tela: só entra ali o que ele faz mesmo.
+_FAZ = {
+    "rosa": ("rosa", "carinhoso", [{"nome": "rosa", "q": 1}, _corpo("espirra", 4)]),
+    "tiktok": ("tiktok", "alegre", ["gesto:dancar"]),
+    "coracao": ("coracao", "carinhoso", [{"nome": "coracoes"}, _corpo("derrete")]), "heartme": ("coracao", "carinhoso", [{"nome": "coracoes"}, _corpo("derrete")]),
+    "perfume": ("perfume", "surpreso", [_corpo("tonto")]),
+    "rosquinha": ("rosquinha", "riso", [_corpo("engorda", 10)]),
+    "bone": ("chapeu", "alegre", [_corpo("duende", 10)]), "bigode": ("chapeu", "alegre", [_corpo("duende", 10)]),
+    "confete": ("danca", "alegre", ["gesto:dancar", {"nome": "confete"}, _corpo("discoteca", 9)]),
+    "maos": ("maos", "carinhoso", [{"nome": "coracoes"}, _corpo("flutua")]),
+    "oculos": ("oculos", "alegre", ["presente:oculos sol:Modo praia", "gesto:dancar"]),
+    "corgi": ("corgi", "riso", ["presente:cachorrinho:Novo ajudante", _corpo("pula")]),
+    "galaxia": ("galaxia", "surpreso", [{"nome": "galaxia"}, _corpo("cambalhota", 9), {"nome": "confete"}]),
+    "carro": ("carro", "surpreso", [_corpo("acelera"), {"nome": "confete"}]),
+    "leao": ("leao", "surpreso", [_corpo("treme", 9), {"nome": "confete"}]),
+    "universo": ("universo", "surpreso", [{"nome": "universo"}, _corpo("gigante", 12), {"nome": "confete"}]),
+}
+MENU = [("rosa", "🌹", "Rosa", "espirra e devolve"), ("coracao", "🫰", "Coração", "derrete todo"), ("perfume", "🧴", "Perfume", "fica tonto"),
+        ("rosquinha", "🍩", "Rosquinha", "engorda na hora"), ("bone", "🧢", "Boné", "vira duende"), ("confete", "🎉", "Confete", "cai na dança"),
+        ("maos", "🫶", "Mãos de coração", "sai voando"), ("oculos", "🕶️", "Óculos", "modo praia"), ("corgi", "🐶", "Corgi", "pula igual cachorro"),
+        ("galaxia", "🌌", "Galáxia", "perde a gravidade"), ("leao", "🦁", "Leão", "treme de medo"), ("universo", "🪐", "Universo", "vira gigante")]
+
+
 def reacao(rajadas, sorteio):
     """-> {"falas": [(texto, emoção, ações)], "cartaz": texto para a tela}. As ações novas vão como dicionário."""
-    A = lambda nome, **k: {"nome": nome, **k}                                                    # noqa: E731
     if len(rajadas) > 1:
         nomes = list(OrderedDict.fromkeys(r["nome"] for r in rajadas))
         conhecidos = [n for n in nomes if n != filtro.ANONIMO]
@@ -159,27 +191,20 @@ def reacao(rajadas, sorteio):
         texto = ns[0] if len(ns) == 1 else ", ".join(ns[:-1]) + " e " + ns[-1]
         if len(nomes) > len(ns) and conhecidos:
             texto += " e companhia"
-        acoes = ["gesto:comemorar"] + ([A("rosa", q=1)] if any(r["k"] == "rosa" for r in rajadas) else [A("coracoes")])
-        cartaz = " + ".join(f"{CATALOGO[r['k']][0] if r['k'] else 'presente'} x{r['q']}" for r in rajadas[:3])
+        k = rajadas[0]["k"]
+        acoes = list(_FAZ[k][2]) if k in _FAZ else ["gesto:comemorar", {"nome": "coracoes"}]
+        cartaz = f"{CATALOGO[k][0] if k else 'presente'} x{sum(r['q'] for r in rajadas)}"
         return {"falas": [(sorteio("p_grupo", FALAS["grupo"]).format(ns=texto), "alegre", acoes)], "cartaz": cartaz, "quem": texto}
     r = rajadas[0]
     k, q, v, nome = r["k"], r["q"], r["valor"], r["nome"]
-    grupo, emocao, acoes = {
-        "rosa": ("rosa1" if q == 1 else "rosas", "carinhoso", [A("rosa", q=min(q, 12))]),
-        "coracao": ("coracao", "carinhoso", [A("coracoes")]), "heartme": ("coracao", "carinhoso", [A("coracoes")]),
-        "perfume": ("perfume", "surpreso", ["presente:perfume:Perfume"]), "rosquinha": ("rosquinha", "riso", ["gesto:rir"]),
-        "bone": ("chapeu", "alegre", ["gesto:comemorar"]), "bigode": ("chapeu", "alegre", ["gesto:comemorar"]),
-        "confete": ("danca", "alegre", ["gesto:dancar", A("confete")]), "maos": ("danca", "carinhoso", ["gesto:dancar", A("coracoes")]),
-        "oculos": ("oculos", "alegre", ["presente:oculos sol:Modo praia"]), "corgi": ("corgi", "surpreso", ["presente:cachorrinho:Novo ajudante"]),
-        "galaxia": ("galaxia", "surpreso", [A("galaxia"), "neve:on", A("confete")]),
-        "carro": ("carro", "surpreso", ["presente:carro esportivo:Trenó novo", A("confete")]),
-        "leao": ("leao", "surpreso", ["gesto:comemorar", "neve:on", A("confete")]),
-        "universo": ("universo", "surpreso", [A("universo"), "neve:on", A("confete")]),
-    }.get(k) or (("pequeno", "alegre", ["gesto:acenar"]) if v < 99 else ("medio", "alegre", ["gesto:comemorar"]) if v < GRANDE else
-                 ("grande", "alegre", ["gesto:dancar", A("confete")]) if v < 5000 else ("enorme", "surpreso", ["neve:on", "gesto:dancar", A("confete")]))
+    grupo, emocao, acoes = _FAZ.get(k) or (("pequeno", "alegre", ["gesto:acenar"]) if v < 99 else ("medio", "alegre", ["gesto:comemorar"]) if v < GRANDE else
+                                           ("grande", "alegre", ["gesto:dancar", {"nome": "confete"}]) if v < 5000 else ("enorme", "surpreso", [_corpo("gigante", 10), {"nome": "confete"}]))
+    acoes = [dict(a) if isinstance(a, dict) else a for a in acoes]
+    if k == "rosa":
+        grupo, acoes[0]["q"] = "rosa1" if q == 1 else "rosas", min(q, 12)
     # Muitos presentes baratos somando bastante também ganham festa.
     if v >= GRANDE and k in ("rosa", "coracao", "heartme", "perfume", "rosquinha", "tiktok", "gg"):
-        acoes = [*acoes[:1], "gesto:dancar", A("confete")]
+        acoes = [*acoes, "gesto:dancar", {"nome": "confete"}]
     x = contado(k, q) if k else ""
     falas = [(filtro.frase(sorteio("p_" + grupo, FALAS[grupo]), nome, x=x), emocao, acoes)]
     if v >= 5000:

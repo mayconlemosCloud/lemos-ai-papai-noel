@@ -77,6 +77,14 @@ p.entrar("l", "Leo", "Lion"); g = p.proxima(); ve("leão vem primeiro e sozinho"
 ve("pequenos vão juntos", len(p.proxima()) == 3)
 ve("números", [pr.extenso(n, True) for n in (1, 2, 21, 100, 250, 1000, 1200, 2002)] == ["uma", "duas", "vinte e uma", "cem", "duzentas e cinquenta", "mil", "mil e duzentas", "duas mil e duas"], [pr.extenso(n, True) for n in (1, 2, 21, 100, 250, 1000, 1200, 2002)])
 
+# a lista da tela só mostra o que acontece mesmo
+js = (Path(sac.__file__).resolve().parents[1] / "web" / "js" / "live.js").read_text(encoding="utf-8")
+for k, _, nome, _ in pr.MENU:
+    a = [x for f in pr.reacao([{"uid": "1", "k": k, "q": 1, "valor": pr.CATALOGO[k][3], "moedas": pr.CATALOGO[k][3], "nome": "Ana"}], cb.Sorteio())["falas"] for x in f[2]]
+    jeitos = [x["jeito"] for x in a if isinstance(x, dict) and x["nome"] == "corpo"]
+    ve(f"lista: {nome} faz a graça dele", (jeitos or k == "oculos") and all(f"\n  {j}: (" in js for j in jeitos), a)
+p2 = pr.Presentes(); p2.entrar("a", "Ana", "Doughnut"); p2.entrar("b", "Beto", "Cap"); p2.entrar("c", "Caio", "Doughnut")
+g1, g2 = p2.proxima(), p2.proxima(); ve("cada tipo de presente tem a sua vez", {r["k"] for r in g1} == {"rosquinha"} and len(g1) == 2 and {r["k"] for r in g2} == {"bone"}, (g1, g2))
 for k in ("rosa", "galaxia", "universo"):
     for q in (1, 12, 300):
         r = pr.reacao([{"uid": "1", "k": k, "q": q, "valor": q * pr.CATALOGO[k][3], "moedas": pr.CATALOGO[k][3], "nome": "Ana"}], cb.Sorteio())

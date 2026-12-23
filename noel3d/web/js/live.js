@@ -6,6 +6,12 @@ Object.assign(PALAVRAS, { 'realistic-christmas-stocking': 'meia meias', 'realist
 const $ = s => document.querySelector(s), espera = s => new Promise(r => setTimeout(r, s * 1000));
 $('#capa h1').innerHTML = 'SAC do<br>Papai Noel'; $('#capa p').textContent = 'Ele está de férias, mas atende.'; $('#comecar').textContent = 'Abrir o atendimento';
 document.body.insertAdjacentHTML('beforeend', '<canvas id="fx"></canvas><div id="sac"><div id="placa"><b>SAC do Papai Noel</b><span>Personagem com IA</span></div><div id="cartao"><b></b><span></span></div></div><div id="simula">SIMULAÇÃO</div>');
+const quedas = () => JSON.parse(sessionStorage.getItem('quedas') || '[]').filter(t => Date.now() - t < 6e5), voltar = sessionStorage.getItem('voltar') === '1'; sessionStorage.removeItem('voltar'); let caiu = false;
+function recarrega() { // faltou memória e o 3D caiu (tela branca): recarrega sozinho e volta ao ar
+  if (caiu) return; const q = quedas(); if (q.length >= 4) return; caiu = true; // caindo sem parar: não fica piscando na frente do público
+  sessionStorage.setItem('quedas', JSON.stringify([...q, Date.now()])); setTimeout(() => { if (voltar || document.body.classList.contains('ativo')) sessionStorage.setItem('voltar', '1'); location.reload(); }, 2500);
+}
+addEventListener('webglcontextlost', x => x.target.isConnected && recarrega(), true); // ligado antes de o palco carregar: a queda pode vir no carregamento
 while (!window.palco) await espera(.1);
 const palco = window.palco; palco.magia.luz.color.multiplyScalar(.3); // em pé o objeto fica perto dele: a luz estourava a roupa
 
@@ -97,23 +103,50 @@ setInterval(() => { // baixa depressa quando ele fala e volta devagar, para não
 }, 60);
 function musica(m) { if ('ligada' in m) fundo.ligada = m.ligada; if ('volume' in m) fundo.volume = Math.max(0, Math.min(100, m.volume)); if (m.proxima && fundo.ligada) proxima(); }
 
+// ---------- palhaçadas com o corpo: o presente vira cena ----------
+const CORPO = { // k = força de 0 a 1 (entra e sai macio), t = segundos; m = modelo do Noel dentro do grupo, que continua andando normalmente
+  espirra: (m, k, t) => { const a = Math.max(0, Math.sin((t - .9) * 3.4)) ** 6 * k; m.rotation.x = .42 * a; m.position.y = .1 * a; },
+  derrete: (m, k) => { const w = Math.sin(performance.now() / 170) * .03 * k; m.scale.set(1 + .42 * k + w, 1 - .52 * k, 1 + .42 * k - w); },
+  tonto: (m, k, t) => { m.rotation.y = t * 4.6 * k; m.rotation.z = Math.sin(t * 3) * .16 * k; },
+  engorda: (m, k, t) => { const w = Math.sin(t * 7) * .025 * k; m.scale.set(1 + .58 * k + w, 1 - .05 * k, 1 + .5 * k + w); },
+  duende: (m, k, t) => { m.scale.setScalar(1 - .5 * k); m.position.y = Math.abs(Math.sin(t * 5)) * .1 * k; },
+  discoteca: (m, k, t) => { m.rotation.y = Math.sin(t * 5) * .5 * k; m.position.y = Math.abs(Math.sin(t * 5)) * .07 * k; },
+  flutua: (m, k, t) => { m.position.y = (.3 + Math.sin(t * 2) * .07) * k; m.rotation.z = Math.sin(t * 1.4) * .14 * k; },
+  pula: (m, k, t) => { const p = Math.abs(Math.sin(t * 4.6)); m.position.y = p * .28 * k; m.scale.set(1 + (.5 - p) * .12 * k, 1 - (.5 - p) * .16 * k, 1 + (.5 - p) * .12 * k); },
+  cambalhota: (m, k, t, d) => { const v = Math.min(1, Math.max(0, (t - 1.2) / (d - 2.6))); m.rotation.z = v * v * (3 - 2 * v) * Math.PI * 4; const r = m.rotation.z; m.position.x = Math.sin(r) * .85; m.position.y = .85 - Math.cos(r) * .85 + .22 * k; },
+  acelera: (m, k, t) => { m.position.x = Math.sin(t * 5) * .3 * k; m.rotation.z = -Math.cos(t * 5) * .16 * k; m.position.z = Math.sin(t * 38) * .008 * k; },
+  treme: (m, k, t) => { m.scale.setScalar(1 - .24 * k); m.position.x = Math.sin(t * 47) * .017 * k; m.rotation.z = Math.sin(t * 39) * .016 * k; },
+  gigante: (m, k, t) => { m.scale.setScalar(1 + .34 * k + Math.sin(t * 3) * .012 * k); },
+};
+let vez = 0; function corpo(jeito, seg = 8) {
+  const faz = CORPO[jeito], m = palco.noel.modelo; if (!faz) return; const v = ++vez, ini = performance.now(), zera = () => { m.scale.setScalar(1); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); };
+  document.body.classList.add('graca'); setTimeout(() => v === vez && document.body.classList.remove('graca'), seg * 1000); // a lista sai da frente enquanto ele faz graça
+  if (jeito === 'duende') { cor('gorro', '#1f7a3a'); cor('luvas', '#1f7a3a'); setTimeout(() => { cor('gorro', ''); cor('luvas', ''); }, seg * 1000); }
+  if (jeito === 'discoteca') for (let i = 0; i < seg - 1; i++) setTimeout(() => v === vez && cor('gorro', CORES[i % CORES.length]), i * 1000); if (jeito === 'discoteca') setTimeout(() => cor('gorro', ''), seg * 1000);
+  const passo = () => { if (v !== vez) return; const t = (performance.now() - ini) / 1000; zera(); if (t >= seg) return; const x = Math.min(1, t / .7, (seg - t) / .7); faz(m, x * x * (3 - 2 * x), t, seg); requestAnimationFrame(passo); }; passo();
+}
+
+// ---------- lista do que cada presente causa: seis por vez, trocando ----------
+document.body.insertAdjacentHTML('beforeend', '<div id="menup"></div>'); const menu = { itens: [], pag: 0 };
+function mostraMenu() {
+  const c = $('#menup'), n = Math.ceil(menu.itens.length / 6); c.classList.remove('on'); if (!n) return;
+  setTimeout(() => { if (!menu.itens.length) return; c.replaceChildren(...menu.itens.slice(menu.pag * 6, menu.pag * 6 + 6).map(([icone, nome, faz]) => { const d = document.createElement('div'); for (const [t, x] of [['i', icone], ['b', nome], ['span', faz]]) { const e = document.createElement(t); e.textContent = x; d.append(e); } return d; })); menu.pag = (menu.pag + 1) % n; c.classList.toggle('on', document.body.classList.contains('ativo')); }, 480);
+}
+setInterval(mostraMenu, 10000);
+
 // ---------- cartão e comandos do motor ----------
 let some; function atende(a) {
   const c = $('#cartao'); clearTimeout(some); if (!a) { c.classList.remove('on'); return; }
   c.className = a.tipo + (a.festa ? ' festa' : ''); c.querySelector('b').textContent = a.tipo === 'presente' ? (a.quem ? `Obrigado, ${a.quem}!` : 'Obrigado!') : `${a.quem} perguntou ao SAC`; if (a.tipo === 'comentario' && !/\?\s*$/.test(a.texto)) c.querySelector('b').textContent = `${a.quem} disse`;
   c.querySelector('span').textContent = a.texto; void c.offsetWidth; c.classList.add('on'); some = setTimeout(() => c.classList.remove('on'), 16000);
 }
-export function agir(a) { if (a?.nome === 'cor') return cor(a.peca, a.tom); if (a?.nome === 'rosa') rosa(a.q); else if (ceus[a?.nome]) ceu(a.nome); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
+export function agir(a) { if (a?.nome === 'cor') return cor(a.peca, a.tom); if (a?.nome === 'corpo') return corpo(a.jeito, a.seg); if (a?.nome === 'rosa') rosa(a.q); else if (ceus[a?.nome]) ceu(a.nome); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
 addEventListener('live', e => {
-  const d = e.detail; if (d.acao) agir(d.acao); if (d.musica) musica(d.musica); if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
+  const d = e.detail; if (d.acao) agir(d.acao); if (d.musica) musica(d.musica); if (d.menu) { menu.itens = d.menu; menu.pag = 0; setTimeout(mostraMenu, 300); } if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
   if (d.comecar) $('#comecar').click(); if ('pausar' in d) palco.pausar(d.pausar); if (d.cortar) { palco.pausar(true); setTimeout(() => palco.pausar(false), 120); }
 });
 // Faltou memória e a placa de vídeo derrubou o 3D: recarrega a página (a janela é a mesma, o LIVE Studio não perde a fonte) e volta ao ar sozinho.
-const quedas = () => JSON.parse(sessionStorage.getItem('quedas') || '[]').filter(t => Date.now() - t < 6e5), voltar = sessionStorage.getItem('voltar') === '1'; sessionStorage.removeItem('voltar');
-addEventListener('webglcontextlost', x => {
-  if (!x.target.isConnected || fundo.caiu) return; const q = quedas(); if (q.length >= 4) return; fundo.caiu = true; // caindo sem parar: não fica piscando na frente do público
-  sessionStorage.setItem('quedas', JSON.stringify([...q, Date.now()])); if (document.body.classList.contains('ativo')) sessionStorage.setItem('voltar', '1'); setTimeout(() => location.reload(), 2500);
-}, true);
 if (voltar || new URLSearchParams(location.search).has('auto')) { while (!document.body.classList.contains('pronto')) await espera(.1); $('#comecar').click(); }
 setInterval(() => { if (!palco.magia.quer) $('#rotulo').classList.remove('on'); }, 300); // ele saiu de perto do objeto: a etiqueta sai junto
-window.live = { fundo, proxima, agir, atende, rosa, confete, coracoes };
+for (const c of document.querySelectorAll('canvas:not(#fx)')) if (!c.closest('#espelho') && c.getContext('webgl2')?.isContextLost()) recarrega(); // caiu antes de dar para ouvir
+window.live = { corpo, menu, fundo, proxima, agir, atende, rosa, confete, coracoes };

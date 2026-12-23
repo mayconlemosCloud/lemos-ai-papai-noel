@@ -25,6 +25,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:9px 0;border-top:1px solid var(
 <form class="linha" id="fdizer"><input id="dizer" maxlength="220" aria-label="Frase para o Noel falar" placeholder="Escreva e ele fala"><button class="forte">Falar</button></form>
 <form class="linha" id="ftema"><input id="tema" maxlength="160" aria-label="Tema da live" placeholder="Tema: ex. presentes estranhos"><button>Usar tema</button></form>
 <p class="vazio" id="temaatual"></p><div class="botoes" id="acoes" style="margin-top:10px"></div></section>
+<section><h2>Lista de presentes na tela</h2><label><input type="checkbox" id="vermenu"> Mostrar o que cada presente faz</label><p class="vazio" style="margin-top:8px">O TikTok restringe oferecer ação em troca de presente. Se vier aviso ou punição, desligue aqui: ele continua reagindo igual.</p></section>
 <section><h2>Música de fundo <em>baixa sozinha quando ele fala</em></h2><label><input type="checkbox" id="musliga"> Tocar música de Natal</label>
 <label for="musvol">Volume <input type="range" id="musvol" min="0" max="100" step="5" style="flex:1;width:auto;height:auto;padding:0"></label><button id="musprox">Próxima música</button>
 <p class="vazio" style="margin-top:10px">Copie para a descrição da live: Músicas de Kevin MacLeod (incompetech.com), licença CC BY 4.0.</p></section>
@@ -41,11 +42,12 @@ const el = (t, x, c) => { const n = document.createElement(t); if (x != null) n.
 const bot = (x, f, c) => { const b = el('button', x, c); b.type = 'button'; b.onclick = f; return b; };
 const CENAS = { vazia: 'Live vazia', normal: 'Tranquila', cheia: 'Cheia', ofensas: 'Ofensas', rajada: 'Rajadas', caros: 'Presentes caros' };
 for (const [k, n] of Object.entries(CENAS)) { const b = bot(n, () => manda('simular', { cena: e.cena_sim === k ? null : k })); b.dataset.c = k; $('#cenas').append(b); }
-for (const [n, p, v] of [['1 rosa', 'Rose', 1], ['50 rosas', 'Rose', 50], ['Coração', 'Finger Heart', 1], ['Rosquinha', 'Doughnut', 1], ['Confete', 'Confetti', 1], ['Galáxia', 'Galaxy', 1], ['Leão', 'Lion', 1], ['Universo', 'TikTok Universe', 1]]) $('#pres').append(bot(n, () => manda('presente_teste', { presente: p, vezes: v })));
+for (const [n, p, v] of [['1 rosa', 'Rose', 1], ['50 rosas', 'Rose', 50], ['Coração', 'Finger Heart', 1], ['Perfume', 'Perfume', 1], ['Rosquinha', 'Doughnut', 1], ['Boné', 'Cap', 1], ['Confete', 'Confetti', 1], ['Mãos de coração', 'Hand Hearts', 1], ['Óculos', 'Sunglasses', 1], ['Corgi', 'Corgi', 1], ['Galáxia', 'Galaxy', 1], ['Carro', 'Sports Car', 1], ['Leão', 'Lion', 1], ['Universo', 'TikTok Universe', 1]]) $('#pres').append(bot(n, () => manda('presente_teste', { presente: p, vezes: v })));
 for (const [n, a] of [['Dançar', 'gesto:dancar'], ['Acenar', 'gesto:acenar'], ['Rir', 'gesto:rir'], ['Ver as renas', 'ir:renas'], ['Sentar', 'ir:poltrona'], ['Centro', 'ir:centro'], ['Neve', 'neve:on'], ['Parar a neve', 'neve:off'], ['Gorro azul', 'cor:gorro:azul'], ['Luvas verdes', 'cor:luvas:verde'], ['Cor original', 'cor:gorro:vermelho'], ['Mostrar meia', 'presente:meia:Item mais devolvido']]) $('#acoes').append(bot(n, () => manda('acao', { acao: a })));
 document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => manda(b.dataset.f));
 $('#comecar').onclick = () => manda('comecar'); $('#pulafala').onclick = () => manda('pular_fala'); $('#calar').onclick = () => manda(e.modo === 'pausado' ? 'continuar' : 'calar');
 $('#musliga').onchange = x => manda('musica', { ligada: x.target.checked }); $('#musvol').onchange = x => manda('musica', { volume: +x.target.value }); $('#musprox').onclick = () => manda('musica', { proxima: true });
+$('#vermenu').onchange = x => manda('menu', { ver: x.target.checked });
 $('#usaia').onchange = x => manda('ia', { usar: x.target.checked });
 const form = (f, i, fazer, limpa) => $(f).onsubmit = x => { x.preventDefault(); manda(fazer, { texto: $(i).value }); if (limpa) $(i).value = ''; }; $('#fsorteio').onsubmit = x => { x.preventDefault(); manda('sortear', { minutos: $('#minutos').value }); }; form('#fdizer', '#dizer', 'dizer', 1); form('#ftema', '#tema', 'tema');
 $('#ttnome').value = localStorage.getItem('ttnome') || ''; $('#ftt').onsubmit = x => { x.preventDefault(); if (e.tiktok?.nome) return manda('tiktok', { ligar: false }); const nome = $('#ttnome').value.trim(); if (nome) { localStorage.setItem('ttnome', nome); manda('tiktok', { ligar: true, nome }); } };
@@ -66,6 +68,7 @@ function mostra(x) {
   $('#musliga').checked = x.musica.ligada; $('#musprox').disabled = !x.musica.ligada; if (document.activeElement !== $('#musvol')) $('#musvol').value = x.musica.volume;
   const tt = x.tiktok || {}; $('#ttestado').textContent = { ligado: 'conectada', tentando: 'procurando', esperando: 'esperando' }[tt.estado] || 'desligada'; $('#ttligar').textContent = tt.nome ? 'Desconectar' : 'Conectar'; $('#ttnome').disabled = !!tt.nome;
   $('#tttexto').textContent = tt.nome ? `@${tt.nome}: ${tt.texto}${tt.estado === 'ligado' ? ` · ${tt.lidos} avisos recebidos` : ''}` : tt.texto || 'Desligada: ele ainda não vê o público de verdade.'; document.querySelectorAll('#cenas button, #pres button, #fteste button').forEach(b => b.disabled = !!tt.nome);
+  $('#vermenu').checked = !!x.menu;
   $('#temaatual').textContent = x.tema ? `Tema em uso: ${x.tema} (só a IA segue)` : 'Sem tema definido.';
   const i = x.ia; $('#iaconta').textContent = i.conectada ? 'Conectada' : 'Ninguém entrou'; $('#iacota').textContent = i.cota == null ? 'Sem leitura' : `${Math.round(i.cota)}% (para em ${i.limite}%)`; $('#iahora').textContent = i.ultima_hora; $('#iamin').textContent = i.por_minuto ? `${i.por_minuto} por minuto`.replace('.', ',') : 'Desligada'; $('#usaia').checked = i.usar; $('#entrar').hidden = i.conectada;
   $('#iatok').textContent = i.tokens.respostas ? `${i.tokens.respostas} respostas, ${(i.tokens.entrada + i.tokens.saida).toLocaleString('pt-BR')} tokens` : 'Nada';

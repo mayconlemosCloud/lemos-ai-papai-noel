@@ -5,8 +5,11 @@ body.ativo{cursor:none}
 #capa h1{font-size:13vw}#capa p{font-size:4.2vw}#comecar{font-size:5vw}
 #carga{left:20vw;width:60vw;bottom:33vh}
 #aviso{display:none}
+#legenda{display:none!important}/* o dono preferiu sem legenda */
+#menup{position:fixed;z-index:2;left:4vw;right:4vw;bottom:34vh;display:grid;grid-template-columns:1fr 1fr;gap:.9vw 1.6vw;opacity:0;transition:opacity .45s;font:600 clamp(11px,2.75vw,31px)/1.2 "Segoe UI",sans-serif;color:#fff}#menup.on{opacity:1}body.graca #menup{opacity:0}
+#menup div{background:rgba(6,10,20,.74);border-radius:10px;padding:.38em .55em;display:grid;grid-template-columns:auto 1fr;column-gap:.5em;align-items:center}#menup i{font-style:normal;font-size:1.65em;grid-row:span 2;line-height:1}#menup b{color:#ffd98a}#menup span{font-size:.94em}
 #legenda{left:6vw;right:6vw;top:auto;bottom:35vh;transform:none;max-width:none;padding:.5em .7em;border-radius:14px;background:rgba(6,10,20,.72);font-family:"Segoe UI",sans-serif;font-weight:600;font-size:clamp(17px,4.5vw,50px);line-height:1.28;text-shadow:none}
-#rotulo{top:auto;bottom:calc(35vh + 24vw);left:6vw;right:6vw;transform:translateY(-10px);text-align:right;font-size:clamp(17px,4.4vw,48px)}#rotulo.on{transform:none}
+#rotulo{top:auto;bottom:calc(34vh + 32vw);left:6vw;right:6vw;transform:translateY(-10px);text-align:right;font-size:clamp(17px,4.4vw,48px)}#rotulo.on{transform:none}
 #sac{position:fixed;z-index:3;left:4vw;right:4vw;top:5vh;display:grid;gap:1.4vw;opacity:0;transition:opacity .5s;font-family:"Segoe UI",sans-serif}body.ativo #sac{opacity:1}
 #placa{display:flex;justify-content:space-between;align-items:center;gap:3vw;font-size:clamp(12px,3vw,34px);font-weight:700}
 #placa b{background:#b3202a;color:#fff;padding:.35em .8em;border-radius:8px;font-size:1.25em}

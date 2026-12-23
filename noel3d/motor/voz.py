@@ -5,6 +5,7 @@ por dentro. Uma cópia do arquivo em motor/lib recebe só a declaração de mais
 saída (alguns bytes no fim, pela regra de mesclagem do protobuf). Os pesos são os
 mesmos e o áudio sai idêntico; o teste motor_voz.py confere amostra por amostra.
 """
+import gc
 import hashlib
 import io
 import os
@@ -220,6 +221,8 @@ class Voz:
                 self.querer, self._k = "cpu", None
                 audio = None
         if audio is None:
+            k = None
+            gc.collect()                       # solta a memória da placa antes de carregar na CPU
             return self.sintetizar(texto)
         sr = 24000
         if tempos:
