@@ -218,19 +218,29 @@ function quadro(agora) {
   const bruto = (agora - ant) / 1000, justo = naTv || calmo ? Math.max(.0167, bruto - .0167) : bruto, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = ++par_ % NIVEIS[nivel][4] === 0; // sombra só de vez em quando
   webcamNaTv(dt); comp.render(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
   if (segundos >= 5) { const med = k => custo.map(x => x[k]).sort((a, b) => a - b)[custo.length >> 1]; reg('fluidez', { qps: custo.length / segundos, pior_ms: pior * 1000, engasgos, conta_ms: med(0), desenho_cpu_ms: med(1), nitidez_pct: 100 * escala / cheia(), memoria_mb: performance.memory?.usedJSHeapSize / 1048576, ...situacao() }); if (camPerm && espelho) { const c = espelho.metricas(); delete c.modelos; reg('camera_uso', c); } custo.length = 0; segundos = pior = engasgos = 0; }
-  if (!par.has('teste') && !par.has('escala') && !par.has('nivel')) vigia(justo);
+  if (!par.has('teste') && !par.has('escala') && !par.has('nivel')) vigia(justo, bruto);
   quadros.push(justo); if (quadros.length >= 90) { const m = quadros.slice().sort((a, b) => a - b); medidas.fps = +(quadros.length / quadros.reduce((a, b) => a + b)).toFixed(1); medidas.ms = +(m[45] * 1000).toFixed(1); medidas.p95 = +(m[85] * 1000).toFixed(1); medidas.escala = escala; quadros = []; if (!nivel && !par.has('teste') && !par.has('escala')) { // só cede nitidez se a lentidão durar, e nunca abaixo do piso
     const c = cheia(); lento = medidas.fps < 38 ? lento + 1 : 0; if (lento >= 3 && escala > c * PISO) { escala = Math.max(c * PISO, escala * .93); tamanho(); lento = ajuste = 0; } else if (medidas.fps > 55 && escala < c && ++ajuste > 3) { escala = Math.min(c, escala * 1.06); tamanho(); ajuste = 0; } } }
 }
-// a cada ~1,5 s: muito lento desce na hora; um pouco lento, só se repetir. Volta a subir devagar, e cada vez com mais cautela.
+// a cada ~1,5 s olha a fluidez. Toda troca de qualidade é um teste: baixar só fica se acelerar de verdade; subir só fica se não pesar.
+// Assim o aparelho não perde nitidez à toa quando o que segura é outra coisa (câmera, reconhecimento, carga).
 // aparelho fraco que não segura 60: fica em 30 firmes, que esquenta menos, antes de perder nitidez
-let jan = [], fraco = 0, folga = 0, cautela = 4, subiu = false, calmo = false;
-function vigia(b) {
-  if (b > 1) { jan = []; return; } // aba escondida ou carregando
-  jan.push(b); const s = jan.reduce((x, y) => x + y); if (s < 1.5 || jan.length < 8) return; const f = 1 / jan.sort((x, y) => x - y)[jan.length >> 1]; jan = [];
+let jan = [], cru = 0, fraco = 0, folga = 0, calmo = false, prova = null, pausaDesce = 0, pausaSobe = 20, esperaDesce = 40, esperaSobe = 40;
+function vigia(b, real = b) {
+  if (real > 1) { jan = []; cru = 0; return; } // aba escondida ou carregando
+  jan.push(b); cru += real; const s = jan.reduce((x, y) => x + y); if (s < 1.5 || jan.length < 8) return;
+  const f = 1 / jan.sort((x, y) => x - y)[jan.length >> 1], q = jan.length / cru; jan = []; cru = 0; pausaDesce--; pausaSobe--;
+  if (prova) {
+    if (prova.pula-- > 0) return; prova.q.push(q); if (prova.q.length < 3) return;
+    const depois = prova.q.sort((x, y) => x - y)[1], desceu = nivel > prova.de, fica = depois >= prova.antes * (desceu ? 1.12 : .9);
+    reg('nivel_prova', { de: prova.de, para: nivel, antes: prova.antes, depois, fica });
+    if (!fica) { mudaNivel(prova.de); if (desceu) { pausaDesce = esperaDesce; esperaDesce = Math.min(640, esperaDesce * 2); } else { pausaSobe = esperaSobe; esperaSobe = Math.min(640, esperaSobe * 2); } } else if (desceu) pausaSobe = esperaSobe; else pausaDesce = 4;
+    prova = null; fraco = folga = 0; return;
+  }
   if (FRACO && !calmo && !naTv && f < 50 && (f < 38 || ++fraco >= 2)) { calmo = true; fraco = folga = 0; reg('trinta', { fps: f, nivel }); return; }
-  fraco = f < 38 ? fraco + 1 : f < 50 && FRACO && !calmo ? fraco : 0; folga = f > 56 ? folga + 1 : 0; const n = f < 14 ? nivel + 2 : f < 28 || fraco >= 2 ? nivel + 1 : folga >= cautela && nivel > TOPO ? nivel - 1 : nivel;
-  if (n < 0 || n === nivel || n > nivel && nivel === NIVEIS.length - 1) return; if (n > nivel && subiu && cautela < 160) cautela *= 3; subiu = n < nivel; reg('nivel', { de: nivel, para: Math.min(n, NIVEIS.length - 1), fps: f }); mudaNivel(n); fraco = folga = 0;
+  fraco = f < 38 ? fraco + 1 : f < 50 && FRACO && !calmo ? fraco : 0; folga = f > 56 ? folga + 1 : 0;
+  let n = nivel; if (pausaDesce <= 0 && (f < 28 || fraco >= 2)) n = Math.min(NIVEIS.length - 1, nivel + (f < 14 ? 2 : 1)); if (n === nivel && nivel > TOPO && pausaSobe <= 0 && (folga >= 4 || pausaDesce > 0 || nivel === NIVEIS.length - 1)) n = nivel - 1;
+  if (n === nivel) return; prova = { de: nivel, antes: q, pula: 1, q: [] }; reg('nivel', { de: nivel, para: n, fps: q }); mudaNivel(n);
 }
 function passo(dt) { t += dt; for (const f of amb.tempo) f(t); noel.update(dt); magia.update(dt, t); fa.update(dt); moveCamera(dt); luzes(dt); fim.uniforms.t.value = t % 10; fim.uniforms.preto.value *= Math.exp(-1.6 * dt); for (const p of amb.pontos) p.material.uniforms.alt.value = tela()[1] * escala; }
 mudaNivel(par.has('nivel') ? +par.get('nivel') : TOPO);

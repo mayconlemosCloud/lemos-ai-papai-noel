@@ -165,3 +165,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Medido a 1280x720: sala inteira de 1.162 para 408 mil triângulos, sombra de 974 para 199 mil. Fotos em 7 enquadramentos: semelhança (SSIM) de 0,992 ou mais.
 - Tela de celular (384x694 a 2,81) no chip AMD, nível 1, plano aberto: 25,0 -> 21,5 ms com sombra refeita. No celular real ainda não foi medido.
 - O que sobra nesse teste (18,9 ms sem refazer a sombra): sem luzes pontuais 13,7; sem cálculo de luz 7,6; sem transparentes 13,7; sem filtro anisotrópico 12,2; só efeitos finais 1,7. Próximo: luz do cenário parado já pronta na pintura, filtro das texturas e transparentes.
+
+## Celular: cortes, webcam, TV e regra de qualidade (23/12/2026, noite)
+- Webcam segue o formato real da câmera (em pé, deitada, quadrada), maior no celular, desenhada só no tamanho exibido; a foto continua em 1600. Conferido com câmera simulada; falta o celular real.
+- TV: a webcam vai dentro da imagem enviada (`webcamNaTv` em `palco.js`). Painel da TV no celular explica como espelhar a tela; o Chrome do Android não oferece lista de TVs a sites comuns. Falta TV real.
+- **Correção de medida anterior:** as luzes pontuais NÃO são o maior peso. Medindo com liga/desliga alternado, tirá-las por completo rende no máximo 0,4 ms. `luzes.js` não deu ganho e foi apagado. O custo do desenho está espalhado (tudo cinza 14,4 -> 6,2 ms), sem um vilão único. Não vale assar luz.
+- Registro do celular real (Mali-G68): na nitidez mínima (48%) continuou em 20 a 22 qps com a câmera ligada; os modelos de rosto e mãos levaram 14 a 31 s para carregar e 120 a 300 ms por análise. Baixar a nitidez não resolvia.
+- `vigia()`: cada troca de nível virou teste. Baixar só fica se acelerar 12% ou mais; senão a nitidez volta. Aparelho fraco fica em 30 qps firmes antes de perder nitidez. Diário: `nivel_prova`, `trinta`.
