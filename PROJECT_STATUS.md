@@ -112,7 +112,7 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - IA: no máximo 1 resposta por minuto, para em 95% da cota; o resto são falas prontas. Falta testar com a IA real: precisa entrar com o ChatGPT pelo painel.
 - Risada: feita na voz do Noel; a gravação da festa não permite uso comercial.
 - Testes: `testes/testar_live.py` (regras) e `testes/live_navegador.py` (palco invisível, com fotos).
-- Falta: leitor dos comentários reais do TikTok (só com autorização), gasto real da IA, uma sessão longa.
+- Leitor do TikTok (TikTokLive 7.0.1, não oficial) instalado em `noel3d/live/.leitor`, versões em `leitor-requisitos.txt`. Ainda não ligado ao Noel nem testado numa live. Falta também: gasto real da IA, uma sessão longa.
 ## Presentes fora do catálogo: foto recortada na hora (23/12/2026)
 - `motor/imagens.py`: busca foto pronta (Wikipédia/Wikimedia; reforço: busca do Bing com filtro estrito), só aceita título com todas as palavras do pedido, recorta com o modelo ISNet local (`~/.rembg`, CPU, cerca de 200 MB). Não usa IA de conversa nem gera imagem.
 - Tela: `/foto-presente?q=`; objeto exato em 3D tem preferência; sem foto boa, modelo parecido ou caixa fechada.

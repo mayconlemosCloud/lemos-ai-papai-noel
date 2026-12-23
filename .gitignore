@@ -16,5 +16,6 @@ voz/santa/
 noel3d/.conta/
 # Live do TikTok: navegador próprio e falas prontas geradas
 noel3d/.perfil-live/
+noel3d/live/.leitor/
 noel3d/live/cache/
 noel3d/live/bloqueados.json
