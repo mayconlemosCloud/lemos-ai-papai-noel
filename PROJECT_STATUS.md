@@ -110,3 +110,12 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Medido sem placa de vídeo (4 threads, neste notebook): voz pm_santa 1,1 a 1,9 s por frase; Whisper small 3 a 8 s e base com erros: escuta teria de usar o reconhecimento do próprio navegador (não testado).
 - Celular: a tela se ajusta em pé (390x844, simulado no computador). Falta: "neste notebook" no texto, legenda atrás dos botões, desempenho, câmera e microfone em aparelho real.
 - Antes de publicar: o motor atende uma conversa por vez; separar por visitante, senha em /conversas, LGPD.
+
+## Modo servidor (23/12/2026, 15:20)
+- `python noel3d/motor/servidor.py --servidor --endereco NOME`: cada pessoa tem a sua sessão (cookie), com conversa, login, microfone e registros próprios (`motor/visitas.py`). Sem a opção, continua a versão da festa.
+- No navegador da pessoa: microfone (`web/js/microfone.js`), câmera, som, foto e vídeo baixado. Ao sair, a sessão e o login são apagados (5 min de espera).
+- Login do ChatGPT por código (`chatgptDeviceCode`, do próprio Codex). Testado até a página da OpenAI, que pede confirmação humana; falta uma pessoa concluir. O uso em site público depende das regras da OpenAI.
+- TV: botão no celular gera código de 6 números; a TV abre `/tv`. Voz e imagem na TV, microfone e espelho no celular. Testado com dois navegadores; falta TV real e Chromecast.
+- Testado simulando acesso de fora (dois navegadores limpos, nome `noel.teste`): duas conversas ao mesmo tempo, sem mistura. Falha vista: "Ana" virou "Renas" na escuta.
+- Sem placa de vídeo, aquecido, neste notebook: escuta small 2,0 a 2,5 s, base 0,65 a 0,8 s (erra mais); voz cerca de 1,25 s. Não precisa de placa para começar. A medição anterior (3 a 8 s) foi feita com o computador ocupado.
+- `/conversas` fica fechado no modo servidor. Falta: aviso de privacidade, limite de uso, empacotar para Linux.
