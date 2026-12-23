@@ -36,3 +36,12 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Tecla **G** (ou botão "Gravar ou parar", que aparece ao mexer o mouse) grava o palco + voz do Noel + microfone em MP4, em `Vídeos\Papai Noel`. Código: `noel3d/web/js/gravador.js` e rota `/gravacao` em `servidor.py`.
 - Motivo: a Barra de Jogos (Win+G) não captou o microfone nas gravações do usuário.
 - Medido em teste: 1920x1080, ~26 quadros/s no vídeo, palco a 60 qps (modo simulado, sem câmera); microfone real com sinal. Falta conferir a voz do usuário e com a câmera ligada.
+- Confirmado no vídeo do usuário (13:16): a voz dele e a do Noel estão gravadas (som transcrito).
+- Botão redondo de gravar no canto inferior direito. A gravação pega o som da página (Noel + música) e o microfone.
+- Tela cheia: o aviso do Chrome sobre opções de linha de comando tirava uma faixa; resolvido com `--test-type` em `iniciar.py`.
+
+## Música do YouTube (23/12/2026)
+- Ação `musica:<nome>` / `musica:parar`. Código: `motor/musica.py`, `motor/musicas.json` (11 músicas testadas uma a uma), `web/js/musica.js`.
+- Gravadoras bloqueiam vários vídeos fora do YouTube (erro 150): o palco pula e, no fim, toca outra de Natal.
+- Volume abaixa quando o Noel fala ou alguém começa a falar. Com música, ele só responde se ouvir "Noel" ou um pedido sobre a música.
+- Falta conferir: chamar o Noel por voz com a música alta e as caixas da TV.

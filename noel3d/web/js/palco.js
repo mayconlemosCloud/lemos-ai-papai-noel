@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
 import { Noel, ruido, espera } from './noel.js';
 import { montarCena, carregador, LUGARES, Faiscas } from './palco-cena.js';
@@ -60,7 +61,8 @@ function moveCamera(dt) {
 function luzes(dt) { const p = noel.grupo.position, { foco, contra, ench } = amb.luzes; const f = 1 - Math.exp(-4 * dt); foco.target.position.lerp(V(p.x + .2, .9, p.z), f); foco.position.lerp(V(p.x - 2.6, 3.9 - (p.x < 5 ? .75 : 0), p.z + 4.3), f); contra.target.position.lerp(V(p.x, 1.3, p.z), f); contra.position.lerp(V(p.x + 2.1, 2.9, p.z - 1.7), f); ench.position.lerp(V(p.x + 1.9, 1.5, p.z + 2.6), f); }
 
 // ---------- ações ----------
-let lugar = 'centro';
+let lugar = 'centro'; const vitrola = new Vitrola(m => enviar(m));
+setInterval(() => { if (vitrola.ativa && document.body.dataset.estado === 'ouvindo' && !noel.andando && !noel.sentado) noel.gesticula('dancar', 4); }, 7000);
 async function ir(d) {
   const L = LUGARES[d]; if (!L || (d === lugar && !noel.andando)) return; magia.guardar(); lugar = d; const p = noel.grupo.position, pts = [], faixa = 1.0;
   if (noel.sentado || Math.abs(p.z - faixa) > .5 && Math.abs(p.x - L.p[0]) > .9) pts.push([p.x + Math.sign(L.p[0] - p.x) * .25, faixa]); if (Math.abs(L.p[1] - faixa) > .5 && Math.abs(p.x - L.p[0]) > .9) pts.push([L.p[0] - Math.sign(L.p[0] - p.x) * .3, faixa]); pts.push(L.p);
@@ -82,6 +84,7 @@ async function agir(a) {
     case 'vestir': await modoEspelho(a.peca !== 'nenhuma'); return espelho?.vestir(a.peca, a.cor);
     case 'espelho': return modoEspelho(!!a.ligado);
     case 'neve': amb.neveDentro.visible = !!a.ligado; espelho?.neve?.(!!a.ligado); return;
+    case 'musica': return a.parar ? vitrola.parar() : void vitrola.tocar(a.busca);
     case 'foto': return foto();
   }
 }
@@ -108,6 +111,9 @@ async function gravar() {
     if (!iniciado) await iniciar(); await ctx.resume(); await gravador.comecar(); document.body.classList.add('gravando'); gravador.fim.then(() => document.body.classList.remove('gravando'));
   } catch (e) { document.body.classList.remove('gravando'); reg('gravacao_falhou', e); aviso('Não consegui gravar. ' + e.message); }
 }
+const botaoGravar = document.querySelector('#gravar');
+new MutationObserver(() => { botaoGravar.title = document.body.classList.contains('gravando') ? 'Parar e salvar' : 'Gravar'; botaoGravar.setAttribute('aria-label', botaoGravar.title); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+botaoGravar.addEventListener('click', e => { e.stopPropagation(); botaoGravar.blur(); if (botaoGravar.disabled) return; botaoGravar.disabled = true; gravar().finally(() => botaoGravar.disabled = false); });
 const fila = []; let tocando = null, geracao = 0;
 // O Windows pode ter prendido o navegador a um cabo de áudio virtual. Aqui o palco escolhe a saída física pelo nome:
 // a padrão do Windows (alto-falante ou TV), nunca um cabo. Não altera nenhuma configuração do Windows.
@@ -139,12 +145,13 @@ let ws; function enviar(m) { if (ws?.readyState !== 1) return false; ws.send(JSO
 ligarRegistro(enviar);
 function receber(m) {
   if (m.tipo === 'estado') { estado(m.valor); if (m.texto) aviso(m.texto); } else if (m.tipo === 'ouvido') { const o = $('#ouvido'); o.textContent = '“' + m.texto + '”'; o.classList.add('on'); clearTimeout(receber.o); receber.o = setTimeout(() => o.classList.remove('on'), 6000); }
+  else if (m.tipo === 'atencao') vitrola.atencao();
   else if (m.tipo === 'fala') { m.chegou = performance.now(); m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
 }
 function ligar() { if (par.has('solo')) return; ws = new WebSocket(`ws://${location.host}/ws`); ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); setTimeout(ligar, 1500); }; }
 let iniciado = false; async function iniciar() { if (iniciado) return; iniciado = true; reg('entrou_na_oficina'); if (!par.has('janela') && !par.has('solo') && innerHeight < screen.height - 2) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(e => reg('sem_tela_cheia', e)); document.body.classList.add('ativo'); ctx.resume(); plano('medio', 6); await escolherSaida(); enviar({ tipo: 'iniciar' }); if (!par.has('semcamera')) prepararEspelho(); }
 $('#comecar').onclick = iniciar;
-addEventListener('keydown', e => { if (e.key === 'Enter' && !iniciado) iniciar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && iniciado) { calar(); enviar({ tipo: document.body.dataset.estado === 'pausado' ? 'iniciar' : 'pausar' }); } else if (e.key.toLowerCase() === 'r' && iniciado) { calar(); enviar({ tipo: 'reiniciar' }); } else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
+addEventListener('keydown', e => { if (e.key === 'Enter' && !iniciado) iniciar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && iniciado) { calar(); enviar({ tipo: document.body.dataset.estado === 'pausado' ? 'iniciar' : 'pausar' }); } else if (e.key.toLowerCase() === 'r' && iniciado) { calar(); vitrola.parar(); enviar({ tipo: 'reiniciar' }); } else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
 document.querySelectorAll('[data-tecla]').forEach(b => b.onclick = () => dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.tecla })));
 
@@ -173,4 +180,4 @@ if (!par.has('semcamera') && !par.has('parado')) { const i = performance.now(); 
 carga(1); document.body.classList.add('pronto');
 { const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); r.domElement.addEventListener('webglcontextlost', () => reg('PROBLEMA', { oque: 'a placa de vídeo reiniciou' })); reg('tela_pronta', { carregou_s: performance.now() / 1000, placa: x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), janela: [innerWidth, innerHeight], escala_windows: devicePixelRatio, desenho: [r.domElement.width, r.domElement.height], navegador: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], nucleos: navigator.hardwareConcurrency }); }
 ligar(); if (!par.has('parado')) r.setAnimationLoop(quadro);
-window.palco = { gravar, gravador, get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };
+window.palco = { vitrola, gravar, gravador, get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };

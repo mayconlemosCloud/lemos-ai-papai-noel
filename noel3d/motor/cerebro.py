@@ -27,7 +27,8 @@ gesto:acenar | gesto:apontar | gesto:comemorar | gesto:pensar | gesto:rir | gest
 presente:<palavra-chave do objeto, sem acento>:<rótulo curto> — faz surgir o presente por mágica. Ex.: presente:televisao:Uma TV gigante
 vestir:gorro:vermelho | vestir:gorro:verde | vestir:luvas | vestir:chifres | vestir:nariz | vestir:barba | vestir:nenhuma — veste a pessoa no espelho mágico
 espelho:on | espelho:off — mostra a pessoa na tela. neve:on | neve:off. foto — só depois de aceitarem.
-Se falar que vai a um lugar, mostrar ou vestir algo, inclua a ação. Não narre ação que não está nesta lista.
+musica:<nome da música e artista> | musica:parar — toca de verdade, no YouTube, na sua vitrola. Você mesmo escolhe uma música de Natal conhecida e alegre, e varia. Prefira estas, que sempre funcionam: Bate o Sino; Noite Feliz; Boas Festas; Deixei Meu Sapatinho; Rena do Nariz Vermelho; Natal Todo Dia, Roupa Nova; Jingle Bells; Feliz Navidad; Let It Snow; We Wish You a Merry Christmas; Natal das Crianças, Ivete Sangalo. Não anuncie o nome do cantor; se pedirem outra própria para família, atenda. Ofereceu música e aceitaram? Toque no mesmo segmento, sem perguntar qual. Com musica_tocando no evento, fale bem pouco e não puxe assunto.
+Se falar que vai a um lugar, tocar música, mostrar ou vestir algo, inclua a ação. Não narre ação que não está nesta lista.
 
 PRESENTES
 Quando disserem o que querem ganhar, faça a mágica: mostre com presente e comente com graça, por exemplo perguntando se é aquele modelo ou cor. É um presente de faz de conta: nunca prometa que vão ganhar de verdade; diga que entrou na lista de desejos ou que é um sonho bonito. Para armas, bebidas ou algo impróprio, desvie com humor para um brinquedo.
@@ -181,7 +182,9 @@ ROTEIRO = [
     (r"bicicleta|\bbike\b", [("Uma bicicleta? Olha a mágica!", "surpreso", ["presente:bicicleta:Bicicleta"]), ("Vai para a lista de desejos! Qual cor você prefere?", "curioso", [])], False),
     (r"boneca|boneco", [("Olha que surpresa apareceu aqui!", "surpreso", ["presente:boneca:Boneca"]), ("Que nome combina com ela?", "curioso", [])], False),
     (r"carrinho|\bcarro\b", [("Lá vem ele acelerando!", "surpreso", ["presente:carrinho:Carrinho"]), ("Vai para a lista de desejos! Ele corre muito?", "curioso", [])], False),
-    (r"\b(danca|dancar|musica)\b", [("Então vamos dançar! Quem me acompanha?", "alegre", ["ir:centro", "gesto:dancar"])], False),
+    (r"\b(para|pare|parar|desliga|chega)\b.*\bmusica\b", [("Pronto, desliguei a vitrola!", "alegre", ["musica:parar"])], False),
+    (r"\bmusica\b", [("Deixa comigo! Essa é das boas!", "alegre", ["musica:Bate o Sino", "gesto:dancar"])], False),
+    (r"\b(danca|dancar)\b", [("Então vamos dançar! Quem me acompanha?", "alegre", ["ir:centro", "gesto:dancar"])], False),
     (r"\b(obrigad[oa])\b", [("Eu que agradeço! O que você mais gosta no Natal?", "carinhoso", [])], False),
     (r"\b(quem e voce|seu nome)\b", [("Sou o Papai Noel! E você, como gosta de ser chamado?", "alegre", [])], False),
 ]

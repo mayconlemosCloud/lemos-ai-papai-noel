@@ -96,6 +96,7 @@ class Detector:
     def __init__(self):
         from faster_whisper.vad import get_vad_model
         self.s = get_vad_model().session
+        self.musica = False                 # tocando música: só vale voz bem acima dela
         self.niveis = deque(maxlen=300)     # ~10 s do ambiente (música inclusive)
         self.zerar()
 
@@ -119,7 +120,7 @@ class Detector:
         self.nivel = n = float(np.sqrt(np.mean(q ** 2)))
         fundo = self.fundo
         if not self.quadros:
-            falando = self.prob > .6 and n > max(.0008, fundo * 1.5)
+            falando = self.prob > (.75 if self.musica else .6) and n > max(.0008, fundo * (2.2 if self.musica else 1.5))
             self.pre.append(q)
             self.ativos = self.ativos + 1 if falando else 0
             if self.ativos < 3:
@@ -159,6 +160,10 @@ class Escuta(threading.Thread):
         self.perdidos = 0                     # quadros jogados fora por falta de tempo
         self.parar = threading.Event()
         self._ex = ThreadPoolExecutor(1, "whisper")
+
+    def com_musica(self, sim):
+        if getattr(self, "det", None):
+            self.det.musica = sim
 
     def abrir(self, sim):
         self.aberta = sim

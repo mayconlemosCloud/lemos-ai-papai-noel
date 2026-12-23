@@ -22,6 +22,7 @@ import codex as cx                                                        # noqa
 import escuta as es                                                       # noqa: E402
 import voz as vz                                                          # noqa: E402
 from registro import abrir as abrir_registro, reg, vigiar_computador      # noqa: E402
+import musica                                                          # noqa: E402
 from acoes import Cena, plano                                             # noqa: E402
 
 WEB = AQUI.parent / "web"
@@ -37,6 +38,9 @@ CAUDA = .35                 # s de microfone fechado depois da voz do Noel
 SILENCIO_1, SILENCIO_2, SILENCIO_FIM = 13., 22., 32.
 SEM_NINGUEM = 25.
 relogio = time.perf_counter
+
+
+PARA_ELE = re.compile(r"\bnoel\b|\b(para|pare|parar|desliga|desligar|chega|troca|trocar|muda|outra|proxima|abaixa)\b.*\b(musica|som|essa|outra)\b|^(para|pare|chega|outra|proxima)$")
 
 
 class Motor:
@@ -69,6 +73,7 @@ class Motor:
 
     def reiniciar_memoria(self):
         self.cena = Cena()
+        self.musica = None                        # título do que está tocando
         self.nomes = []
         self.historia = deque(maxlen=8)
         self.silencios = 0
@@ -381,6 +386,8 @@ class Motor:
             c["pessoas_na_camera"] = self.pessoas
         if self.nomes:
             c["nomes_conhecidos"] = self.nomes
+        if self.musica:
+            c["musica_tocando"] = self.musica
         return c
 
     def memoria(self):
@@ -421,6 +428,8 @@ class Motor:
         if tipo == "nivel":
             asyncio.create_task(self.mandar(tipo="nivel", valor=d))
         elif tipo == "inicio":
+            if self.musica:
+                asyncio.create_task(self.mandar(tipo="atencao"))     # alguém falou: a música abaixa
             if not self.simulado and self.modo == "conversa":
                 asyncio.create_task(self.codex_cota())       # adianta a cota enquanto a pessoa fala
         elif tipo == "fala":
@@ -429,7 +438,7 @@ class Motor:
                 "transcricao": d["transcricao"]}))
         elif tipo == "nada" and d == "nao_entendi" and self.modo == "conversa" and not self.gerando and not self.pendentes:
             self.falhas_ouvir += 1
-            if self.falhas_ouvir == 2:                       # música cantada também cai aqui: não insiste
+            if self.falhas_ouvir == 2 and not self.musica:                       # música cantada também cai aqui: não insiste
                 self.dizer([(self.sorteio("repetir", cb.REPETIR), "curioso", [])])
         elif tipo == "microfone":
             self.aviso = None if d else "Não consegui abrir o microfone"
@@ -447,6 +456,9 @@ class Motor:
         if self.modo == "ocioso" and not re.search(r"\b(noel|oi|ola|ei|bom dia|boa tarde|boa noite)\b", s):
             reg("motor", "ignorou_fala", texto=texto, porque="Noel em descanso e ninguém o chamou")
             return                                           # conversa da família ao fundo: não gasta cota
+        if self.musica and med and "t_fim_voz" in med and not PARA_ELE.search(s):
+            reg("motor", "ignorou_fala", texto=texto, porque="música tocando e ninguém chamou o Noel")
+            return                                           # letra da música ou conversa da festa: não gasta cota
         self.modo = "conversa"
         self.silencios = self.falhas_ouvir = 0
         self.ja_abriu = True
@@ -478,6 +490,9 @@ class Motor:
                     print("[motor] palco não confirmou o fim de", len(vencidas), "fala(s)", flush=True)
                     await self.talvez_ouvir()
                 if self.modo != "conversa" or self.gerando or self.pendentes or not self.pronto:
+                    continue
+                if self.musica:                              # deixa a família curtir a música
+                    self.calado_desde = agora
                     continue
                 if self.escuta and self.escuta.ocupada:
                     self.calado_desde = max(self.calado_desde, agora - 6)
@@ -572,6 +587,13 @@ class Motor:
             if self.gerando and not self.pendentes and self.so_enrolou:
                 await self.estado("pensando")
             await self.talvez_ouvir()
+        elif t == "musica":
+            self.musica = str(m.get("titulo") or "música")[:90] if m.get("tocando") else None
+            self.calado_desde = relogio()
+            if self.escuta:
+                self.escuta.com_musica(bool(self.musica))
+            if m.get("falhou") and self.modo == "conversa" and not self.gerando:
+                self.dizer([("Ih, minha vitrola engasgou! Vamos tentar de novo daqui a pouquinho.", "surpreso", [])])
         elif t == "presenca":
             self.presenca(max(0, min(20, int(m.get("pessoas") or 0))))
         elif t == "gesto_convidado":
@@ -623,6 +645,19 @@ class Motor:
         if som is None:
             raise web.HTTPNotFound()
         return web.Response(body=som, content_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+    async def procurar_musica(self, req):
+        q = " ".join(req.query.get("q", "").split())[:80]
+        if not q:
+            raise web.HTTPBadRequest()
+        t0 = relogio()
+        try:
+            v = await asyncio.wait_for(asyncio.to_thread(musica.escolher, q), 15)
+        except Exception as e:
+            reg("motor", "musica_erro", busca=q, erro=repr(e)[:200])
+            raise web.HTTPBadGateway()
+        reg("motor", "musica_achou", busca=q, s=round(relogio() - t0, 2), opcoes=[x["titulo"] for x in v])
+        return web.json_response(v)
 
     async def gravacao(self, req):
         """Junta os pedaços do vídeo que o palco grava. Só o próprio palco pode enviar."""
@@ -682,6 +717,7 @@ class Motor:
         a.router.add_get("/ws", self.ws)
         a.router.add_get("/saude", self.saude)
         a.router.add_post(r"/gravacao/{nome:[0-9_-]+\.(?:mp4|webm)}", self.gravacao)
+        a.router.add_get("/musica", self.procurar_musica)
         a.router.add_get("/audio/{id}.wav", self.audio)
         a.router.add_static("/", WEB)
         a.on_startup.append(ligar)

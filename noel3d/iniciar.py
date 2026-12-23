@@ -35,7 +35,7 @@ try:
         time.sleep(.2)
     # Perfil próprio: não mexe no navegador do usuário. A câmera só é liberada para esta página local.
     subprocess.run([navegador(), f'--app={URL}' + ('?janela' if '--janela' in sys.argv else ''), f'--user-data-dir={AQUI / ".perfil"}', '--no-first-run', '--no-default-browser-check',
-                    '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream=display-media-type=browser', '--auto-accept-this-tab-capture', '--force_high_performance_gpu',
+                    '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream=display-media-type=browser', '--auto-accept-this-tab-capture', '--test-type', '--force_high_performance_gpu',
                     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion',
                     *([] if '--janela' in sys.argv else ['--start-fullscreen'])])
 finally:

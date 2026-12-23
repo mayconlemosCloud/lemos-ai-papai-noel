@@ -35,6 +35,11 @@ def interpretar(txt):
         return r
     if nome in ("espelho", "neve") and a in _LIGA:
         return {"nome": nome, "ligado": _LIGA[a]}
+    if nome == "musica" and a:
+        if a in ("parar", "para", "pare", "off", "desligar"):
+            return {"nome": "musica", "parar": True}
+        busca = re.sub(r"[<>{}\[\]\\\"]", "", " ".join(p[1:])).strip()[:80]
+        return None if _IMPROPRIO.search(plano(busca)) else {"nome": "musica", "busca": busca}
     if nome == "foto":
         return {"nome": "foto"}
     return None
@@ -58,6 +63,9 @@ class Cena:
                 if a["lugar"] == self.lugar:
                     continue
                 self.lugar = a["lugar"]
+            elif n == "musica" and "busca" in a and self.lugar == "poltrona":
+                self.lugar = "centro"                # levanta para dançar
+                saida.append({"nome": "ir", "lugar": "centro"})
             elif n in ("espelho", "neve"):
                 if getattr(self, n) == a["ligado"]:
                     continue
