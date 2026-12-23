@@ -35,14 +35,35 @@ export class ParaTV {
       return { qps: x.framesPerSecond || 0, tamanho: [x.frameWidth, x.frameHeight], mbps: +((x.bytesSent - (a.b || 0)) * 8 / 1000 / (x.timestamp - (a.t || 0))).toFixed(1), alvo: +(x.targetBitrate / 1e6).toFixed(1), livre: +(par?.availableOutgoingBitrate / 1e6).toFixed(1), qp: Math.round((x.qpSum - (a.q || 0)) / (x.framesEncoded - (a.n || 0))), limite: x.qualityLimitationReason, por: x.encoderImplementation, na_placa: x.powerEfficientEncoder, tipo: R.find(k => k.id === x.codecId)?.sdpFmtpLine }; }
   }
 }
+// Lista de TVs no Chrome do Android: usa a peça oficial do Google (Cast) e um receptor público e gratuito, o DashCast, que só abre o endereço da nossa página na TV.
+const RECEPTOR = '84912283', CANAL = 'urn:x-cast:com.madmod.dashcast';
+const elenco = { pronto: false, tem: null, sessao: null };
+function prepararElenco() {
+  if (!/Android/.test(navigator.userAgent) || !/Chrome\//.test(navigator.userAgent) || !navigator.presentation || !isSecureContext) return;
+  window.__onGCastApiAvailable = ok => { if (!ok || elenco.pronto) return; const c = window.chrome.cast; c.initialize(new c.ApiConfig(new c.SessionRequest(RECEPTOR), () => { }, x => { elenco.tem = x === c.ReceiverAvailability.AVAILABLE; reg('tv_por_perto', elenco.tem); }, c.AutoJoinPolicy.PAGE_SCOPED), () => { elenco.pronto = true; reg('tv_lista_pronta'); }, e => reg('tv_falhou', { onde: 'preparo', codigo: e.code, texto: e.description })); };
+  const s = document.createElement('script'); s.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js'; s.onerror = () => reg('tv_falhou', { onde: 'script' }); document.head.append(s);
+}
+const recado = (x, s = 9) => { const a = $('#aviso'); a.textContent = x; a.classList.add('on'); clearTimeout(recado.t); recado.t = setTimeout(() => a.classList.remove('on'), s * 1000); };
+async function pelaLista() { // um toque: o celular mostra as TVs por perto. Devolve false se não deu e é preciso o outro caminho
+  const c = window.chrome.cast; reg('tv_lista', { android: true, tem: elenco.tem });
+  const codigo = fetch('/tv/codigo', { method: 'POST' }).then(r => { if (!r.ok) throw new Error('código ' + r.status); return r.json(); }); codigo.catch(() => { });
+  try {
+    const s = await new Promise((ok, erro) => c.requestSession(ok, erro)); elenco.sessao = s; recado(`Ligando ${s.receiver?.friendlyName || 'a TV'}…`, 20); s.addUpdateListener(viva => { if (!viva && elenco.sessao === s) { elenco.sessao = null; reg('tv_lista_saiu'); } });
+    const url = `${location.origin}/tv?c=${(await codigo).codigo}#cast`; await new Promise((ok, erro) => s.sendMessage(CANAL, { url, force: true, reload: false, reload_time: 0 }, ok, erro)); reg('tv_transmitindo', { receptor: true }); return true;
+  } catch (e) { reg('tv_falhou', { onde: 'lista', codigo: e.code || e.name, texto: e.description || e.message }); if (e.code === c.ErrorCode.CANCEL) return true; try { elenco.sessao?.stop(() => { }, () => { }); } catch { /* já saiu */ } elenco.sessao = null; return false; }
+}
 export function botaoTv() {
+  prepararElenco();
   const d = $('#d-tv'); let pedido = null, abrindo = false; const diz = x => { $('#tv-aviso').textContent = x; };
-  // o Chrome do celular não oferece a lista de TVs para um site; espelhar a tela é do próprio celular e leva tudo junto
+  // reserva, para TV que não aparece na lista: espelhar a tela é do próprio celular e leva tudo junto
   const ua = navigator.userAgent, passos = /iPhone|iPad/.test(ua) ? ['Abra a Central de Controle: deslize o dedo do canto de cima, à direita, para baixo.', 'Toque em <strong>Espelhar Tela</strong>.', 'Escolha a sua TV.'] : /Android/.test(ua) ? ['Deslize o dedo do alto da tela para baixo, duas vezes.', 'Toque em <strong>Smart View</strong> ou <strong>Transmitir</strong>.', 'Escolha a sua TV e volte para cá.'] : null;
   $('#tv-celular').hidden = !passos; if (passos) $('#tv-celular ol').innerHTML = passos.map(p => `<li>${p}</li>`).join(''); $('#tv-navegador').open = !passos; $('#tv-navegador summary').textContent = passos ? 'Ou pelo navegador da TV' : 'Pelo navegador da TV';
   $('#tv-fechar').onclick = () => d.close();
   $('#tv').onclick = async e => {
-    e.currentTarget.blur(); $('#tv-endereco').textContent = location.host + '/tv'; $('#tv-codigo').textContent = '······'; $('#tv-transmitir').hidden = true; diz(''); d.showModal(); d.scrollTop = 0;
+    e.currentTarget.blur(); if (abrindo) return; let motivo = '';
+    if (elenco.sessao) { elenco.sessao.stop(() => { }, () => { }); elenco.sessao = null; return recado('O Papai Noel voltou para este aparelho.', 5); }
+    if (elenco.pronto) { abrindo = true; const foi = await pelaLista().finally(() => abrindo = false); if (foi) return; motivo = 'Não achei uma TV pela lista. Tente assim:'; }
+    $('#tv-endereco').textContent = location.host + '/tv'; $('#tv-codigo').textContent = '······'; $('#tv-transmitir').hidden = true; diz(motivo); d.showModal(); d.scrollTop = 0;
     try {
       const r = await fetch('/tv/codigo', { method: 'POST' }); if (!r.ok) throw new Error('código ' + r.status); const { codigo } = await r.json(); $('#tv-codigo').textContent = codigo;
       if ('PresentationRequest' in window && isSecureContext) { // Chrome com Chromecast ou TV compatível na mesma rede

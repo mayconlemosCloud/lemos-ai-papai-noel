@@ -4,13 +4,14 @@ import { reg } from './registro.js';
 const VIRTUAL = /cable|vb-audio|voicemeeter|virtual/i;
 const LONGE = 'servidor' in document.documentElement.dataset; // modo servidor: o vídeo fica no aparelho da pessoa
 export class Gravador {
-  static get pode() { return !!navigator.mediaDevices?.getDisplayMedia && 'MediaRecorder' in window; }
-  constructor(ctx, vozNoel, situacao) { this.ctx = ctx; this.voz = vozNoel; this.situacao = situacao; // situacao() -> { falando, musica, atencao }
+  static get pode() { return !!navigator.mediaDevices && 'MediaRecorder' in window && (!!navigator.mediaDevices.getDisplayMedia || !!HTMLCanvasElement.prototype.captureStream); }
+  constructor(ctx, vozNoel, situacao, palco) { this.palco = palco; this.ctx = ctx; // palco: o desenho, para o celular, que não deixa gravar a tela
+    this.voz = vozNoel; this.situacao = situacao; // situacao() -> { falando, musica, atencao }
     this.ativo = false; }
   async comecar() {
     if (this.ativo) return; this.ativo = true; this.faixas = [];
     try {
-      const tela = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser', frameRate: 30, width: { max: 1920 }, height: { max: 1080 } }, audio: { suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false }, preferCurrentTab: true, selfBrowserSurface: 'include' });
+      const tela = !navigator.mediaDevices.getDisplayMedia ? this.palco.captureStream(30) : await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser', frameRate: 30, width: { max: 1920 }, height: { max: 1080 } }, audio: { suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false }, preferCurrentTab: true, selfBrowserSurface: 'include' });
       this.faixas.push(...tela.getTracks());
       const op = { echoCancellation: true, noiseSuppression: true, autoGainControl: false };
       let mic = await navigator.mediaDevices.getUserMedia({ audio: op });

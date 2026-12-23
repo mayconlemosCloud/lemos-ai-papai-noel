@@ -118,14 +118,14 @@ async function foto() {
 
 // ---------- fala ----------
 const ctx = new AudioContext(), saida = ctx.createGain(), medidor = ctx.createAnalyser(); saida.connect(ctx.destination); saida.connect(medidor); medidor.fftSize = 2048; const onda = new Float32Array(2048);
-const volume = () => { medidor.getFloatTimeDomainData(onda); let m = 0; for (const x of onda) m = Math.max(m, Math.abs(x)); return m; }; ctx.onstatechange = () => reg('som_estado', ctx.state); const gravador = new Gravador(ctx, saida, () => ({ falando: !!tocando || volume() > .004, musica: vitrola.ativa, atencao: performance.now() < vitrola.atencaoAte }));
+const volume = () => { medidor.getFloatTimeDomainData(onda); let m = 0; for (const x of onda) m = Math.max(m, Math.abs(x)); return m; }; ctx.onstatechange = () => reg('som_estado', ctx.state); const gravador = new Gravador(ctx, saida, () => ({ falando: !!tocando || volume() > .004, musica: vitrola.ativa, atencao: performance.now() < vitrola.atencaoAte }), r.domElement), gravaPalco = !navigator.mediaDevices?.getDisplayMedia;
 async function gravar() {
   try {
     if (gravador.ativo) { document.body.classList.remove('gravando'); const f = await gravador.parar(); aviso(f?.erro ? 'A gravação falhou. ' + f.erro.message : `Vídeo salvo em ${LONGE ? 'Downloads' : 'Vídeos › Papai Noel'} (${f.mb} MB).` + (f.micMax < .01 ? ' Atenção: não ouvi o seu microfone.' : '')); return; }
     if (!iniciado) return; await ctx.resume(); await gravador.comecar(); document.body.classList.add('gravando'); gravador.fim.then(() => document.body.classList.remove('gravando'));
   } catch (e) { document.body.classList.remove('gravando'); reg('gravacao_falhou', e); aviso('Não consegui gravar. ' + e.message); }
 }
-const botaoGravar = document.querySelector('#gravar'); if (!Gravador.pode) document.body.classList.add('sem-gravar'); // celular: o navegador não deixa gravar a tela
+const botaoGravar = document.querySelector('#gravar'); if (!Gravador.pode) document.body.classList.add('sem-gravar'); if (gravaPalco) document.body.classList.add('grava-palco'); // celular: o navegador não deixa gravar a tela, então grava o desenho, com a webcam dentro
 new MutationObserver(() => { botaoGravar.title = document.body.classList.contains('gravando') ? 'Parar e salvar' : 'Gravar'; botaoGravar.setAttribute('aria-label', botaoGravar.title); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 botaoGravar.addEventListener('click', e => { e.stopPropagation(); botaoGravar.blur(); if (botaoGravar.disabled) return; botaoGravar.disabled = true; gravar().finally(() => botaoGravar.disabled = false); });
 const fila = []; let tocando = null, geracao = 0;
@@ -188,6 +188,10 @@ let saindo = false; async function voltarAoMenu() { // salva o que estiver grava
 }
 $('#menu').onclick = e => { e.currentTarget.blur(); voltarAoMenu(); };
 const entrada = new Entrada(iniciar, microfone), chegar = () => { if (iniciado || entrada.aberta) return; par.has('solo') || par.has('direto') ? iniciar() : entrada.abrir(); };
+// botões sempre inteiros: sobe o que a barra do navegador ou do celular estiver cobrindo embaixo
+{ const v = window.visualViewport, mede = () => { if (!v) return; const falta = v.scale < 1.02 ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0; document.documentElement.style.setProperty('--sobra', Math.min(160, falta) + 'px'); };
+  let espera_ = 0; const muda = () => { mede(); clearTimeout(espera_); espera_ = setTimeout(() => { const q = k => { const b = $(k)?.getBoundingClientRect(); return b?.width ? [b.left, b.top, b.right, b.bottom].map(Math.round) : null; }; reg('enquadre', { janela: [innerWidth, innerHeight], visivel: v && [v.width, v.height, v.offsetLeft, v.offsetTop, v.scale].map(x => +x.toFixed(2)), monitor: [screen.width, screen.height], cheia: !!document.fullscreenElement, gravar: q('#gravar'), menu: q('#menu'), tv: q('#tv') }); }, 900); };
+  v?.addEventListener('resize', muda); v?.addEventListener('scroll', mede); addEventListener('fullscreenchange', muda); new MutationObserver(() => { if (document.body.classList.contains('ativo') !== muda.on) { muda.on = !muda.on; muda(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); muda(); }
 $('#comecar').onclick = chegar; if (LONGE) botaoTv(); $('#na-tv-parar').onclick = () => vitrola.parar();
 addEventListener('keydown', e => { if (entrada.aberta) return; if (e.key === 'Enter' && !iniciado) chegar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && !e.repeat) pausar(!pausado); else if (e.key.toLowerCase() === 'r') voltarAoMenu(); else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'm') voltarAoMenu(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
@@ -206,10 +210,11 @@ let t = 0, ant = performance.now(), quadros = [], ajuste = 0, lento = 0, par_ = 
 // na TV a webcam vai dentro da imagem, com a mesma moldura. O espelho é desenhado aqui mesmo: a imagem dele só vale até o fim desta tarefa
 let camTex = null; const areaCam = new T.Vector4();
 function webcamNaTv(dt) {
-  const u = fim.uniforms, c = $('#espelho canvas'), modo = document.body.dataset.espelho, tem = naTv && camPerm && modo && espelho?.cena?.desenhar();
-  u.mostra.value = tem ? Math.min(1, u.mostra.value + dt * 3) : 0; if (!tem) { if (!naTv && camTex) { camTex.dispose(); camTex = u.cam2.value = null; } return; }
+  const u = fim.uniforms, c = $('#espelho canvas'), modo = document.body.dataset.espelho, dentro = naTv || gravaPalco && gravador.ativo, tem = dentro && camPerm && modo && espelho?.cena?.desenhar();
+  u.mostra.value = tem ? Math.min(1, u.mostra.value + dt * 3) : 0; if (!tem) { if (!dentro && camTex) { camTex.dispose(); camTex = u.cam2.value = null; } return; }
   const g = modo === 'grande', f = c.width / c.height, [W, H] = tela(), k = H / W; let h = g ? .62 : .3, w = h * f * k; if (w > (g ? .4 : .2)) { w = g ? .4 : .2; h = w / f / k; }
-  areaCam.set(1 - .025 - w, 1 - .045 - h, w, h); u.area.value.w ? u.area.value.lerp(areaCam, 1 - Math.exp(-6 * dt)) : u.area.value.copy(areaCam); u.borda.value.set(.0045, .0045 / k);
+  areaCam.set(1 - .025 - w, 1 - .045 - h, w, h); if (!naTv) { const q = c.getBoundingClientRect(); areaCam.set(q.left / W, 1 - q.bottom / H, q.width / W, q.height / H); u.mostra.value = 1; } // gravando: no mesmo lugar da tela
+  u.area.value.w ? u.area.value.lerp(areaCam, 1 - Math.exp(-6 * dt)) : u.area.value.copy(areaCam); u.borda.value.set(.0045, .0045 / k);
   if (!camTex || camTex.userData.w !== c.width || camTex.userData.h !== c.height) { camTex?.dispose(); camTex = new T.CanvasTexture(c); camTex.generateMipmaps = false; camTex.minFilter = T.LinearFilter; camTex.userData = { w: c.width, h: c.height }; u.cam2.value = camTex; }
   camTex.needsUpdate = true;
 }
@@ -218,8 +223,8 @@ function quadro(agora) {
   const bruto = (agora - ant) / 1000, justo = naTv || calmo ? Math.max(.0167, bruto - .0167) : bruto, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = ++par_ % NIVEIS[nivel][4] === 0; // sombra só de vez em quando
   webcamNaTv(dt); comp.render(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
   if (segundos >= 5) { const med = k => custo.map(x => x[k]).sort((a, b) => a - b)[custo.length >> 1]; reg('fluidez', { qps: custo.length / segundos, pior_ms: pior * 1000, engasgos, conta_ms: med(0), desenho_cpu_ms: med(1), nitidez_pct: 100 * escala / cheia(), memoria_mb: performance.memory?.usedJSHeapSize / 1048576, ...situacao() }); if (camPerm && espelho) { const c = espelho.metricas(); delete c.modelos; reg('camera_uso', c); } custo.length = 0; segundos = pior = engasgos = 0; }
-  if (!par.has('teste') && !par.has('escala') && !par.has('nivel')) vigia(justo, bruto);
-  quadros.push(justo); if (quadros.length >= 90) { const m = quadros.slice().sort((a, b) => a - b); medidas.fps = +(quadros.length / quadros.reduce((a, b) => a + b)).toFixed(1); medidas.ms = +(m[45] * 1000).toFixed(1); medidas.p95 = +(m[85] * 1000).toFixed(1); medidas.escala = escala; quadros = []; if (!nivel && !par.has('teste') && !par.has('escala')) { // só cede nitidez se a lentidão durar, e nunca abaixo do piso
+  if (!par.has('teste') && !par.has('escala') && !par.has('nivel') && !(gravaPalco && gravador.ativo)) vigia(justo, bruto); // o vídeo não aceita trocar de tamanho no meio
+  quadros.push(justo); if (quadros.length >= 90) { const m = quadros.slice().sort((a, b) => a - b); medidas.fps = +(quadros.length / quadros.reduce((a, b) => a + b)).toFixed(1); medidas.ms = +(m[45] * 1000).toFixed(1); medidas.p95 = +(m[85] * 1000).toFixed(1); medidas.escala = escala; quadros = []; if (!nivel && !par.has('teste') && !par.has('escala') && !(gravaPalco && gravador.ativo)) { // só cede nitidez se a lentidão durar, e nunca abaixo do piso
     const c = cheia(); lento = medidas.fps < 38 ? lento + 1 : 0; if (lento >= 3 && escala > c * PISO) { escala = Math.max(c * PISO, escala * .93); tamanho(); lento = ajuste = 0; } else if (medidas.fps > 55 && escala < c && ++ajuste > 3) { escala = Math.min(c, escala * 1.06); tamanho(); ajuste = 0; } } }
 }
 // a cada ~1,5 s olha a fluidez. Toda troca de qualidade é um teste: baixar só fica se acelerar de verdade; subir só fica se não pesar.

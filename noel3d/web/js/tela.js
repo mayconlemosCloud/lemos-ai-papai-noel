@@ -1,7 +1,7 @@
 // Página da TV: só recebe o vídeo e a voz prontos do aparelho da pessoa. Nada de 3D aqui.
 import { reg, ligarRegistro } from './registro.js';
 import { Vitrola } from './musica.js';
-const $ = s => document.querySelector(s), eu = Math.random().toString(36).slice(2), LISTA = !!navigator.presentation?.receiver, video = $('#video');
+const $ = s => document.querySelector(s), eu = Math.random().toString(36).slice(2), LISTA = !!navigator.presentation?.receiver, CAST = location.hash === '#cast', video = $('#video');
 let ws, pc = null, canal = null, ligada = false, relogio;
 const enviar = m => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }, sinal = m => enviar({ tipo: 'rtc', tv: eu, ...m });
 const diz = x => { $('#capa p').textContent = x; $('#capa').hidden = !x; };
@@ -31,7 +31,10 @@ function conectar() {
   ws.onopen = () => { if (ligada) { enviar({ tipo: 'tv_pronta', tv: eu }); pedir(); } }; ws.onclose = e => { if (e.code === 4401) return location.reload(); setTimeout(conectar, 1500); };
 }
 function ligar() { if (ligada) return; ligada = true; $('#ligar').hidden = true; reg('tv_ligou', { lista: LISTA, tela: [innerWidth, innerHeight], navegador: navigator.userAgent }); if (enviar({ tipo: 'tv_pronta', tv: eu })) pedir(); }
-$('#ligar').onclick = ligar; $('#ligar').focus(); conectar(); if (LISTA) ligar();
+$('#ligar').onclick = ligar; $('#ligar').focus(); conectar(); if (LISTA || CAST) ligar();
+if (CAST) { // aberta pela lista do celular: avisa a TV que a página está viva, senão ela fecha sozinha
+  const s = document.createElement('script'); s.src = 'https://www.gstatic.com/cast/sdk/libs/receiver/2.0.0/cast_receiver.js'; s.onload = () => { try { const g = window.cast.receiver.CastReceiverManager.getInstance(); g.start({ statusText: 'Papai Noel', maxInactivity: 3600 }); reg('tv_receptor', 'vivo'); } catch (x) { reg('tv_falhou', x); } }; s.onerror = () => reg('tv_falhou', { onde: 'receptor' }); document.head.append(s);
+}
 let ant = 0; setInterval(async () => { // quanto da imagem está chegando
   if (pc?.connectionState !== 'connected') return; for (const x of (await pc.getStats()).values()) if (x.type === 'inbound-rtp' && x.kind === 'video') { reg('tv_imagem', { qps: x.framesPerSecond || 0, tamanho: [x.frameWidth, x.frameHeight], mbps: +((x.bytesReceived - ant) * 8 / 5e6).toFixed(1), perdidos: x.framesDropped, travadas: x.freezeCount, espera_ms: Math.round(1000 * x.jitterBufferDelay / (x.jitterBufferEmittedCount || 1)) }); ant = x.bytesReceived; }
 }, 5000);

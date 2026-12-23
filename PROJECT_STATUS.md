@@ -172,3 +172,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - **Correção de medida anterior:** as luzes pontuais NÃO são o maior peso. Medindo com liga/desliga alternado, tirá-las por completo rende no máximo 0,4 ms. `luzes.js` não deu ganho e foi apagado. O custo do desenho está espalhado (tudo cinza 14,4 -> 6,2 ms), sem um vilão único. Não vale assar luz.
 - Registro do celular real (Mali-G68): na nitidez mínima (48%) continuou em 20 a 22 qps com a câmera ligada; os modelos de rosto e mãos levaram 14 a 31 s para carregar e 120 a 300 ms por análise. Baixar a nitidez não resolvia.
 - `vigia()`: cada troca de nível virou teste. Baixar só fica se acelerar 12% ou mais; senão a nitidez volta. Aparelho fraco fica em 30 qps firmes antes de perder nitidez. Diário: `nivel_prova`, `trinta`.
+
+## Celular: lista de TVs, gravar e botões (23/12/2026, 18h)
+- Lista de TVs com um toque no Chrome do Android: peça oficial do Google (`cast_sender.js`) + receptor público gratuito DashCast (84912283, de terceiros), que abre `/tv?c=CODIGO#cast` na TV; daí em diante é o WebRTC de sempre. Só TV com Google Cast/Chromecast. Testado com peça simulada; falta TV real. Reserva: espelhar a tela ou código. Receptor próprio custaria US$ 5 (só com aval).
+- Gravar no celular: o Chrome do Android não grava a tela e o botão ficava escondido; agora grava o próprio desenho com a webcam dentro (sem legendas nem som do YouTube).
+- Botões centralizados no celular e acima da barra do navegador (`--sobra`); diário `enquadre`.
+- Reconhecimento em aparelho fraco: começa no processador, carrega um por vez, mãos por último, só trabalha quando precisa. `?visao=gpu|cpu` compara. Ganho no celular real ainda não medido.
