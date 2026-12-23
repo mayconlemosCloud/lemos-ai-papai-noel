@@ -286,12 +286,13 @@ class MotorLive(sv.Motor):
     def responder_comentario(self, c, agora):
         p = self.fila.pessoa(c["uid"])
         espera = agora - self.ia_em[-1] if self.ia_em else float("inf")
-        ia = self.usar_ia and self.conectada and espera >= self.intervalo_ia
+        # Pergunta de quem mandou presente vai sempre para a IA; o resto respeita o limite por minuto.
+        ia = self.usar_ia and self.conectada and (espera >= self.intervalo_ia or bool(c["pres"]) and filtro.pergunta(c["texto"]))
         self.no_balcao, self.mostrou_renas = True, False
         if sac.tema_de(c["texto"]) == "ver_renas":
             self.pausa = 6.                                  # dá tempo de chegar e de mostrar
         voltou = self.cena.lugar != "centro" and not sac.fala_de_rena(c["texto"])
-        self.atender({"tipo": "comentario", "quem": p.nome if p.nome != filtro.ANONIMO else "Alguém da live", "texto": c["texto"]})
+        self.atender({"tipo": "comentario", "quem": p.nome if p.nome != filtro.ANONIMO else "Alguém da live", "texto": "uma pergunta sobre política" if filtro.proibida(c["texto"]) == "política" else c["texto"]})
         self.responder({"evento": "comentario", "uid": c["uid"], "pessoa": p.nome, "texto": c["texto"], "iguais": c["iguais"], "mandou_presente": c["pres"], "_ia": ia, "_voltou": voltou, "_sorteado": bool(c.get("sorteado"))})
 
     def sozinho(self, agora):
@@ -343,11 +344,13 @@ class MotorLive(sv.Motor):
     # ------------------------------------------------------ IA ou frase pronta
     async def _responder(self, vez, evento, med):
         self._disse = []
+        self._politica = bool(filtro.POLITICA.search(filtro.plano(evento.get("texto", ""))))
         await super()._responder(vez, evento, med)
         if evento.get("uid") and self._disse and vez == self.vez:
             self.fila.respondeu(evento["uid"], evento["texto"], " ".join(self._disse))
 
     _disse = ()
+    _politica = False
 
     async def _produzir(self, evento, fila, med):
         if evento.get("_sorteado"):                          # o sorteado sempre vê um presente na tela
@@ -375,6 +378,8 @@ class MotorLive(sv.Motor):
         p = self.fila.pessoa(evento["uid"]) if "uid" in evento else None
         if p and p.historia:
             limpo["conversa_com_ela"] = [{"ela": a, "noel": b} for a, b in p.historia]
+        if filtro.pergunta(evento.get("texto", "")):
+            limpo["hoje"] = time.strftime("%d/%m/%Y")
         if self.tema:
             limpo["tema_da_live"] = self.tema
         sit, usado = await self.codex_cota()
@@ -404,7 +409,7 @@ class MotorLive(sv.Motor):
 
     async def enviar_fala(self, vez, texto, emocao, acoes_, som=None):
         """Última porta antes da voz: nada passa sem conferir, nem o que a IA escreveu."""
-        if m := filtro.fala_ok(texto):
+        if m := filtro.fala_ok(texto, self._politica):
             reg("live", "fala_barrada", texto=texto, motivo=m)
             self._evento("barrada", "Noel", texto, "bloqueado", m)
             return True

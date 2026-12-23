@@ -101,6 +101,7 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Abrir: `NoelTikTok.cmd` (porta 8801, perfil de Chrome próprio). Abre o palco em pé e o painel. Não se conecta ao TikTok: o público vem do simulador ou do teste no painel.
 - Código em `noel3d/live/`, `web/js/live.js`, `web/css/live.css`, `web/painel.html`. Herda o motor da festa; câmera, microfone e música ficam desligados, não apagados, para trazer a `main` sem conflito.
 - Comentário sorteado (a cada 3 min, muda no painel) sempre gera um presente 3D na tela (`live/brinde.py`): pela palavra, pelo assunto ou surpresa.
+- Pergunta de quem mandou presente vai sempre para a IA (sem o limite por minuto; para em 95% da cota). Pergunta sobre política só com presente: fato neutro com IA, piada sem IA.
 - Passeio de trenó (`live/voo.py`, da main): presente coração com o dedo. Usa a cidade que a pessoa já escreveu ou pergunta e espera 35 s; sem resposta, sorteia capital. Voo de 40 s, 1 min entre voos, até 4 na espera; passou disso, ele só derrete. Só cidade (lista do IBGE no computador), nunca bairro. As fotos de satélite vêm da internet (EOX, CC BY 4.0, crédito na tela).
 - Trazidos da main em 23/12: vidro do lustre e malhas leves. Não trazidos: servidor, TV, celular, câmera, voz, música e conversa por microfone.
 - A lista oficial é a do LIVE Studio (Ferramentas > Desejos dos espectadores, 2 a 6 presentes); a nossa vem desligada.

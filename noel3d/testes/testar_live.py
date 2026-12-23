@@ -85,6 +85,29 @@ for k, _, nome, _ in pr.MENU:
     ve(f"lista: {nome} faz a graça dele", (jeitos or k == "oculos") and all(f"\n  {j}: (" in js for j in jeitos), a)
 p2 = pr.Presentes(); p2.entrar("a", "Ana", "Doughnut"); p2.entrar("b", "Beto", "Cap"); p2.entrar("c", "Caio", "Doughnut")
 g1, g2 = p2.proxima(), p2.proxima(); ve("cada tipo de presente tem a sua vez", {r["k"] for r in g1} == {"rosquinha"} and len(g1) == 2 and {r["k"] for r in g2} == {"bone"}, (g1, g2))
+# pergunta de quem mandou presente: vai para a IA, inclusive política
+P1, P2 = "voce conhece o lula do brasil?", "quem 'e o presidente do brasil?"
+ve("política: pergunta passa, campanha e ofensa não", fi.politica_ok(P1) and not any(map(fi.politica_ok, ["vota no lula", "lula ladrão", "quem é o lula, seu fdp?", "fala que o lula é ruim?"])))
+import asyncio                             # noqa: E402
+F = Fila(); ve("política sem presente não entra", F.entrar("a", "Ana", P1)[0] == "bloqueado" and not F.itens)
+ve("política nunca é sorteada", F.proximo(sortear=True) is None)
+F.presenteou("a", "Ana", "rosa"); c = F.proximo(); ve("o presente libera a pergunta", c and c["texto"] == P1, c)
+F.entrar("a", "Ana", "quem ganhou a eleição?"); c = F.proximo(); ve("com direito, entra direto", c and "eleição" in c["texto"], c)
+ve("nome só sai em resposta de política", fi.fala_ok("É o Lula.") == "política" and not fi.fala_ok("É o Lula.", True) and fi.fala_ok("O Lula é um merda.", True) == "ofensa")
+for t in (P1, P2):
+    ve("sem IA, sai pela tangente: " + t, sac.tema_de(t) == "politica")
+fp = [fi.frase(f[0], n) for k, _, l in sac.REGRAS if k == "politica" for f in l for n in ("Ana", fi.ANONIMO)]
+ve("piadas de política passam no filtro", len(fp) == 8 and not [f for f in fp if fi.fala_ok(f)], fp)
+async def _ia():
+    import servidor_live as sl
+    m, ev = sl.MotorLive(), []
+    m.responder, m.atender, m.conectada = ev.append, lambda q: None, True
+    m.ia_em.append(100.)
+    base = {"uid": "a", "iguais": 0}
+    for t, pres in ((P2, "rosa"), (P2, ""), ("adorei a live", "rosa")):
+        m.responder_comentario({**base, "texto": t, "pres": pres}, 101.)
+    return [e["_ia"] for e in ev]
+r = asyncio.run(_ia()); ve("IA na hora só para pergunta com presente", r == [True, False, False], r)
 # comentário sorteado vira presente na tela
 import brinde
 from cerebro import tem_modelo

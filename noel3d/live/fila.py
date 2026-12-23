@@ -53,7 +53,8 @@ class Fila:
             self.conta["bloqueados"] += 1
             return "bloqueado", "pessoa bloqueada"
         sit, motivo = filtro.avaliar(texto)
-        if sit in ("bloqueado", "vazio"):
+        politica = sit == "bloqueado" and filtro.politica_ok(texto)
+        if sit in ("bloqueado", "vazio") and not politica:
             self.conta["bloqueados"] += sit == "bloqueado"
             return sit, motivo
         self.n += 1
@@ -61,6 +62,10 @@ class Fila:
         p = self.pessoa(uid, apelido)
         if self.tem_direito(p):
             c["pres"] = p.presente
+        if politica and not c["pres"]:           # espera o presente, que costuma chegar logo depois da pergunta
+            p.guardado = c
+            self.conta["bloqueados"] += 1
+            return "bloqueado", "política: só responde com presente"
         if sit == "duvida":
             self.duvidas[self.n] = c
             while len(self.duvidas) > 12:

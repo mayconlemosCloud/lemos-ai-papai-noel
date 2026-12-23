@@ -15,8 +15,12 @@ fdp puta putas puto putaria putinha vadia vagabunda vagabundo piranha rapariga q
 bicha bichona boiola baitola sapatao traveco retardado retardada mongol mongoloide macaco macaca crioulo crioula nazista hitler otario otaria
 merda bosta foder foda fodase fuder fude fodido vsf vtnc tnc pqp vtmnc filhadaputa filhodaputa imbecil idiota escroto escrota babaca nojento nojenta""".split()
 _SEXO = "sexo sexy transar transa nude nudes pelado pelada nua tesao gozar gozei punheta siririca siriricar boquete mamada mama peito peitos bunda rabao raba onlyfans privacy porno xvideos novinha novinho safada safado tarado tarada pedofilo pedofilia estupro estuprar".split()
-_TEMA = "lula bolsonaro bolsonarista petista politica eleicao comunista fascista stf israel palestina terrorismo aborto assassino droga drogas maconha cocaina crack arma armas revolver pistola fuzil bomba tigrinho aposta apostas bet cassino".split()
+_TEMA = "bolsonarista petista comunista fascista israel palestina terrorismo aborto assassino droga drogas maconha cocaina crack arma armas revolver pistola fuzil bomba tigrinho aposta apostas bet cassino".split()
+# Por último: só é "política" o que não tem nada pior. Pergunta de quem mandou presente passa (politica_ok).
+_POLITICA = "lula bolsonaro politica politico eleicao eleicoes stf".split()
 _LISTAS = [("ofensa", set(_OFENSA)), ("conteúdo sexual", set(_SEXO)), ("tema proibido", set(_TEMA))]
+POLITICA = re.compile(r"\b(" + "|".join(_POLITICA) + r"|president[ea]|governador[a]?|prefeit[oa]|ministr[oa]|senador[a]?|deputad[oa]|vereador[a]?)\b")
+_PERGUNTA = re.compile(r"\?|^\W*(e )?(quem|qual|quais|quando|onde|como|quant[oa]s?|por ?que|pq|o que|cade|(voce|vc|tu) (sabe|conhece))\b")
 # Têm uso inocente (videogame preto, faca de pão): o painel decide.
 _TALVEZ = set("rola pinto pau preto neguinho negao gordo gorda gostosa gostoso lixo morte morrer faca burro burra feio feia chato chata".split())
 _FRASES = [
@@ -66,7 +70,19 @@ def proibida(texto):
         return "link ou perfil"
     if _NUMERO.search(texto):
         return "número de telefone ou documento"
+    if any(set(_POLITICA).intersection(p) for p in _formas(texto)):
+        return "política"
     return ""
+
+
+def pergunta(texto):
+    return bool(_PERGUNTA.search(plano(texto)))
+
+
+def politica_ok(texto):
+    """Pergunta sobre política, sem ofensa nem 'fala que...': pode ser respondida a quem mandou presente."""
+    s = plano(texto)
+    return len(texto) <= 220 and proibida(texto) == "política" and pergunta(texto) and not _TALVEZ.intersection(re.findall(r"[a-z]+", s)) and not _REPETE.search(s)
 
 
 def avaliar(texto):
@@ -123,9 +139,10 @@ def frase(modelo, n, **campos):
     return re.sub(r"(^|[.!?]\s+)([^\W\d_])", lambda m: m[1] + m[2].upper(), t)
 
 
-def fala_ok(texto):
-    """Última conferência do que o Noel vai dizer, inclusive o que veio da IA. -> motivo para não falar, ou ""."""
-    if m := proibida(texto):
+def fala_ok(texto, politica=False):
+    """Última conferência do que o Noel vai dizer, inclusive o que veio da IA. -> motivo para não falar, ou "".
+    politica: respondendo a uma pergunta dessas, pode dizer o nome de quem governa."""
+    if (m := proibida(texto)) and not (politica and m == "política"):
         return m
     if re.search(r"\b(suicid\w*|matar|se mata)\b", plano(texto)):
         return "tema proibido"
