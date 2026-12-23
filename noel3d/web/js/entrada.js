@@ -6,10 +6,13 @@ export class Entrada {
     this.comecar = comecar; this.microfone = microfone; // só no modo servidor: o microfone é o do navegador
     this.d = $('#entrada'); this.vez = 0; this.aprovado = 0;
     $('#e-login').onclick = () => this.login(); $('#e-abrir').onclick = () => { navigator.clipboard?.writeText($('#e-codigo b').textContent).catch(() => { }); }; $('#e-cancelar').onclick = () => this.pede('desistir').then(() => this.conferir()); $('#e-sair').onclick = async () => { this.aprovado = 0; await this.pede('sair').catch(e => reg('conta_falhou', e)); this.conferir(); };
-    $('#e-denovo').onclick = () => this.conferir(); $('#e-comecar').onclick = () => this.entrar(); $('#e-sem').onclick = () => this.entrar(); $('#e-fechar').onclick = () => this.d.close(); this.d.addEventListener('close', () => { this.vez++; });
+    $('#e-denovo').onclick = () => { if (!this.semConta) return this.conferir(); this.d.close(); this.direto(); }; $('#e-comecar').onclick = () => this.entrar(); $('#e-sem').onclick = () => this.entrar(); $('#e-fechar').onclick = () => this.d.close(); this.d.addEventListener('close', () => { this.vez++; });
   }
   get aberta() { return this.d.open; }
-  abrir() { if (Date.now() - this.aprovado < 15 * 6e4) return this.entrar(); this.d.showModal(); this.conferir(); } // passou no check-up há pouco: não repete a cada convidado
+  // Site: entra direto, sem conta. O login por código exige mexer na segurança do ChatGPT; fica só em ?conta, para teste, até a OpenAI liberar o login de site.
+  async direto() { try { await this.pede(); this.entrar(); } catch (e) { this.d.showModal(); this.botoes('denovo'); this.titulo('Não deu para entrar agora'); for (const k of ['ia', 'voz', 'mic']) this.item(k, 'espera', ''); this.item('conta', 'ruim', e.message); } }
+  get semConta() { return this.microfone && !new URLSearchParams(location.search).has('conta'); }
+  abrir() { if (this.semConta) return this.direto(); if (Date.now() - this.aprovado < 15 * 6e4) return this.entrar(); this.d.showModal(); this.conferir(); } // passou no check-up há pouco: não repete a cada convidado
   entrar() { this.d.close(); this.comecar(); }
   item(k, estado, texto) { const l = $(`#entrada [data-item=${k}]`); l.dataset.s = estado; l.querySelector('span').textContent = texto; }
   botoes(...on) { $('#e-codigo').hidden = true; for (const b of ['login', 'cancelar', 'sair', 'denovo', 'comecar', 'sem']) $('#e-' + b).hidden = !on.includes(b); }

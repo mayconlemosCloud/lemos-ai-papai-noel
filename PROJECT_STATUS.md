@@ -127,3 +127,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Dica da escuta com nomes: "Ana" deixou de virar "Renas"; 12 de 14 frases certas contra 11 antes; ruído continua sem gerar texto.
 - Reconhecimento de fala do próprio navegador: não deu texto no Chrome/Edge automáticos; falta testar em celular real.
 - **Limite medido do `--leve`:** com duas pessoas falando ao mesmo tempo, a escuta levou 6,9 e 7,8 s (notebook também desenhando as duas telas). A segunda frase de cada uma se perdeu porque o Noel ainda respondia. Memória do servidor: 817 MB no pico, sem o Codex conectado. Uma pessoa: 2 a 2,5 s. Conclusão: a escuta precisa ir para o navegador da pessoa (com a atual de reserva) antes de publicar em servidor sem placa.
+
+## Aparelho fraco e entrada sem login (23/12/2026, 16:10)
+- Teste do usuário pelo link: 8 qps e 50 s para abrir, no chip AMD embutido (o atalho da festa força a NVIDIA; um site não consegue).
+- `palco.js`: 4 níveis de qualidade. Chip embutido e celular começam no nível 1 e não esperam a câmera; o nível muda sozinho conforme a fluidez. As luzes de ponto eram o maior peso (ficam só lareira e renas).
+- Medido no mesmo chip AMD: abre em 7 s; 12 a 33 qps nos primeiros ~30 s, com trancos, enquanto a câmera se prepara; depois 50 a 58. NVIDIA continua no nível cheio.
+- Site entra direto, sem ChatGPT, com frases prontas. O login por código ficou só em `?conta`, para teste (exige ativar opção de segurança na conta).
+- Login oficial em site: a OpenAI só libera para parceiros selecionados; lista de espera em https://openai.com/form/sign-in-with-chatgpt-interest/ (developers.openai.com/siwc/request-client-id).
