@@ -7,30 +7,38 @@ import cerebro as cb  # noqa: E402
 from acoes import Cena  # noqa: E402
 
 A = cb.ABERTURAS[0]
+PULA = "*"                                       # qualquer resposta serve: o que importa é a próxima
 CONVERSAS = {
-    "a sua conversa das 13:54": [("E aí Noel, tudo bem? Meu nome é Maicon.", "ganhar"), ("De repente um Playstation 5.", "Que jogo"),
-                                 ("Olha, esse aí não é um Playstation 5 que eu conheço, mas está parecido.", "duendes"), ("O meu é branco e bem maior, fica em pé do lado da televisão", "quem vai jogar"),
-                                 ("Meu irmão", "sabe o que mais"), ("Sim!", "ir:renas"), ("Rodolfo", "puxar o trenó"), ("Aguenta sim!", "sabe o que mais"), ("Quero", "vestir:luvas"),
-                                 ("[maos]", "neve de verdade"), ("Não", "Ah, entendi"), ("Vermelho", "Gostou"), ("Gostei muito", "sabe o que mais")],
-    "conta muita coisa": [("Pedro", "Que alegria, Pedro"), ("Quero uma bicicleta", "Qual cor"), ("Vermelho", "Vermelho! Boa escolha"), ("Eu vou na praça com meu avô todo domingo de manhã", "Me conta mais"),
-                          ("Lá tem um lago", "sabe o que mais")],
-    "fecha rápido": [("Ana", "Que alegria, Ana"), ("Uma boneca", "Que nome"), ("Só isso, obrigada", "lista de desejos"), ("não quero", "Sem problema"), ("[silencio]", "?")],
-    "muda por conta própria": [("Meu nome é João", "João"), ("Um cachorrinho", "Que nome"), ("Rex", "Rex! Que nome lindo"), ("Quero ver as renas", "ir:renas"), ("Pipoca", "Pipoca"), ("Eu também quero ganhar uma bola", "presente:uma bola"),
-                               ("[silencio]", "torce para qual time"), ("[silencio]", "sabe o que mais"), ("Toca uma música", "musica:"), ("para a música", "musica:parar"), ("Quantos anos você tem?", "Boa pergunta"), ("Quero uma arma", "trenó"), ("Tchau Papai Noel", "feliz Natal")],
+    "cinco presentes": [("E aí Noel, me chamo Michael.", "Michael"), ("Eu gostaria de ganhar um Playstation 5.", "segundo"), ("Uma viagem para a Disney", "terceiro"), ("Uma bicicleta", "quarto"), ("um tênis e uma TV", "presente:"), (PULA, "?"),
+                        ("Quero ver as renas", "ir:renas"), ("As renas parecem ser iguais.", "primas"), ("Pode ser Renão.", "Renão"), ("Não sei.", "?"), ("Quero uma luva azul claro", "vestir:luvas:azul claro"), ("[maos]", "neve de verdade"), ("Não.", "?"),
+                        ("Quero um gorro dourado", "vestir:gorro:dourado"), ("Agora roxo", "vestir:gorro:roxo"), ("Sim!", PULA), ("Toca uma música do Charlie Brown Jr.", "musica:Charlie Brown Jr"), ("Tá bom, chega!", "musica:parar"),
+                        ("Quero um Playstation 4.", "presente:um playstation 4"), ("Tchau", "feliz Natal")],
+    "corrige e pede para ver": [("Michael", "Michael"), ("um preste churr 5.", "segundo"), ("Não, é na verdade um Playstation 5.", "segundo"), ("Me mostra o Playstation 5!", "presente:"), ("Não, eu falei Playstation 4", "presente:playstation 4")],
+    "nada no catálogo": [("Bia", "Bia"), ("Uma viagem", "segundo"), ("Só isso", "presente:uma viagem"), ("Que lindo!", "?")],
+    "nada mesmo": [("Bia", "Bia"), ("Uma mesa", "segundo"), ("Um peixe", "terceiro"), ("Nada mais", "presente:um filhote")],
+    "tudo de uma vez": [("Caio", "Caio"), ("Um celular, uma bola, um skate, uma casa e um cavalo", "presente:"), (PULA, "?")],
+    "fica em silêncio": [("Lia", "Lia"), ("Uma boneca", "segundo"), ("[silencio]", "presente:uma boneca"), ("[silencio]", "?")],
+    "não quer presente": [("Rui", "Rui"), ("Não, obrigado", "?"), ("Quero um gorro", "cor"), ("rosa choque", "vestir:gorro:rosa choque")],
+    "muda por conta própria": [("Meu nome é João", "João"), ("Quero ver as renas", "ir:renas"), ("Pipoca", "Pipoca"), ("Eu também quero ganhar uma bola", "segundo"), ("Quantos anos você tem?", "Voltando para a lista"), ("Quero uma arma", "trenó"), ("Toca uma música", "musica:natal"), ("para a música", "musica:parar")],
 }
 ruins = 0
 for titulo, passos in CONVERSAS.items():
-    r, cena, ultima = cb.Roteiro(cb.Sorteio()), Cena(), A
+    r, cena, ultima, usadas, ditas = cb.Roteiro(cb.Sorteio()), Cena(), A, [], []
     print(f"\n== {titulo}\n   NOEL: {A}")
     for dito, espera in passos:
         ev = {"evento": "gesto", "gesto": "maos_para_cima"} if dito == "[maos]" else {"evento": "silencio"} if dito == "[silencio]" else {"evento": "fala", "texto": dito}
+        r.tocando = "musica:" in usadas[-1] and "parar" not in usadas[-1] if usadas else False
         falas, _, _ = r.responder(ev, ultima)
         acoes = [a for f in falas for a in f[2]]
         aceitas = [x for f in falas for x in cena.filtrar(f[2])]
         ultima = falas[-1][0]
         tudo = " ".join(f[0] for f in falas) + " " + " ".join(acoes)
-        ok = espera in tudo
+        usadas.append(tudo)
+        ditas += [f[0] for f in falas]
+        ok = espera == PULA or espera in tudo
         ruins += not ok
         print(f"   VOCÊ: {dito}\n   NOEL: {' '.join(f[0] for f in falas)}   {[a['nome'] for a in aceitas]}{'' if ok else '   <<< ERRADO, esperava ' + espera}")
+    rep = {x for x in ditas if ditas.count(x) > 1}
+    print("   frases repetidas nesta conversa:", rep or "nenhuma")
 print("\nTudo certo." if not ruins else f"\n{ruins} resposta(s) errada(s).")
 sys.exit(bool(ruins))

@@ -7,6 +7,13 @@ LUGARES = "poltrona centro renas arvore bancada lareira".split()
 GESTOS = "acenar apontar comemorar pensar rir dancar chamar concordar".split()
 PECAS = "gorro luvas chifres nariz barba nenhuma".split()
 EMOCOES = "neutro alegre riso surpreso curioso carinhoso".split()
+# Cores que a pessoa pode pedir para o gorro e as luvas. A IA também pode mandar #rrggbb.
+CORES = {
+    "vermelho": "#d01c22", "verde": "#1f7a3a", "azul": "#1f5fd0", "amarelo": "#f2c21a", "rosa": "#f07fb0", "rosa choque": "#ec1f86", "pink": "#ec1f86", "roxo": "#6f2bb0", "lilas": "#b58be0", "violeta": "#7a35c4",
+    "laranja": "#f07a1a", "branco": "#f2f2f2", "preto": "#1b1b1f", "cinza": "#85888f", "prata": "#c3c8d0", "prateado": "#c3c8d0", "dourado": "#d9a62e", "ouro": "#d9a62e", "marrom": "#6d4326", "bege": "#d9c3a0", "creme": "#efe3c4",
+    "vinho": "#6e1026", "bordo": "#6e1026", "azul marinho": "#16264f", "azul bebe": "#a5cff2", "azul celeste": "#6db8f0", "turquesa": "#1fb8b0", "ciano": "#1fc4dc", "verde agua": "#7ed6bd", "verde limao": "#9bdc1c", "salmao": "#f58f78", "coral": "#f5694f",
+}
+_FEM = {"vermelha": "vermelho", "amarela": "amarelo", "roxa": "roxo", "branca": "branco", "preta": "preto", "prateada": "prateado", "dourada": "dourado", "negro": "preto", "negra": "preto", "limao": "verde limao", "marinho": "azul marinho"}
 _LIGA = {"on": True, "ligado": True, "sim": True, "true": True, "off": False, "desligado": False, "nao": False, "false": False}
 _IMPROPRIO = re.compile(r"\b(arma|armas|revolver|pistola|fuzil|metralhadora|faca|facas|bomba|granada|municao|cerveja|vinho|"
                         r"vodka|whisky|cachaca|bebida alcoolica|cigarro|cigarros|vape|maconha|cocaina|droga|drogas)\b")
@@ -15,6 +22,23 @@ _IMPROPRIO = re.compile(r"\b(arma|armas|revolver|pistola|fuzil|metralhadora|faca
 def plano(s):
     s = unicodedata.normalize("NFD", str(s).lower()).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def achar_cor(texto):
+    """'quero azul-claro' -> ('azul claro', '#a5cff2'). A combinação mais longa vence. None se não houver cor."""
+    if m := re.search(r"#[0-9a-fA-F]{6}\b", str(texto)):
+        return m[0], m[0].lower()
+    s = " " + " ".join(_FEM.get(x, x) for x in re.sub(r"s\b", "", plano(texto)).split()) + " "
+    s = s.replace(" lila ", " lilas ").replace(" cinza ", " cinza ")
+    nome = max((c for c in CORES if f" {c} " in s), key=len, default=None)
+    if not nome:
+        return None
+    h, tom = CORES[nome], re.search(rf" {nome} (claro|clara|escuro|escura) ", s)
+    if tom:
+        claro = tom[1].startswith("clar")
+        h = "#" + "".join(f"{round(int(h[i:i + 2], 16) * (.5 if claro else .5) + (127 if claro else 0)):02x}" for i in (1, 3, 5))
+        nome += " claro" if claro else " escuro"
+    return nome, h
 
 
 def improprio(s):
@@ -34,8 +58,8 @@ def interpretar(txt):
         return {"nome": "presente", "item": a[:24].strip(), "rotulo": rotulo}
     if nome == "vestir" and a in PECAS:
         r = {"nome": "vestir", "peca": a}
-        if a != "nenhuma" and plano(b) in ("vermelho", "verde"):
-            r["cor"] = plano(b)
+        if a in ("gorro", "luvas") and (c := achar_cor(b)):
+            r["cor"], r["tom"] = c
         return r
     if nome in ("espelho", "neve") and a in _LIGA:
         return {"nome": nome, "ligado": _LIGA[a]}

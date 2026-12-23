@@ -42,7 +42,7 @@ SEM_NINGUEM = 25.
 relogio = time.perf_counter
 
 
-PARA_ELE = re.compile(r"\bnoel\b|\b(para|pare|parar|desliga|desligar|chega|troca|trocar|muda|outra|proxima|abaixa)\b.*\b(musica|som|essa|outra)\b|^(para|pare|chega|outra|proxima)$")
+PARA_ELE = re.compile(r"\bnoel\b|\b(para|pare|parar|desliga|desligar|chega|troca|trocar|muda|outra|proxima|abaixa)\b.*\b(musica|som|essa|outra)\b|^(ta bom |ta |ja |pode |ai |ok |agora )*(para|pare|parar|chega|desliga|deu|outra|proxima)( ja| ai| agora| chega| por favor)*$")
 
 
 class Motor:
@@ -456,6 +456,7 @@ class Motor:
                     fila.put_nowait("A IA não respondeu. Confira a internet")
                     fila.put_nowait((self.sorteio("falha", cb.FALHA), "surpreso", []))
                 return
+            self.roteiro.tocando = bool(self.musica)
             falas, nome, tchau = self.roteiro.responder(evento, self.ultima_fala)
             # O motivo (cota ou conexão) fica só no registro: na tela, quebraria a magia da festa.
             for f in falas:
@@ -715,7 +716,7 @@ class Motor:
             if self.escuta:
                 self.escuta.com_musica(bool(self.musica))
             if m.get("falhou") and self.modo == "conversa" and not self.gerando:
-                self.dizer([("Ih, minha vitrola engasgou! Vamos tentar de novo daqui a pouquinho.", "surpreso", [])])
+                self.dizer([("Essa a minha vitrola não achou! Quer pedir outra?", "surpreso", [])])
         elif t == "presenca":
             self.presenca(max(0, min(20, int(m.get("pessoas") or 0))))
         elif t == "gesto_convidado":
@@ -775,7 +776,7 @@ class Motor:
             raise web.HTTPBadRequest()
         t0 = relogio()
         try:
-            v = await asyncio.wait_for(asyncio.to_thread(musica.escolher, q), 15)
+            v = await asyncio.wait_for(asyncio.to_thread(musica.escolher, q, bool(req.query.get("mais"))), 20)
         except Exception as e:
             reg("motor", "musica_erro", busca=q, erro=repr(e)[:200])
             raise web.HTTPBadGateway()

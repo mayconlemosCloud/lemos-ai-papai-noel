@@ -86,3 +86,13 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Guardados por 90 dias (`NOEL_LOG_DIAS`). No servidor, `NOEL_LOG_SAIDA=1` repete tudo na saída padrão, para Docker coletar.
 - Produção: `/conversas` só responde a 127.0.0.1 e não tem senha; pôr senha antes de publicar. Falta aviso e consentimento (LGPD; crianças) antes de guardar conversas do público.
 - Langfuse no próprio servidor pede cerca de 21 GB de memória somando os serviços; por isso ficou de fora por enquanto.
+
+## Fala, cores, presentes e música (23/12/2026, tarde)
+- Sessão 14:08: 24 respostas, nenhuma da IA (cota em 95%). As repetições vinham das frases prontas, não do prompt.
+- Frases prontas: várias versões de cada fala, sem repetir; não repete a apresentação das renas; aceita correção ("não, é um PlayStation 4"); "chega" para a música.
+- Prompt: seção SOAR COMO GENTE (detalhe exato, sem frases de atendente). Falta ouvir com a IA real.
+- Lista de até cinco presentes; depois escolhe um que exista em 3D (`web/js/catalogo.json`, lido pelo palco e pelo motor). Se nenhum existir, mostra outro que combine. Sempre como sonho, sem prometer.
+- Presentes: 76 modelos prontos, mais PS5, PS4, Xbox e Switch montados por código (`palco-consoles.js`). Imagem: `Catalogo-de-presentes.png`.
+- Gorro e luvas em qualquer cor (`acoes.CORES`, com claro/escuro, ou #rrggbb).
+- Música: pesquisa o que foi pedido; bloqueada pela gravadora, tenta letra, ao vivo e cover; só usa Natal se o pedido for de Natal. Medido: 4 a 8 s até tocar.
+- Escuta: dica com nomes de videogames e segunda tentativa quando não entende nada. Conferida em 14 falas gravadas.

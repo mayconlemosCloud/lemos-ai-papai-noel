@@ -84,7 +84,7 @@ async function agir(a) {
     case 'ir': return ir(a.lugar);
     case 'gesto': return noel.andando && a.qual !== 'rir' ? undefined : noel.gesticula(a.qual, a.qual === 'comemorar' ? 2 : 2.6);
     case 'presente': return presente(a);
-    case 'vestir': await modoEspelho(a.peca !== 'nenhuma'); return espelho?.vestir(a.peca, a.cor);
+    case 'vestir': await modoEspelho(a.peca !== 'nenhuma'); return espelho?.vestir(a.peca, a.tom || a.cor);
     case 'espelho': return modoEspelho(!!a.ligado);
     case 'neve': amb.neveDentro.visible = !!a.ligado; espelho?.neve?.(!!a.ligado); return;
     case 'musica': return a.parar ? vitrola.parar() : void vitrola.tocar(a.busca);
