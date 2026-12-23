@@ -1,6 +1,7 @@
 # Navegador do palco (dados pessoais) e registros de uso
 noel3d/.perfil/
 *.log
+noel3d/logs/
 # Gerados
 __pycache__/
 *.pyc

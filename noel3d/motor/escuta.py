@@ -156,6 +156,7 @@ class Escuta(threading.Thread):
         self.fonte = fonte                    # testes: callable(fila); None = microfone
         self.fila = queue.Queue(maxsize=400)
         self.aberta = False
+        self.perdidos = 0                     # quadros jogados fora por falta de tempo
         self.parar = threading.Event()
         self._ex = ThreadPoolExecutor(1, "whisper")
 
@@ -170,7 +171,7 @@ class Escuta(threading.Thread):
         try:
             self.fila.put_nowait((time.perf_counter(), dados))
         except queue.Full:
-            pass
+            self.perdidos += 1
 
     def run(self):
         try:
@@ -183,6 +184,7 @@ class Escuta(threading.Thread):
             falhas = 0
             while not self.parar.is_set():
                 try:
+                    self.avisar("dispositivo", sd.query_devices(kind="input")["name"])
                     with sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=QUADRO,
                                         callback=lambda d, n, t, s: self._por(d[:, 0].copy())):
                         self.avisar("microfone", True)
@@ -199,6 +201,7 @@ class Escuta(threading.Thread):
 
     def _laco(self):
         d, fut, k = self.det, None, 0
+        pico = prob = 0.
         aberta = False
         while not self.parar.is_set():
             try:
@@ -221,6 +224,10 @@ class Escuta(threading.Thread):
                 continue
             ev = d.alimentar(q)
             k += 1
+            pico, prob = max(pico, d.nivel), max(prob, d.prob)
+            if k % 156 == 0:                         # ~5 s de microfone aberto
+                self.avisar("ambiente", dict(nivel_max=round(pico, 5), fundo=round(d.fundo, 5), chance_de_voz=round(prob, 2), perdidos=self.perdidos))
+                pico = prob = 0.
             if k % 3 == 0:
                 self.avisar("nivel", round(min(1., d.nivel * 22), 3))
             if ev == "inicio":
@@ -259,6 +266,7 @@ class Escuta(threading.Thread):
                                          transcricao=round(gasto, 3), espera=round(d.pausa * .032, 3)))
             else:
                 d.descartar_como_fundo()
+                self.avisar("descartou", dict(texto=texto, quadros_de_voz=d.voz))
                 self.avisar("nada", "ruido" if d.voz < 25 else "nao_entendi")
             d.zerar()
             fut = None

@@ -1,5 +1,6 @@
 // Diretor do espetáculo: renderização, câmera de cinema, ações, fala, espelho e ligação com o motor.
 import * as T from 'three';
+import { reg, ligarRegistro } from './registro.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -31,6 +32,10 @@ const carga = v => { $('#carga i').style.width = (v * 100) + '%'; };
 const [gn, an, amb] = await Promise.all([carregador.loadAsync('assets/noel.glb'), fetch('assets/anima.json').then(x => x.json()), montarCena(cena, r, carga)]);
 const noel = new Noel(gn, an); cena.add(noel.grupo); noel.grupo.position.set(LUGARES.centro.p[0], 0, LUGARES.centro.p[1]);
 const fa = new Faiscas(); cena.add(fa.m); amb.pontos.push(fa.m); const magia = new Magica(cena, fa);
+// compila para o mesmo destino em que o palco desenha; senão tudo é compilado de novo no primeiro quadro
+const compila = o => { r.setRenderTarget(comp.renderTarget1); const p = r.compileAsync(o, cam, cena); r.setRenderTarget(null); return p; };
+const vistas = new WeakSet(), sobeTexturas = o => o.traverse(x => { for (const m of [x.material].flat()) if (m) for (const k of Object.values(m)) if (k?.isTexture && k.image && !vistas.has(k)) { vistas.add(k); r.initTexture(k); } });
+magia.preparar = async (...os) => { for (const o of os) if (o) { await compila(o); sobeTexturas(o); } };
 tamanho();
 
 // ---------- câmera ----------
@@ -63,11 +68,12 @@ async function ir(d) {
   if (d === 'arvore') { noel.olhe(V(2.7, 1.8, -1.6), 2.5); noel.gesto = { qual: 'apontar', alvo: V(2.7, 1.6, -1.4), ini: noel.t, fim: noel.t + 2.6 }; }
 }
 async function presente(a) {
-  while (noel.andando) await espera(.2); const p = noel.grupo.position, pos = p.x > 5 ? V(p.x + 1.15, 0, p.z + 1.0) : V(p.x + 1.2, 0, p.z + .3); const k = acharItem(a.item, a.rotulo); if (!k) console.info('sem modelo para', a.item);
+  while (noel.andando) await espera(.2); const p = noel.grupo.position, pos = p.x > 5 ? V(p.x + 1.15, 0, p.z + 1.0) : V(p.x + 1.2, 0, p.z + .3); const k = acharItem(a.item, a.rotulo); reg('presente', { pedido: a.item, rotulo: a.rotulo, modelo: typeof k === 'string' ? k : k?.id || k?.arq || !!k });
   noel.gesto = { qual: 'magia', ini: noel.t, fim: noel.t + 2.3 }; noel.olhe(V(pos.x, .8, pos.z), 3.6); const o = noel.o.RightHand.getWorldPosition(V()); fa.solta(o.x, o.y, o.z, 40, .6);
   const l = $('#rotulo'); l.classList.remove('on'); magia.mostrar(k, pos).then(() => { if (a.rotulo) { l.textContent = a.rotulo; l.classList.add('on'); } noel.gesto = { qual: 'apontar', alvo: V(pos.x, 1, pos.z), ini: noel.t, fim: noel.t + 2.4 }; }); clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 15000);
 }
-async function executar(a) {
+async function executar(a) { const i = performance.now(); reg('acao_inicio', a); try { const x = await agir(a); reg('acao_fim', { nome: a?.nome, s: (performance.now() - i) / 1000, noel: [noel.grupo.position.x, noel.grupo.position.z] }); return x; } catch (e) { reg('acao_falhou', { a, erro: e }); console.error('ação', a?.nome, e); } }
+async function agir(a) {
   switch (a?.nome) {
     case 'ir': return ir(a.lugar);
     case 'gesto': return noel.andando && a.qual !== 'rir' ? undefined : noel.gesticula(a.qual, a.qual === 'comemorar' ? 2 : 2.6);
@@ -80,18 +86,21 @@ async function executar(a) {
 }
 
 // ---------- espelho ----------
-let espelho = null, camPerm = false;
+let espelho = null, camPerm = false, criando;
+// criado já na capa: os modelos de visão congelam a imagem por alguns segundos ao carregar
+const criarEspelho = () => criando ||= (async () => { const m = await import('./camera.js'); return espelho = new m.Espelho({ video: $('#webcam'), canvas: $('#espelho canvas'), aoAviso: a => { reg('camera_aviso', a); if (a.nivel === 'erro') aviso(a.texto); }, aoEvento: e => { enviar(e); if (e.tipo === 'presenca') document.body.classList.toggle('gente', e.pessoas > 0); } }); })();
 async function prepararEspelho() {
-  try { const m = await import('./camera.js'); espelho = new m.Espelho({ video: $('#webcam'), canvas: $('#espelho canvas'), aoEvento: e => { enviar(e); if (e.tipo === 'presenca') document.body.classList.toggle('gente', e.pessoas > 0); } }); await espelho.ligar(); camPerm = true; document.body.dataset.espelho = 'pequeno'; } catch (e) { console.warn('espelho', e); aviso('Câmera indisponível. ' + (e.name === 'NotReadableError' ? 'Feche outro programa que a esteja usando.' : e.name === 'NotAllowedError' ? 'Permita o acesso à câmera.' : e.message || '')); }
+  try { await criarEspelho(); await espelho.ligar(); camPerm = true; const f = $('#webcam').srcObject?.getVideoTracks()[0]; reg('camera_ligou', { nome: f?.label, ...f?.getSettings() }); espelho.prontos?.then(() => reg('camera_modelos', espelho.metricas().modelos)); document.body.dataset.espelho = 'pequeno'; } catch (e) { reg('camera_falhou', e); console.warn('espelho', e); aviso('Câmera indisponível. ' + (e.name === 'NotReadableError' ? 'Feche outro programa que a esteja usando.' : e.name === 'NotAllowedError' ? 'Permita o acesso à câmera.' : e.message || '')); }
 }
-async function modoEspelho(g) { if (!camPerm) return; document.body.dataset.espelho = g ? 'grande' : 'pequeno'; }
+async function modoEspelho(g) { if (!camPerm) { reg('espelho_sem_camera', g); return; } reg('espelho', g ? 'grande' : 'pequeno'); document.body.dataset.espelho = g ? 'grande' : 'pequeno'; }
 async function foto() {
   if (!camPerm) return; await modoEspelho(true); const c = $('#conta'); for (const n of ['3', '2', '1']) { c.textContent = n; c.className = 'on'; await espera(.85); c.className = ''; await espera(.1); } $('#flash').className = 'on'; setTimeout(() => $('#flash').className = '', 500);
   const b = await espelho.foto(); const u = URL.createObjectURL(b), f = $('#foto'); f.querySelector('img').src = u; f.querySelector('a').href = u; f.querySelector('a').download = `natal-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.jpg`; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 12000);
 }
 
 // ---------- fala ----------
-const ctx = new AudioContext(), saida = ctx.createGain(); saida.connect(ctx.destination); const fila = []; let tocando = null, geracao = 0;
+const ctx = new AudioContext(), saida = ctx.createGain(), medidor = ctx.createAnalyser(); saida.connect(ctx.destination); saida.connect(medidor); medidor.fftSize = 2048; const onda = new Float32Array(2048);
+const volume = () => { medidor.getFloatTimeDomainData(onda); let m = 0; for (const x of onda) m = Math.max(m, Math.abs(x)); return m; }; ctx.onstatechange = () => reg('som_estado', ctx.state); const fila = []; let tocando = null, geracao = 0;
 // O Windows pode ter prendido o navegador a um cabo de áudio virtual. Aqui o palco escolhe a saída física pelo nome:
 // a padrão do Windows (alto-falante ou TV), nunca um cabo. Não altera nenhuma configuração do Windows.
 const VIRTUAL = /cable|vb-audio|voicemeeter|nvidia broadcast|virtual/i; let saidaAtual = '';
@@ -99,31 +108,33 @@ async function escolherSaida() {
   try {
     let ds = await navigator.mediaDevices.enumerateDevices(); if (!ds.some(d => d.kind === 'audiooutput' && d.label)) { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(x => x.stop()); ds = await navigator.mediaDevices.enumerateDevices(); }
     const s = ds.filter(d => d.kind === 'audiooutput'), pad = s.find(d => d.deviceId === 'default'), fis = s.filter(d => !['default', 'communications'].includes(d.deviceId) && !VIRTUAL.test(d.label));
-    const e = fis.find(d => pad?.label.endsWith(d.label)) || fis[0]; if (!e) { aviso('Nenhuma caixa de som encontrada.'); return; } if (e.deviceId !== ctx.sinkId) await ctx.setSinkId(e.deviceId); saidaAtual = e.label;
+    const e = fis.find(d => pad?.label.endsWith(d.label)) || fis[0]; if (!e) { aviso('Nenhuma caixa de som encontrada.'); return; } if (e.deviceId !== ctx.sinkId) await ctx.setSinkId(e.deviceId); saidaAtual = e.label; reg('som_saida', { usando: e.label, padrao_windows: pad?.label, todas: s.map(d => d.label), estado: ctx.state });
   } catch (e) { console.error('saída de som', e); aviso('Não consegui escolher a caixa de som. ' + e.message); }
 }
 navigator.mediaDevices?.addEventListener('devicechange', () => { if (iniciado) escolherSaida(); });
 async function tocaFila() {
   if (tocando) return; const g = geracao; while (fila.length && g === geracao) {
-    const m = tocando = fila.shift(); let buf = null; try { buf = await m.buf; } catch (e) { console.error(e); } if (g !== geracao) break;
+    const m = tocando = fila.shift(); let buf = null; const ini = performance.now(); try { buf = await m.buf; } catch (e) { reg('fala_sem_audio', { id: m.id, erro: e }); console.error(e); } const esperou = performance.now() - ini; if (g !== geracao) break;
     estado('falando'); noel.humor = m.emocao || 'alegre'; legenda(m.texto); for (const a of m.acoes || []) executar(a); if (m.emocao === 'riso') noel.rir(Math.min(3, m.dur || 2.5)); enviar({ tipo: 'fala_inicio', id: m.id });
-    if (buf) { const s = tocaFila.s = ctx.createBufferSource(); s.buffer = buf; s.connect(saida); const t0 = ctx.currentTime + .02; const lat = ctx.outputLatency || 0; s.start(t0); noel.falar(m.visemas || [], () => ctx.currentTime - t0 - lat); await Promise.race([new Promise(f => s.onended = f), espera(buf.duration + 1)]); }
+    if (buf) { const s = tocaFila.s = ctx.createBufferSource(); s.buffer = buf; s.connect(saida); const t0 = ctx.currentTime + .02; const lat = ctx.outputLatency || 0; s.start(t0); noel.falar(m.visemas || [], () => ctx.currentTime - t0 - lat); let pico = 0, leituras = 0, cedo = performance.now(); const olho = setInterval(() => { leituras++; pico = Math.max(pico, volume()); }, 60); reg('fala_tocando', { id: m.id, texto: m.texto, dur: buf.duration, esperou_audio_ms: esperou, na_fila_ms: cedo - (m.chegou || cedo), atraso_saida_ms: lat * 1000, som: ctx.state, saida: saidaAtual });
+      const fimok = await Promise.race([new Promise(f => s.onended = () => f(true)), espera(buf.duration + 1).then(() => false)]); clearInterval(olho); reg('fala_tocou', { id: m.id, tocou_s: (performance.now() - cedo) / 1000, dur: buf.duration, volume_max: pico, terminou: fimok, cortada: g !== geracao }); if (leituras > 10 && pico < .01 && g === geracao) reg('PROBLEMA', { oque: 'a fala tocou sem volume', id: m.id, som: ctx.state }); }
     noel.calar(); enviar({ tipo: 'fala_fim', id: m.id });
   } if (g === geracao) { tocando = null; if (noel.estado === 'falando') estado('ouvindo'); }
 }
 function calar() { geracao++; fila.length = 0; try { tocaFila.s?.stop(); } catch { } tocando = null; noel.calar(); }
 let sumir; function legenda(x) { const l = $('#legenda'); l.textContent = x || ''; l.classList.toggle('on', !!x); clearTimeout(sumir); sumir = setTimeout(() => l.classList.remove('on'), 9000); }
 let sumirA; function aviso(x) { const a = $('#aviso'); a.textContent = x; a.classList.add('on'); clearTimeout(sumirA); sumirA = setTimeout(() => a.classList.remove('on'), 9000); }
-function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 'ocioso' }; if (tocando && e !== 'falando' && e !== 'pausado') return; noel.estado = m[e] || e; document.body.dataset.estado = e; $('#estado span').textContent = { ouvindo: 'Pode falar, estou ouvindo', pensando: 'Hmm, deixa eu ver…', falando: '', carregando: 'Acendendo a lareira…', pausado: 'Conversa pausada', erro: '', ocioso: '' }[e] || ''; if (e === 'ouvindo' && t > camera.ate - 3) camera.ate = t + .5; }
+function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 'ocioso' }; if (tocando && e !== 'falando' && e !== 'pausado') return; if (document.body.dataset.estado !== e) reg('estado_na_tela', e); noel.estado = m[e] || e; document.body.dataset.estado = e; $('#estado span').textContent = { ouvindo: 'Pode falar, estou ouvindo', pensando: 'Hmm, deixa eu ver…', falando: '', carregando: 'Acendendo a lareira…', pausado: 'Conversa pausada', erro: '', ocioso: '' }[e] || ''; if (e === 'ouvindo' && t > camera.ate - 3) camera.ate = t + .5; }
 
 // ---------- motor ----------
-let ws; function enviar(m) { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); }
+let ws; function enviar(m) { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }
+ligarRegistro(enviar);
 function receber(m) {
   if (m.tipo === 'estado') { estado(m.valor); if (m.texto) aviso(m.texto); } else if (m.tipo === 'ouvido') { const o = $('#ouvido'); o.textContent = '“' + m.texto + '”'; o.classList.add('on'); clearTimeout(receber.o); receber.o = setTimeout(() => o.classList.remove('on'), 6000); }
-  else if (m.tipo === 'fala') { m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
+  else if (m.tipo === 'fala') { m.chegou = performance.now(); m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
 }
-function ligar() { if (par.has('solo')) return; ws = new WebSocket(`ws://${location.host}/ws`); ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = () => setTimeout(ligar, 1500); }
-let iniciado = false; async function iniciar() { if (iniciado) return; iniciado = true; document.body.classList.add('ativo'); ctx.resume(); plano('medio', 6); await escolherSaida(); enviar({ tipo: 'iniciar' }); if (!par.has('semcamera')) prepararEspelho(); }
+function ligar() { if (par.has('solo')) return; ws = new WebSocket(`ws://${location.host}/ws`); ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); setTimeout(ligar, 1500); }; }
+let iniciado = false; async function iniciar() { if (iniciado) return; iniciado = true; reg('entrou_na_oficina'); document.body.classList.add('ativo'); ctx.resume(); plano('medio', 6); await escolherSaida(); enviar({ tipo: 'iniciar' }); if (!par.has('semcamera')) prepararEspelho(); }
 $('#comecar').onclick = iniciar;
 addEventListener('keydown', e => { if (e.key === 'Enter' && !iniciado) iniciar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && iniciado) { calar(); enviar({ tipo: document.body.dataset.estado === 'pausado' ? 'iniciar' : 'pausar' }); } else if (e.key.toLowerCase() === 'r' && iniciado) { calar(); enviar({ tipo: 'reiniciar' }); } else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
@@ -137,14 +148,21 @@ if (par.has('solo') && !par.has('teste')) {
 }
 
 // ---------- laço ----------
+const custo = []; let segundos = 0, pior = 0, engasgos = 0; const situacao = () => ({ estado: noel.estado, lugar, andando: noel.andando, espelho: document.body.dataset.espelho, presente: magia.g.visible });
 let t = 0, ant = performance.now(), quadros = [], ajuste = 0, lento = 0, par_ = 0; const medidas = { fps: 0, ms: 0 };
 function quadro(agora) {
   if (agora - ant < 14.5) return; // trava em ~60 qps e deixa folga para a câmera
-  const bruto = (agora - ant) / 1000; ant = agora; const dt = Math.min(bruto, .05); passo(dt); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = (par_ ^= 1) === 1; // sombra em quadros alternados
-  comp.render(dt);
+  const bruto = (agora - ant) / 1000, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = (par_ ^= 1) === 1; // sombra em quadros alternados
+  comp.render(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
+  if (segundos >= 5) { const med = k => custo.map(x => x[k]).sort((a, b) => a - b)[custo.length >> 1]; reg('fluidez', { qps: custo.length / segundos, pior_ms: pior * 1000, engasgos, conta_ms: med(0), desenho_cpu_ms: med(1), nitidez_pct: 100 * escala / cheia(), memoria_mb: performance.memory?.usedJSHeapSize / 1048576, ...situacao() }); if (camPerm && espelho) { const c = espelho.metricas(); delete c.modelos; reg('camera_uso', c); } custo.length = 0; segundos = pior = engasgos = 0; }
   quadros.push(bruto); if (quadros.length >= 90) { const m = quadros.slice().sort((a, b) => a - b); medidas.fps = +(quadros.length / quadros.reduce((a, b) => a + b)).toFixed(1); medidas.ms = +(m[45] * 1000).toFixed(1); medidas.p95 = +(m[85] * 1000).toFixed(1); medidas.escala = escala; quadros = []; if (!par.has('teste') && !par.has('escala')) { // só cede nitidez se a lentidão durar, e nunca abaixo do piso
     const c = cheia(); lento = medidas.fps < 38 ? lento + 1 : 0; if (lento >= 3 && escala > c * PISO) { escala = Math.max(c * PISO, escala * .93); tamanho(); lento = ajuste = 0; } else if (medidas.fps > 55 && escala < c && ++ajuste > 3) { escala = Math.min(c, escala * 1.06); tamanho(); ajuste = 0; } } }
 }
 function passo(dt) { t += dt; for (const f of amb.tempo) f(t); noel.update(dt); magia.update(dt, t); fa.update(dt); moveCamera(dt); luzes(dt); fim.uniforms.t.value = t % 10; fim.uniforms.preto.value *= Math.exp(-1.6 * dt); for (const p of amb.pontos) p.material.uniforms.alt.value = innerHeight * escala; }
-for (let i = 0; i < 20; i++) passo(.05); await r.compileAsync(cena, cam); carga(1); document.body.classList.add('pronto'); ligar(); if (!par.has('parado')) r.setAnimationLoop(quadro);
+for (let i = 0; i < 20; i++) passo(.05); await compila(cena); sobeTexturas(cena);
+{ const fora = []; cena.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; fora.push(o); } }); comp.render(.016); fora.forEach(o => o.frustumCulled = true); } // desenha tudo uma vez atrás da capa: sem tranco ao andar
+if (!par.has('semcamera') && !par.has('parado')) { const i = performance.now(); await Promise.race([criarEspelho().then(e => e.aquecer()), espera(20)]).catch(e => reg('camera_falhou', e)); reg('camera_aquecida', { s: (performance.now() - i) / 1000 }); }
+carga(1); document.body.classList.add('pronto');
+{ const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); r.domElement.addEventListener('webglcontextlost', () => reg('PROBLEMA', { oque: 'a placa de vídeo reiniciou' })); reg('tela_pronta', { carregou_s: performance.now() / 1000, placa: x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), janela: [innerWidth, innerHeight], escala_windows: devicePixelRatio, desenho: [r.domElement.width, r.domElement.height], navegador: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], nucleos: navigator.hardwareConcurrency }); }
+ligar(); if (!par.has('parado')) r.setAnimationLoop(quadro);
 window.palco = { get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };

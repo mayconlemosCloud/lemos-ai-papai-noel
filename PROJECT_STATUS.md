@@ -25,3 +25,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 ## Testes úteis
 - `Noel3D.cmd --simulado`: conversa roteirizada, sem gastar cota.
 - `?solo` no endereço: palco sem motor, com botões de ação.
+
+## Registro das sessões (diário)
+- Cada abertura grava `noel3d/logs/sessao-DATA_HORA.jsonl`: o que foi ouvido e falado, ações, som, câmera, fluidez, computador e erros. As 40 últimas ficam guardadas.
+- Fica só neste computador, fora do git. Contém textos das conversas; nunca áudio ou imagem.
+- Ler: `outputs/Ver-Registro.cmd` (resumo da última sessão).
+- Travamentos já corrigidos com ele: carga da câmera e primeiro desenho passaram para a capa; a luz do presente fica sempre acesa com brilho zero (esconder luz refaz todos os materiais).

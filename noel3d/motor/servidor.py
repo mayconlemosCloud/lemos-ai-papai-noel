@@ -21,6 +21,7 @@ import cerebro as cb                                                      # noqa
 import codex as cx                                                        # noqa: E402
 import escuta as es                                                       # noqa: E402
 import voz as vz                                                          # noqa: E402
+from registro import abrir as abrir_registro, reg, vigiar_computador      # noqa: E402
 from acoes import Cena, plano                                             # noqa: E402
 
 WEB = AQUI.parent / "web"
@@ -81,6 +82,8 @@ class Motor:
 
     # ------------------------------------------------------ mensagens
     async def mandar(self, **m):
+        if m["tipo"] != "nivel":
+            reg("motor", "enviou_" + m["tipo"], telas=len(self.clientes), **{k: v for k, v in m.items() if k not in ("tipo", "visemas", "audio")})
         txt = json.dumps(m, ensure_ascii=False)
         for ws in list(self.clientes):
             try:
@@ -229,6 +232,8 @@ class Motor:
                 await self.talvez_ouvir()
 
     def cancelar(self):
+        if self.gerando or self.pendentes:
+            reg("motor", "cancelou", pendentes=list(self.pendentes), gerando=self.gerando)
         self.vez += 1
         self.gerando = False
         self.pendentes.clear()
@@ -237,6 +242,7 @@ class Motor:
 
     # ------------------------------------------------------ responder
     def responder(self, evento, med=None):
+        reg("motor", "vai_responder", evento=evento, contexto=self.contexto())
         self.cancelar()
         self.tarefa = asyncio.create_task(self._responder(self.vez, evento, med or {"t0": relogio()}))
 
@@ -270,6 +276,7 @@ class Motor:
                     continue
                 if len(item) == 2:
                     nome, tchau = item
+                    reg("ia", "fim", nome=nome, despedida=tchau)
                     if nome and nome not in self.nomes:
                         self.nomes = (self.nomes + [nome])[-12:]
                     continue
@@ -278,6 +285,7 @@ class Motor:
                 if not texto:
                     continue
                 acoes = self.cena.filtrar(brutas)
+                reg("ia", "frase", texto=texto, emocao=emocao, acoes_pedidas=brutas, acoes_aceitas=acoes)
                 if emocao == "riso" and self.riso_ha >= 3:
                     self.riso_ha = 0
                     if await self.enviar_fala(vez, "Ho ho ho!", "riso", [], self.riso):
@@ -328,6 +336,8 @@ class Motor:
                     motivo = f"Falas fixas, sem IA: a cota do ChatGPT está em {usado}% (limite de segurança {cx.LIMITE}%)"
                 elif sit == "desconhecida":
                     motivo = "Falas fixas, sem IA: não consegui consultar a cota do ChatGPT"
+            if motivo:
+                reg("ia", "sem_ia", motivo=motivo)
             if motivo is None:
                 med["t_ia"] = relogio()
                 saiu = False
@@ -385,7 +395,8 @@ class Motor:
                  "total_ate_1a_frase": round(m["t_primeira_fala"] - t0, 2)}
         linha.update({k: m[k] for k in ("espera_fim", "transcricao", "cota", "cota_pct", "ia_1a_frase", "ia_total", "sintese_1a") if k in m})
         self.medidas.append(linha)
-        print("[tempo]", json.dumps(linha), flush=True)       # só números, nunca o que foi dito
+        reg("motor", "tempos", **linha)
+        print("[tempo]", json.dumps(linha), flush=True)
 
     # ------------------------------------------------------ ouvir
     async def talvez_ouvir(self):
@@ -403,6 +414,10 @@ class Motor:
         await self.estado("ouvindo" if self.modo == "conversa" else "ocioso", self.aviso)
 
     def _da_escuta(self, tipo, d):
+        if tipo != "nivel":
+            reg("escuta", tipo, dados=d)
+        if tipo == "ambiente":
+            return
         if tipo == "nivel":
             asyncio.create_task(self.mandar(tipo="nivel", valor=d))
         elif tipo == "inicio":
@@ -426,9 +441,11 @@ class Motor:
 
     async def ouviu(self, texto, med=None):
         if self.modo in ("parado", "pausado") or self.gerando or self.pendentes:
+            reg("motor", "ignorou_fala", texto=texto, porque=f"modo {self.modo}, gerando {self.gerando}, falando {bool(self.pendentes)}")
             return
         s = plano(texto)
         if self.modo == "ocioso" and not re.search(r"\b(noel|oi|ola|ei|bom dia|boa tarde|boa noite)\b", s):
+            reg("motor", "ignorou_fala", texto=texto, porque="Noel em descanso e ninguém o chamou")
             return                                           # conversa da família ao fundo: não gasta cota
         self.modo = "conversa"
         self.silencios = self.falhas_ouvir = 0
@@ -521,6 +538,12 @@ class Motor:
     # ------------------------------------------------------ palco
     async def do_palco(self, m):
         t = m.get("tipo")
+        if t == "log":
+            for x in (m.get("itens") or [])[:300]:
+                if isinstance(x, dict) and isinstance(x.get("e"), str):
+                    reg("palco", x["e"][:60], x.get("t") if isinstance(x.get("t"), (int, float)) else None, dados=x.get("d"))
+            return
+        reg("palco", "recebeu_" + str(t)[:40], dados={k: v for k, v in m.items() if k != "tipo"}, modo=self.modo)
         if t == "iniciar":
             if self.modo in ("parado", "ocioso"):
                 self.modo = "conversa"
@@ -566,9 +589,10 @@ class Motor:
         origem = req.headers.get("Origin")
         if origem and not re.fullmatch(r"http://(127\.0\.0\.1|localhost)(:\d+)?", origem):
             raise web.HTTPForbidden()                        # outra página do navegador não conversa com o motor
-        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 16)
+        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 19)
         await ws.prepare(req)
         self.clientes.add(ws)
+        reg("motor", "tela_conectou", telas=len(self.clientes))
         v, texto = self.estado_atual
         await ws.send_str(json.dumps({"tipo": "estado", "valor": v, **({"texto": texto} if texto else {})}, ensure_ascii=False))
         try:
@@ -579,9 +603,11 @@ class Motor:
                         if isinstance(m, dict):
                             await self.do_palco(m)
                     except (ValueError, TypeError) as e:
-                        print("[ws] mensagem ignorada:", type(e).__name__, flush=True)
+                        print("[ws] mensagem ignorada:", repr(e), flush=True)
+                        reg("motor", "PROBLEMA", dados=f"mensagem do palco falhou: {e!r}")
         finally:
             self.clientes.discard(ws)
+            reg("motor", "tela_saiu", telas=len(self.clientes), codigo=ws.close_code)
             if not self.clientes and self.modo in ("conversa", "ocioso"):
                 self.cancelar()                              # sem palco, ninguém ouve: para e não gasta cota
                 self.modo = "parado"
@@ -659,6 +685,8 @@ def principal():
     for s in (sys.stdout, sys.stderr):
         if s:
             s.reconfigure(encoding="utf-8", errors="replace")
+    abrir_registro(opcoes=vars(a), python=sys.version.split()[0])
+    vigiar_computador()
     m = Motor(a.simulado, not a.sem_microfone, a.whisper, onde_voz=a.voz)
     try:
         web.run_app(m.app(), host="127.0.0.1", port=a.porta, print=None, shutdown_timeout=2)
