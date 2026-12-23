@@ -146,6 +146,8 @@ FALAS = {
               "{ns}, os duendes estão anotando tudo. Obrigado!"],
 }
 
+FALAS = {k: [filtro.soltar(x) for x in v] for k, v in FALAS.items()}
+
 
 def reacao(rajadas, sorteio):
     """-> {"falas": [(texto, emoção, ações)], "cartaz": texto para a tela}. As ações novas vão como dicionário."""
@@ -181,5 +183,5 @@ def reacao(rajadas, sorteio):
     x = contado(k, q) if k else ""
     falas = [(filtro.frase(sorteio("p_" + grupo, FALAS[grupo]), nome, x=x), emocao, acoes)]
     if v >= 5000:
-        falas.append((filtro.frase("Muito obrigado, {n}! Hoje você está no topo da lista dos bonzinhos.", nome), "carinhoso", ["gesto:dancar"]))
+        falas.append((filtro.frase("Muito obrigado, {n}! Hoje você tá no topo da lista dos bonzinhos.", nome), "carinhoso", ["gesto:dancar"]))
     return {"falas": falas, "cartaz": f"{CATALOGO[k][0] if k else 'presente'} x{q}", "quem": "" if nome == filtro.ANONIMO else nome, "festa": v >= GRANDE}

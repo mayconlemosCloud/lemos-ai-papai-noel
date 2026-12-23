@@ -1,9 +1,15 @@
 """O personagem da live: SAC do Papai Noel de férias. Instruções da IA e falas prontas (sem IA)."""
+import random
 import re
 
 import filtro
-from cerebro import CATALOGO, objeto
+from acoes import achar_cor
+from cerebro import CATALOGO, CONVERSA, INSTRUCOES as FESTA, modelo_exato, objeto, tem_modelo
 from registro import reg
+
+# O jeito de falar é o mesmo da festa e vem de lá: melhorou lá, melhora aqui.
+_JEITO = re.search(r"SOAR COMO GENTE\n.*?(?=\n\n)", FESTA, re.S)
+_JEITO = _JEITO[0] if _JEITO else ""
 
 INSTRUCOES = """Você é o Papai Noel numa live, ao vivo, em português do Brasil. O Natal passou, você está de férias, mas ninguém avisou o público: sobrou para você atender o SAC do Papai Noel, sozinho, da sua oficina. É um velhinho carinhoso, dramático e cansado, com coluna ruim, nove renas folgadas, duendes em greve e uma Mamãe Noel que manda em tudo.
 
@@ -21,6 +27,12 @@ COMO FALAR
 - Há várias pessoas ao mesmo tempo. Responda só a que está no evento; "conversa_com_ela" é o que vocês já falaram. Continue o assunto dela até terminar: no máximo UMA pergunta, sobre o que ela contou, e só se render. Não puxe outro tema no lugar dela.
 - "tema_da_live", se vier, é a direção que o dono da live pediu: puxe para lá com naturalidade.
 
+""" + _JEITO + """
+
+PRESENTES
+- Se a pessoa disser uma lista de presentes, comente a lista e mostre UM, de preferência dos que existem em 3D, escolhido pelo que ela contou. Se pedir um só, mostre esse e, se render, faça uma pergunta sobre ele.
+- É faz de conta: sonho ou lista de desejos, nunca promessa.
+
 PROIBIDO
 - Dizer que só responde quem manda presente. Pedir, sugerir, cobrar ou comemorar por antecipação presentes, rosas, moedas, curtidas, seguidores ou compartilhamentos. Nunca prometa algo em troca deles.
 - Prometer que alguém vai ganhar um presente de verdade. Perguntar idade, escola, endereço, telefone, sobrenome ou senha.
@@ -35,6 +47,7 @@ presente:treno:<rótulo> - SÓ se pedirem para ver o trenó.
 gesto:acenar | gesto:apontar | gesto:comemorar | gesto:pensar | gesto:rir | gesto:dancar | gesto:chamar | gesto:concordar
 presente:<objeto, sem acento>:<rótulo curto e engraçado> - o objeto aparece por mágica. Ex.: presente:meia:Item mais devolvido. Existem: meia, playstation 5, xbox, """ + ", ".join(v.split()[0] for v in CATALOGO.values()) + """.
 neve:on | neve:off
+cor:gorro:<cor> | cor:luvas:<cor> - muda a cor do SEU gorro ou das SUAS luvas, quando pedirem. Qualquer cor (azul claro, dourado...) ou #rrggbb.
 Não narre ação que não está nesta lista.
 
 SAÍDA
@@ -80,6 +93,9 @@ REGRAS = [
         ("{n}, aqui consta como entregue. Assinado por... um cachorro. Você tem cachorro?", "curioso", ["gesto:pensar"]),
         ("Calma, {n}! Seu pedido saiu para entrega. O problema é que a rena foi junto e não voltou.", "alegre", []),
         ("{n}, a sua cartinha chegou! Só que a letra parecia receita de médico. Mandamos um trombone para o vizinho.", "riso", [])]),
+    ("catalogo", r"\b(quais|que) presentes?\b.*\b(tem|sobr\w+|trouxe)|\bcatalogo\b|\bo que (voce |vc )?(tem|trouxe|sobrou)\b", [
+        ("Hoje tem de tudo, {n}: bicicleta, videogame, trenzinho e um trombone que ninguém assume.", "alegre", ["presente:trenzinho:Destaque do estoque"]),
+        ("{n}, o catálogo é grande! O destaque é este urso. Ele também está de férias.", "alegre", ["presente:urso:Destaque do estoque"])]),
     ("troca", r"\b(pedi|queria|quero|gostaria|desejo|sonho|me da|me de|trocar|troca)\b", [
         ("{x}, {n}? Olha aqui o mais perto que o estoque permite. Só para olhar, viu?", "surpreso", ["presente:{p}:Só no mostruário"]),
         ("{n}, anotei: {x}. Agora é só preencher o formulário em três vias e esperar dezembro.", "alegre", ["presente:{p}:Em análise"]),
@@ -146,6 +162,16 @@ REGRAS = [
         ("{n}, falei isso em voz alta na oficina e dois duendes pediram demissão. Um era estagiário.", "riso", [])]),
 ]
 
+# Mais de um presente no mesmo comentário: comenta a lista e mostra um.
+LISTA = [("{todos}? {n}, isso não é cartinha, é mudança! Mostro um: {um}.", "surpreso", ["presente:{p}:O escolhido"]),
+         ("Calma, {n}, que a lista é grande! Separei este aqui: {um}. O resto o duende ainda está carregando.", "riso", ["presente:{p}:O escolhido"]),
+         ("{todos}... {n}, o saco é mágico, mas a coluna não é! Fica com a vista deste: {um}.", "riso", ["presente:{p}:Só a vista"])]
+SEM3D = [("{x}, {n}? Esse os duendes ainda estão montando. Sobraram três parafusos, então vai demorar.", "riso", ["presente:{p}:Em produção"]),
+         ("{n}, {x} está em produção! Por enquanto só tem a caixa. A caixa ficou linda.", "alegre", ["presente:{p}:Só a caixa"])]
+COR = [("{a}, {n}! A Mamãe Noel vai achar que eu troquei de marido.", "riso", []), ("Pronto, {n}: {b}! Fiquei moderno. Um duende já pediu autógrafo.", "alegre", []),
+       ("{a}, {n}! As renas olharam, olharam e fingiram que não me conhecem.", "riso", []), ("{a}? Está feito, {n}! Agora eu combino com o meu mau gosto.", "alegre", [])]
+QUE_COR = [("E de que cor você quer {b}, {n}? Só não me peça transparente!", "curioso", ["gesto:pensar"]), ("Pode escolher a cor, {n}! Vermelho já enjoei faz uns séculos.", "curioso", [])]
+
 # Quando a pessoa responde ao que o Noel perguntou: fica no assunto dela e depois fecha.
 SEGUE = {
     "meia": [("E ainda por cima usada, {n}? Isso agrava o caso!", "surpreso", []), ("Guarda essa, {n}: daqui a dez anos vira peça de colecionador.", "alegre", [])],
@@ -155,6 +181,8 @@ SEGUE = {
            ("{n}, isso acontece muito! Principalmente comigo.", "riso", [])],
     "ganhei": [("Eu sabia, {n}! Fica entre nós dois e todo mundo desta live.", "riso", []), ("Resposta diplomática, {n}! Você já pode trabalhar aqui.", "alegre", [])],
     "bonzinho": [("Observação aceita, {n}! Risquei metade. A outra metade você sabe qual é.", "riso", []), ("Hum, {n}... Vou pôr aqui: arrependimento parcial.", "alegre", [])],
+    "troca": [("Boa, {n}! O duende anotou e já perdeu o papel.", "riso", []), ("{n}, com essa resposta você furou a fila dos sonhos. Não conta para os outros!", "alegre", []),
+              ("Eu faria igual, {n}! Se a coluna deixasse.", "riso", ["gesto:rir"])],
     "roupa": [("Entendi, {n}. Então o presente está bom e o problema é o parente.", "riso", []), ("{n}, qualquer coisa, diz que encolheu na mágica.", "alegre", [])],
 }
 FECHA = [("Caso encerrado, {n}! Nota dez para o atendimento, por favor. Eu mesmo já dei.", "alegre", ["gesto:comemorar"]),
@@ -240,6 +268,22 @@ def fala_de_rena(texto):
     return bool(re.search(r"\b(renas?|rodolfo)\b", filtro.plano(texto)))
 
 
+def acao_cor(peca, cor):
+    """'luva', 'azul claro' -> ação que muda a cor no próprio Noel. A cor de fábrica volta ao original."""
+    peca = "luvas" if "luva" in filtro.plano(peca) else "gorro"
+    c = achar_cor(cor)
+    return {"nome": "cor", "peca": peca, "cor": c[0], "tom": "" if c[0] == ("branco" if peca == "luvas" else "vermelho") else c[1]} if c else None
+
+
+def soltar(falas):
+    """Percorre as listas de falas sem tocar em ações, padrões e nomes."""
+    if isinstance(falas, tuple) and len(falas) == 3 and isinstance(falas[2], list) and isinstance(falas[1], str) and falas[1] in ("alegre", "riso", "surpreso", "curioso", "carinhoso", "neutro"):
+        return (filtro.soltar(falas[0]), *falas[1:])
+    if isinstance(falas, (list, tuple)):
+        return type(falas)(soltar(f) for f in falas)
+    return falas
+
+
 def _troca(f, n, x="", p=""):
     t = filtro.frase(f[0], n, x=x or "isso")
     return t, f[1], [a.format(p=p or "presente", x=x) if "{" in a else a for a in f[2]]
@@ -259,6 +303,10 @@ class RoteiroSAC:
         tema = tema_de(texto)
         n = p.nome
         a = p.assunto
+        if falas := self._cor(p, texto, n):
+            p.assunto = None
+            reg("roteiro", "decidiu", pessoa=n, porque="cor do gorro ou da luva")
+            return falas, "", False
         # Continua o assunto da própria pessoa: só sai dele se ela trouxer outro com todas as letras.
         if a and p.perguntou and tema in ("solto", "pergunta", "elogio", a["tema"], "oi"):
             faltam = a["faltam"]
@@ -275,11 +323,56 @@ class RoteiroSAC:
             falas = [_troca(self.sorteio("r_" + tema, next(f for k, _, f in REGRAS if k == tema)), n, x, filtro.plano(x))]
             if evento.get("iguais", 0) >= 2:
                 falas.insert(0, _troca(self.sorteio("iguais", IGUAIS), n))
+            if tema == "troca":
+                itens = self._itens(texto)
+                bons = [i for i in itens if modelo_exato(i)] or [i for i in itens if tem_modelo(i)]
+                um = random.choice(bons or itens or [x])
+                if len(itens) > 1:
+                    ditos = itens[:3] if len(", ".join(itens[:3])) <= 60 else itens[:2]
+                    todos = ", ".join(ditos[:-1]) + " e " + ditos[-1]
+                    f = self.sorteio("lista", LISTA)
+                    falas = [(filtro.frase(f[0], n, todos=todos, um=um), f[1], [i.format(p=filtro.plano(um)) for i in f[2]])]
+                elif not tem_modelo(um):
+                    falas = [_troca(self.sorteio("sem3d", SEM3D), n, um, filtro.plano(um))]
+                # Só pergunta quando sabe conversar sobre aquilo; a resposta dela já tem continuação.
+                perguntas = next((q for r, q in CONVERSA if r and re.search(r, filtro.plano(um))), [])
+                if perguntas and bons:
+                    falas.append((perguntas[0], "curioso", []))
             segue = SEGUE.get(tema)
             p.assunto = {"tema": tema, "faltam": [self.sorteio("s_" + tema, segue)]} if segue else None
             porque = f"assunto novo: {tema}"
         reg("roteiro", "decidiu", pessoa=n, porque=porque)
         return falas, "", False
+
+    def _cor(self, p, texto, n):
+        """'põe um gorro azul' ou, depois de "que cor?", só 'azul'."""
+        t = filtro.plano(texto)
+        peca = "luvas" if re.search(r"\bluvas?\b", t) else "gorro" if re.search(r"\b(gorro|touca|chapeu)\b", t) else ""
+        esperava, p.cor_de = getattr(p, "cor_de", ""), ""
+        if not peca and not (esperava and achar_cor(texto) and len(t.split()) <= 5):
+            return None
+        peca = peca or esperava
+        artigo = "Luvas" if peca == "luvas" else "Gorro"
+        if not (acao := acao_cor(peca, texto)):
+            if re.search(r"\b(cor|troca|muda|outr[oa]|pinta)\b", t):
+                p.cor_de = peca
+                f = self.sorteio("que_cor", QUE_COR)
+                return [(filtro.frase(f[0], n, b="as luvas" if peca == "luvas" else "o gorro"), f[1], f[2])]
+            return None
+        nome = {"verde": "verdes", "azul": "azuis", "preto": "pretas", "vermelho": "vermelhas", "amarelo": "amarelas", "roxo": "roxas", "branco": "brancas", "dourado": "douradas", "prateado": "prateadas"}.get(acao["cor"], "na cor " + acao["cor"]) if peca == "luvas" else acao["cor"]
+        f = self.sorteio("cor", COR)
+        return [(filtro.frase(f[0], n, a=f"{artigo} {nome}", b=f"{artigo.lower()} {nome}"), f[1], [acao, *f[2]])]
+
+    @staticmethod
+    def _itens(texto):
+        """'queria uma bola, um skate e um videogame' -> os três, só os que podem ser lidos em voz alta."""
+        m = re.search(r"\b(?:pedi|queria|quero|gostaria de|desejo|sonho com|me d[áa])\s+(?:ganhar |ter |pedir )?(.+)", texto, re.I)
+        saida = []
+        for parte in re.split(r"[,;]|\s+e\s+|\s+mais\s+(?=uma?\b)", m[1] if m else ""):
+            o = RoteiroSAC._objeto("quero " + parte.strip()) if not re.match(r"\s*(ganhei|recebi|veio|n[ãa]o|nunca|s[óo]|voc[êe]|me|eu)\b", parte, re.I) else ""
+            if o and o not in saida:
+                saida.append(o)
+        return saida[:5]
 
     @staticmethod
     def _objeto(texto):
@@ -290,6 +383,11 @@ class RoteiroSAC:
         if len(o) < 3 or len(o) > 30 or filtro.avaliar(o)[0] != "ok" or re.match(r"(que|saber|ver|te|voce|você|isso|nada|dizer|falar)\b", o, re.I):
             return ""
         return o[0].lower() + o[1:]
+
+
+ABERTURAS, VOLTA, REGRAS, LISTA, SEM3D, COR, QUE_COR, FECHA, IGUAIS, PESCA, COM_RENAS, SOZINHO, CHEGOU = map(soltar, (ABERTURAS, VOLTA, REGRAS, LISTA, SEM3D, COR, QUE_COR, FECHA, IGUAIS, PESCA, COM_RENAS, SOZINHO, CHEGOU))
+SEGUE = {k: soltar(v) for k, v in SEGUE.items()}
+ESPERA, FALHA = [[filtro.soltar(t) for t in l] for l in (ESPERA, FALHA)]
 
 
 def fixas():

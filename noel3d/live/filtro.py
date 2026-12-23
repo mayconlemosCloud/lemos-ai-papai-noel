@@ -106,6 +106,14 @@ def nome_falado(apelido):
     return nome
 
 
+def soltar(x):
+    """'está' -> 'tá', 'para o' -> 'pro': as falas prontas ficam faladas, não escritas."""
+    for a, b in ((r"para o(s?)\b", r"pro\1"), (r"para a(s?)\b", r"pra\1"), (r"para\b(?! de)", "pra"), (r"está\b", "tá"), (r"estou\b", "tô"), (r"estava\b", "tava")):
+        x = re.sub(r"\b" + a, b, x)
+        x = re.sub(r"\b" + a[0].upper() + a[1:], b[0].upper() + b[1:], x)
+    return x
+
+
 def frase(modelo, n, **campos):
     """Preenche a fala. Sem nome conhecido, tira o vocativo em vez de dizer "visitante"."""
     if n == ANONIMO:

@@ -9,6 +9,8 @@ document.body.insertAdjacentHTML('beforeend', '<canvas id="fx"></canvas><div id=
 while (!window.palco) await espera(.1);
 const palco = window.palco; palco.magia.luz.color.multiplyScalar(.3); // em pé o objeto fica perto dele: a luz estourava a roupa
 
+{ let it = palco.magia.item; Object.defineProperty(palco.magia, 'item', { get: () => it, set: v => { if (v && !v.menor) { v.menor = true; v.e *= .76; v.h = .5 + (v.h - .62) * .8; } it = v; } }); } // em pé o presente fica menor, para não tampar o Noel
+
 // ---------- efeitos em 2D: leves e por cima da cena ----------
 const cv = $('#fx'), g = cv.getContext('2d'); let ps = [], rodando = false, ant = 0;
 const mede = () => { cv.width = innerWidth; cv.height = innerHeight; }; mede(); addEventListener('resize', mede);
@@ -67,13 +69,22 @@ let ceuVez = 0; async function ceu(qual) { // fica ao lado do rosto, na altura d
 }
 { const os = [vaso, ...Object.values(ceus)]; for (const o of os) { o.visible = true; o.scale.setScalar(.01); } await espera(.2); for (const o of os) o.visible = false; } // compila antes, para não engasgar na primeira
 
+// ---------- gorro e luvas do próprio Noel na cor que pedirem ----------
+const volta = {}, muda = {}; function cor(peca, tom) { // tom '' = original
+  const u = palco.noel.u[peca === 'luvas' ? 'uLuvas' : 'uGorro'].value, de = u.clone(), v = muda[peca] = (muda[peca] || 0) + 1, ini = performance.now(), c = new T.Color(tom || '#000');
+  const ate = tom ? new T.Vector4(c.r, c.g, c.b, 1) : new T.Vector4(de.x, de.y, de.z, 0); if (!de.w) { de.x = ate.x; de.y = ate.y; de.z = ate.z; }
+  if (tom) palco.noel.gesto = { qual: peca === 'luvas' ? 'comemorar' : 'magia', ini: palco.noel.t, fim: palco.noel.t + 2.2 };
+  const passo = () => { if (v !== muda[peca]) return; const k = Math.min(1, (performance.now() - ini) / 900); u.lerpVectors(de, ate, k * k * (3 - 2 * k)); if (k < 1) requestAnimationFrame(passo); }; passo();
+  clearTimeout(volta[peca]); if (tom) volta[peca] = setTimeout(() => cor(peca, ''), 240000); // depois de um tempo volta ao normal
+}
+
 // ---------- cartão e comandos do motor ----------
 let some; function atende(a) {
   const c = $('#cartao'); clearTimeout(some); if (!a) { c.classList.remove('on'); return; }
   c.className = a.tipo + (a.festa ? ' festa' : ''); c.querySelector('b').textContent = a.tipo === 'presente' ? (a.quem ? `Obrigado, ${a.quem}!` : 'Obrigado!') : `${a.quem} perguntou ao SAC`; if (a.tipo === 'comentario' && !/\?\s*$/.test(a.texto)) c.querySelector('b').textContent = `${a.quem} disse`;
   c.querySelector('span').textContent = a.texto; void c.offsetWidth; c.classList.add('on'); some = setTimeout(() => c.classList.remove('on'), 16000);
 }
-export function agir(a) { if (a?.nome === 'rosa') rosa(a.q); else if (ceus[a?.nome]) ceu(a.nome); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
+export function agir(a) { if (a?.nome === 'cor') return cor(a.peca, a.tom); if (a?.nome === 'rosa') rosa(a.q); else if (ceus[a?.nome]) ceu(a.nome); else if (a?.nome === 'coracoes') coracoes(); else if (a?.nome === 'confete') confete(); }
 addEventListener('live', e => {
   const d = e.detail; if (d.acao) agir(d.acao); if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
   if (d.comecar) $('#comecar').click(); if ('pausar' in d) palco.pausar(d.pausar); if (d.cortar) { palco.pausar(true); setTimeout(() => palco.pausar(false), 120); }

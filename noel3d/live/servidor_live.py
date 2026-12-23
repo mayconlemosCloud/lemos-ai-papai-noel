@@ -49,6 +49,9 @@ class CenaLive(acoes.Cena):
         for x in list(brutas)[:4]:
             if isinstance(x, dict):
                 saida.append(x)                              # ação da própria live, já pronta
+            elif str(x).lower().startswith("cor:"):
+                if c := sac.acao_cor(*(str(x).split(":") + ["", ""])[1:3]):
+                    saida.append(c)
             elif str(x).split(":")[0].strip().lower() not in FORA:
                 saida += super().filtrar([x])
         return saida

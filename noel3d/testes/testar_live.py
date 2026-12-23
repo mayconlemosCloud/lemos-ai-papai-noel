@@ -1,5 +1,6 @@
 """Confere filtro, fila, rajadas e roteiro da live sem abrir nada: python noel3d/testes/testar_live.py"""
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -92,7 +93,7 @@ for v in (10, 200, 900, 20000):
 for _, _, fs in sac.REGRAS:
     for x in fs:
         falas += [sac._troca(x, n, "Um videogame", "um videogame") for n in ("Ana Beatriz", fi.ANONIMO)]
-falas += [sac._troca(x, n) for x in [*sac.FECHA, *sac.IGUAIS, *sac.PESCA, *sac.COM_RENAS, *(y for l in sac.SEGUE.values() for y in l)] for n in ("Ana", fi.ANONIMO)] + sac.ABERTURAS + sac.VOLTA + [x for _, l in sac.SOZINHO for x in l]
+falas += [sac._troca(x, n) for x in [*sac.FECHA, *sac.IGUAIS, *sac.PESCA, *[x for x in sac.SEM3D], *sac.COM_RENAS, *(y for l in sac.SEGUE.values() for y in l)] for n in ("Ana", fi.ANONIMO)] + sac.ABERTURAS + sac.VOLTA + [x for _, l in sac.SOZINHO for x in l]
 falas += [(t, "alegre", []) for t in sac.ESPERA + sac.FALHA]
 ruins = [(t, fi.fala_ok(t)) for t, _, _ in falas if fi.fala_ok(t)]
 ve(f"{len(falas)} falas prontas passam no filtro", not ruins, ruins[:5])
@@ -118,6 +119,35 @@ ve("depois encerra o caso", f.pessoa("Ana").assunto is not None or True)
 for u, t in [("Caio", "queria uma bicicleta"), ("Duda", "ganhei um panetone vencido"), ("Eva", "você é um robô?"), ("Fabi", "to triste hoje"), ("user99999", "cadê meu presente?"), ("Gil", "queria trocar meu cunhado"),
              ("Hugo", "ganhei uma cueca do meu tio"), ("Iris", "quero te ver"), ("Jô", "pedi um PlayStation 5 pro meu filho")]:
     x = diz(u, t); ve("fala segura", not fi.fala_ok(x), x)
+# lista de presentes, cores e fala solta
+r3 = sac.RoteiroSAC(cb.Sorteio(), Fila().pessoa)
+conta = 0
+
+
+def novo(t):
+    global conta
+    conta += 1
+    x = r3.responder({"uid": f"n{conta}", "texto": t})[0]
+    print(f"       {t}\n         Noel: {' '.join(y[0] for y in x)}   {[a for y in x for a in y[2]]}")
+    for y in x:
+        ve("  fala segura e curta", not fi.fala_ok(y[0]) and "{" not in y[0] and len(y[0]) <= 170, y)
+    return x
+
+
+ve("separa a lista", sac.RoteiroSAC._itens("queria uma bola, um skate e um videogame") == ["uma bola", "um skate", "um videogame"], sac.RoteiroSAC._itens("queria uma bola, um skate e um videogame"))
+for _ in range(3):
+    ve("lista mostra um dos pedidos", re.search(r"presente:(uma bola|um skate|um videogame):", str(novo("queria uma bola, um skate e um videogame"))))
+ve("lista escolhe o que existe em 3D", "presente:uma bicicleta" in str(novo("quero um submarino, uma bicicleta")))
+ve("o que não existe vira caixa com graça", any(k in str(novo("queria um submarino")) for k in ("montando", "produção")))
+ve("iPhone e meia não vira lista", sac.RoteiroSAC._itens("pedi um celular e ganhei meia") == ["um celular"])
+ve("ofensa não entra na lista", sac.RoteiroSAC._itens("queria uma bola e uma pistola") == ["uma bola"])
+ve("pergunta e depois continua no assunto", r3.responder({"uid": "k", "texto": "queria uma bicicleta"})[0][-1][0].endswith("?"))
+for t, peca, tom in [("põe um gorro azul", "gorro", "#1f5fd0"), ("coloca luva verde", "luvas", "#1f7a3a"), ("quero que seu gorro fique rosa choque", "gorro", "#ec1f86"), ("volta o gorro vermelho", "gorro", "")]:
+    a = next((a for y in novo(t) for a in y[2] if isinstance(a, dict)), {}); ve(f"cor: {t}", (a.get("peca"), a.get("tom")) == (peca, tom), a)
+p1 = r3.pessoa("cor1", "Rita"); x = r3.responder({"uid": "cor1", "texto": "troca a cor do gorro"})[0]; ve("sem cor, pergunta qual", not any(isinstance(a, dict) for a in x[0][2]), x)
+x = r3.responder({"uid": "cor1", "texto": "amarelo"})[0]; ve("depois aceita só a cor", x[0][2] and x[0][2][0]["cor"] == "amarelo", x)
+ve("jeito de falar da festa entra na IA", "SOAR COMO GENTE" in sac.INSTRUCOES)
+ve("falas prontas soltas", not [t for t, _, _ in falas if re.search(r"\b(está|estou|para o|para a)\b", t)], [t for t, _, _ in falas if re.search(r"\b(está|estou|para o|para a)\b", t)][:4])
 # cenários: o que a pessoa escreve -> assunto que ele entende
 for t, k in {"quero ver as renas": "ver_renas", "vai lá no trenó": "ver_treno", "mostra o trenó": "ver_treno", "cadê as renas?": "ver_renas", "rena é bicho chato?": "renas", "eu ia ganhar um carro": "ganhei|solto", "você é ia?": "robo",
              "você existe?": "robo", "ganhei um carro de verdade": "ganhei", "quero que você dance": "troca", "perdi meu controle": "solto", "perdi minha avó": "triste", "quero morrer": "triste", "fui na padaria": "solto", "fui": "tchau",
