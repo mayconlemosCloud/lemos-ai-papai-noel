@@ -12,7 +12,7 @@ import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
 import { Noel, ruido, espera } from './noel.js';
 import { montarCena, carregador, LUGARES, Faiscas } from './palco-cena.js';
-import { Magica, acharItem } from './palco-presentes.js';
+import { Magica, acharItem, exato } from './palco-presentes.js';
 
 const $ = s => document.querySelector(s), par = new URLSearchParams(location.search), V = (...a) => new T.Vector3(...a);
 const r = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: par.has('teste') });
@@ -72,9 +72,9 @@ async function ir(d) {
   if (d === 'arvore') { noel.olhe(V(2.7, 1.8, -1.6), 2.5); noel.gesto = { qual: 'apontar', alvo: V(2.7, 1.6, -1.4), ini: noel.t, fim: noel.t + 2.6 }; }
 }
 async function presente(a) {
-  while (noel.andando) await espera(.2); const p = noel.grupo.position, pos = p.x > 5 ? V(p.x + 1.15, 0, p.z + 1.0) : V(p.x + 1.2, 0, p.z + .3); const k = acharItem(a.item, a.rotulo); reg('presente', { pedido: a.item, rotulo: a.rotulo, modelo: typeof k === 'string' ? k : k?.id || k?.arq || !!k });
+  while (noel.andando) await espera(.2); const p = noel.grupo.position, pos = p.x > 5 ? V(p.x + 1.15, 0, p.z + 1.0) : V(p.x + 1.2, 0, p.z + .3); const k = acharItem(a.item, a.rotulo), pede = a.rotulo || a.item, busca = exato(k, pede) || exato(k, a.item) ? '' : pede; reg('presente', { foto: busca, pedido: a.item, rotulo: a.rotulo, modelo: typeof k === 'string' ? k : k?.id || k?.arq || !!k });
   noel.gesto = { qual: 'magia', ini: noel.t, fim: noel.t + 2.3 }; noel.olhe(V(pos.x, .8, pos.z), 3.6); const o = noel.o.RightHand.getWorldPosition(V()); fa.solta(o.x, o.y, o.z, 40, .6);
-  const l = $('#rotulo'); l.classList.remove('on'); magia.mostrar(k, pos).then(() => { if (a.rotulo) { l.textContent = a.rotulo; l.classList.add('on'); } noel.gesto = { qual: 'apontar', alvo: V(pos.x, 1, pos.z), ini: noel.t, fim: noel.t + 2.4 }; }); clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 15000);
+  const l = $('#rotulo'); l.classList.remove('on'); const vez = presente.vez = (presente.vez || 0) + 1; magia.mostrar(k, pos, busca).then(() => { if (vez !== presente.vez || !magia.quer) return; clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 14000); if (a.rotulo) { l.textContent = a.rotulo; l.classList.add('on'); } noel.gesto = { qual: 'apontar', alvo: V(pos.x, 1, pos.z), ini: noel.t, fim: noel.t + 2.4 }; }); clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 28000);
 }
 async function executar(a) { const i = performance.now(); reg('acao_inicio', a); try { const x = await agir(a); reg('acao_fim', { nome: a?.nome, s: (performance.now() - i) / 1000, noel: [noel.grupo.position.x, noel.grupo.position.z] }); return x; } catch (e) { reg('acao_falhou', { a, erro: e }); console.error('ação', a?.nome, e); } }
 async function agir(a) {

@@ -96,3 +96,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Gorro e luvas em qualquer cor (`acoes.CORES`, com claro/escuro, ou #rrggbb).
 - Música: pesquisa o que foi pedido; bloqueada pela gravadora, tenta letra, ao vivo e cover; só usa Natal se o pedido for de Natal. Medido: 4 a 8 s até tocar.
 - Escuta: dica com nomes de videogames e segunda tentativa quando não entende nada. Conferida em 14 falas gravadas.
+
+## Presentes fora do catálogo: foto recortada na hora (23/12/2026)
+- `motor/imagens.py`: busca foto pronta (Wikipédia/Wikimedia; reforço: busca do Bing com filtro estrito), só aceita título com todas as palavras do pedido, recorta com o modelo ISNet local (`~/.rembg`, CPU, cerca de 200 MB). Não usa IA de conversa nem gera imagem.
+- Tela: `/foto-presente?q=`; objeto exato em 3D tem preferência; sem foto boa, modelo parecido ou caixa fechada.
+- As fotos da lista são preparadas enquanto a pessoa ainda fala. Ficam só na memória.
+- Medido: típico 3 a 4 s, pior perto de 10 s. Sem foto: personagem (Homem-Aranha), piscina e raquete de tênis nos testes. O acervo recusa muitos pedidos seguidos (429).
+- Antes de site público: tirar o Bing (não é um serviço oficial para programas) e mostrar o crédito das fotos.
