@@ -108,6 +108,12 @@ addEventListener('live', e => {
   const d = e.detail; if (d.acao) agir(d.acao); if (d.musica) musica(d.musica); if (d.fazer) palco.executar(d.fazer); if ('atende' in d) atende(d.atende); if ('simulacao' in d) document.body.classList.toggle('simulacao', d.simulacao);
   if (d.comecar) $('#comecar').click(); if ('pausar' in d) palco.pausar(d.pausar); if (d.cortar) { palco.pausar(true); setTimeout(() => palco.pausar(false), 120); }
 });
-if (new URLSearchParams(location.search).has('auto')) { while (!document.body.classList.contains('pronto')) await espera(.1); $('#comecar').click(); }
+// Faltou memória e a placa de vídeo derrubou o 3D: recarrega a página (a janela é a mesma, o LIVE Studio não perde a fonte) e volta ao ar sozinho.
+const quedas = () => JSON.parse(sessionStorage.getItem('quedas') || '[]').filter(t => Date.now() - t < 6e5), voltar = sessionStorage.getItem('voltar') === '1'; sessionStorage.removeItem('voltar');
+addEventListener('webglcontextlost', x => {
+  if (!x.target.isConnected || fundo.caiu) return; const q = quedas(); if (q.length >= 4) return; fundo.caiu = true; // caindo sem parar: não fica piscando na frente do público
+  sessionStorage.setItem('quedas', JSON.stringify([...q, Date.now()])); if (document.body.classList.contains('ativo')) sessionStorage.setItem('voltar', '1'); setTimeout(() => location.reload(), 2500);
+}, true);
+if (voltar || new URLSearchParams(location.search).has('auto')) { while (!document.body.classList.contains('pronto')) await espera(.1); $('#comecar').click(); }
 setInterval(() => { if (!palco.magia.quer) $('#rotulo').classList.remove('on'); }, 300); // ele saiu de perto do objeto: a etiqueta sai junto
 window.live = { fundo, proxima, agir, atende, rosa, confete, coracoes };

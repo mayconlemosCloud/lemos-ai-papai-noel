@@ -104,6 +104,7 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Fica no balcão. Renas ou trenó só com 2min30 sem ninguém, ou quando um comentário atendido pede.
 - Presente aparece na tela assim que chega (rosa, planeta do Universo, galáxia, confete; os outros, corações). O agradecimento falado espera ele terminar a frase. O TikTok mostra a animação dele por cima: a combinação só dá para ver numa live real.
 - Gorro e luvas do próprio Noel mudam para a cor pedida no comentário e voltam ao normal em 4 min (`uGorro` e `uLuvas` em `noel.js`; ação `cor:gorro:azul`). Na festa a cor é na pessoa, pela câmera.
+- Falta de memória derruba o 3D (tela branca; aconteceu em 23/12 às 16:40, com o servidor da festa aberto junto). `live.js` recarrega a página sozinho e volta ao ar, até 4 vezes em 10 minutos. Antes da live, feche o que pesa: festa, NVIDIA Broadcast.
 - Música de fundo: cinco faixas tradicionais instrumentais (Kevin MacLeod, CC BY 4.0, em `web/assets/musica`), em ordem sorteada, volume e liga/desliga no painel. Baixa quando ele fala e nunca passa da voz. O crédito é obrigatório: aparece no palco a cada música e deve ir na descrição da live. Pedido de música do público continua fora.
 - Lista de presentes: comenta a lista e mostra um que exista em 3D; o que não existe vira caixa com piada. Pergunta sobre o presente e segue o assunto.
 - Jeito de falar: a seção SOAR COMO GENTE é lida de `cerebro.py`; melhoria na `main` vale aqui depois do merge. Falas prontas usam "tá", "pra", "tô".
