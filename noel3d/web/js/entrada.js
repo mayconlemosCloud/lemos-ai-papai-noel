@@ -6,10 +6,10 @@ export class Entrada {
     this.comecar = comecar; this.microfone = microfone; // só no modo servidor: o microfone é o do navegador
     this.d = $('#entrada'); this.vez = 0;
     $('#e-login').onclick = () => this.login(); $('#e-cancelar').onclick = () => this.pede('desistir').then(() => this.conferir()); $('#e-sair').onclick = async () => { await this.pede('sair').catch(e => reg('conta_falhou', e)); this.conferir(); };
-    $('#e-denovo').onclick = () => this.conferir(); $('#e-comecar').onclick = () => this.entrar(); $('#e-sem').onclick = () => this.entrar(); $('#e-fechar').onclick = () => this.d.close(); this.d.addEventListener('close', () => { this.vez++; });
+    $('#e-denovo').onclick = () => this.conferir(); $('#e-comecar').onclick = () => this.entrar(); $('#e-sem').onclick = () => this.entrar(); $('#e-fechar').onclick = () => this.d.close(); this.d.addEventListener('close', () => { this.vez++; this.aoFechar?.(); });
   }
   get aberta() { return this.d.open; }
-  abrir() { this.d.showModal(); this.conferir(); } // toda vez: confere a conta e, se o login se perdeu, pede de novo
+  abrir() { this.d.showModal(); this.aoAbrir?.(); this.conferir(); } // toda vez: confere a conta e, se o login se perdeu, pede de novo
   entrar() { this.d.close(); this.comecar(); }
   item(k, estado, texto) { const l = $(`#entrada [data-item=${k}]`); l.dataset.s = estado; l.querySelector('span').textContent = texto; }
   botoes(...on) { for (const b of ['login', 'cancelar', 'sair', 'denovo', 'comecar', 'sem']) $('#e-' + b).hidden = !on.includes(b); }

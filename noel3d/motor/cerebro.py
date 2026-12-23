@@ -369,6 +369,8 @@ class Roteiro:
         if not resta:
             return self.sorteio("de_novo", DE_NOVO)
         k = min(resta, key=lambda k: self.oferecidos.count(k))
+        if "renas" in self.feitos and "passeio" in resta and "passeio" not in self.oferecidos:
+            k = "passeio"                         # acabou de ver as renas: é a hora de convidar para voar
         self.oferecidos.append(k)
         return self.sorteio("convite " + k, CONVITES[k])
 

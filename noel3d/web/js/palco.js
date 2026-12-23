@@ -100,7 +100,10 @@ function prepararVoo() {
       desenha(dt) { r.setRenderTarget(alvo); const ac = r.autoClear; p.quadro(dt); r.autoClear = ac; if (!p.ativo) { r.setRenderTarget(null); return false; } let q = alvo; if (suave.enabled) { suave.renderToScreen = false; suave.render(r, meio, alvo, dt); q = meio; } const u = fim.uniforms; u.branco.value = Math.max(p.veu, u.branco.value * Math.exp(-2.2 * dt)); fim.renderToScreen = true; fim.render(r, null, q, dt); v.placar.desenha(r, p, r.domElement.width / r.domElement.height, dt); return true; } };
     voo = v; v.tamanho(); // compila e manda as pinturas para a placa antes, para não travar na decolagem
     const pai = noel.grupo.parent, compilaVoo = (c, k) => { r.setRenderTarget(alvo); const x = r.compileAsync(c, k); r.setRenderTarget(null); return x; }; p.cena.add(noel.grupo); const a = compilaVoo(p.cena, p.cam); pai.add(noel.grupo); await Promise.all([a, compilaVoo(p.cenaG, p.camG), compilaVoo(p.cenaM, p.camM)]);
-    for (const c of [p.cena, p.cenaG, p.cenaM]) c.traverse(o => { for (const x of [o.material].flat()) if (x) for (const k of Object.values(x)) if (k?.isTexture && k.image && !vistas.has(k)) { vistas.add(k); r.initTexture(k); } }); reg('passeio_pronto', { s: (performance.now() - i) / 1000 }); return v;
+    for (const c of [p.cena, p.cenaG, p.cenaM]) c.traverse(o => { for (const x of [o.material].flat()) if (x) for (const k of Object.values(x)) if (k?.isTexture && k.image && !vistas.has(k)) { vistas.add(k); r.initTexture(k); } }); await espera(.05);
+    for (const [c, k] of [[p.cena, p.cam], [p.cenaG, p.camG], [p.cenaM, p.camM]]) { if (v.ligado) break; // desenha cada cenário uma vez, escondido: o primeiro desenho é o que trava
+      const fora = [], some = [], com = c === p.cena, onde = noel.grupo.parent; if (com) c.add(noel.grupo); c.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; fora.push(o); } if (!o.visible) { o.visible = true; some.push(o); } }); r.setRenderTarget(alvo); r.render(c, k); r.setRenderTarget(null); fora.forEach(o => o.frustumCulled = true); some.forEach(o => o.visible = false); if (com) onde.add(noel.grupo); await espera(.05); }
+    reg('passeio_pronto', { s: (performance.now() - i) / 1000 }); return v;
   })().catch(e => { preparo = null; voo = null; throw e; });
 }
 function falaVoo(buf, f) { // voz das etapas do voo, com a boca acompanhando
@@ -137,7 +140,8 @@ let espelho = null, camPerm = false, criando;
 // criado já na capa: os modelos de visão congelam a imagem por alguns segundos ao carregar
 const criarEspelho = () => criando ||= (async () => { const m = await import('./camera.js'); espelho = new m.Espelho({ video: $('#webcam'), canvas: $('#espelho canvas'), aoAviso: a => { reg('camera_aviso', a); if (a.nivel === 'erro') aviso(a.texto); }, aoEvento: e => { enviar(e); if (e.tipo === 'presenca') document.body.classList.toggle('gente', e.pessoas > 0); } }); espelho.leve = FRACO; espelho.aoFormato = formatoCamera; return espelho; })();
 const formatoCamera = () => { const v = $('#webcam'); if (!v.videoWidth) return; const f = v.videoWidth / v.videoHeight; document.body.style.setProperty('--camera', f.toFixed(4)); document.body.dataset.camera = f < 1.2 ? 'empe' : 'deitada'; };
-async function prepararEspelho() {
+let ligandoCam = null; const prepararEspelho = () => camPerm ? Promise.resolve() : ligandoCam ||= abreCamera().finally(() => ligandoCam = null);
+async function abreCamera() {
   try { await criarEspelho(); await espelho.ligar(); camPerm = true; formatoCamera(); const f = $('#webcam').srcObject?.getVideoTracks()[0]; reg('camera_ligou', { nome: f?.label, ...f?.getSettings() }); espelho.prontos?.then(() => reg('camera_modelos', espelho.metricas().modelos)); document.body.dataset.espelho = 'pequeno'; } catch (e) { reg('camera_falhou', e); console.warn('espelho', e); aviso('Câmera indisponível. ' + (e.name === 'NotReadableError' ? 'Feche outro programa que a esteja usando.' : e.name === 'NotAllowedError' ? 'Permita o acesso à câmera.' : e.message || '')); }
 }
 async function modoEspelho(g) { if (!camPerm) { reg('espelho_sem_camera', g); return; } reg('espelho', g ? 'grande' : 'pequeno'); document.body.dataset.espelho = g ? 'grande' : 'pequeno'; }
@@ -152,7 +156,7 @@ const volume = () => { medidor.getFloatTimeDomainData(onda); let m = 0; for (con
 async function gravar() {
   try {
     if (gravador.ativo) { document.body.classList.remove('gravando'); const f = await gravador.parar(); aviso(f?.erro ? 'A gravação falhou. ' + f.erro.message : `Vídeo salvo em ${LONGE ? 'Downloads' : 'Vídeos › Papai Noel'} (${f.mb} MB).` + (f.micMax < .01 ? ' Atenção: não ouvi o seu microfone.' : '')); return; }
-    if (!iniciado) return; await ctx.resume(); await gravador.comecar(); document.body.classList.add('gravando'); gravador.fim.then(() => document.body.classList.remove('gravando'));
+    await ctx.resume(); await gravador.comecar(); document.body.classList.add('gravando'); gravador.fim.then(() => document.body.classList.remove('gravando'));
   } catch (e) { document.body.classList.remove('gravando'); reg('gravacao_falhou', e); aviso('Não consegui gravar. ' + e.message); }
 }
 const botaoGravar = document.querySelector('#gravar'); if (!Gravador.pode) document.body.classList.add('sem-gravar'); if (gravaPalco) document.body.classList.add('grava-palco'); // celular: o navegador não deixa gravar a tela, então grava o desenho, com a webcam dentro
@@ -219,11 +223,13 @@ let saindo = false; async function voltarAoMenu() { // salva o que estiver grava
   } finally { saindo = false; }
 }
 $('#menu').onclick = e => { e.currentTarget.blur(); voltarAoMenu(); };
-const entrada = new Entrada(iniciar, microfone), chegar = () => { if (iniciado || entrada.aberta) return; par.has('solo') || par.has('direto') ? iniciar() : entrada.abrir(); };
+const entrada = new Entrada(iniciar, microfone), dispensaCam = () => { if (!iniciado && !entrada.aberta && camPerm) { camPerm = false; espelho.desligar(); delete document.body.dataset.espelho; } }, chegar = () => { if (iniciado || entrada.aberta) return; par.has('solo') || par.has('direto') ? iniciar() : entrada.abrir(); };
 // botões sempre inteiros: sobe o que a barra do navegador ou do celular estiver cobrindo embaixo
 { const v = window.visualViewport, mede = () => { if (!v) return; const falta = v.scale < 1.02 ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0; document.documentElement.style.setProperty('--sobra', Math.min(160, falta) + 'px'); };
   let espera_ = 0; const muda = () => { mede(); clearTimeout(espera_); espera_ = setTimeout(() => { const q = k => { const b = $(k)?.getBoundingClientRect(); return b?.width ? [b.left, b.top, b.right, b.bottom].map(Math.round) : null; }; reg('enquadre', { janela: [innerWidth, innerHeight], visivel: v && [v.width, v.height, v.offsetLeft, v.offsetTop, v.scale].map(x => +x.toFixed(2)), monitor: [screen.width, screen.height], cheia: !!document.fullscreenElement, gravar: q('#gravar'), menu: q('#menu'), tv: q('#tv') }); }, 900); };
   v?.addEventListener('resize', muda); v?.addEventListener('scroll', mede); addEventListener('fullscreenchange', muda); new MutationObserver(() => { if (document.body.classList.contains('ativo') !== muda.on) { muda.on = !muda.on; muda(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); muda(); }
+// a webcam liga já na janela de entrada, para não pesar na hora de conversar; quem desiste de entrar fica com ela desligada
+entrada.aoAbrir = () => { if (!par.has('semcamera')) prepararEspelho().then(dispensaCam); }; entrada.aoFechar = () => setTimeout(dispensaCam);
 $('#comecar').onclick = chegar; if (LONGE) botaoTv(); $('#na-tv-parar').onclick = () => vitrola.parar();
 addEventListener('keydown', e => { if (entrada.aberta) return; if (e.key === 'Enter' && !iniciado) chegar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && !e.repeat) pausar(!pausado); else if (e.key.toLowerCase() === 'r') voltarAoMenu(); else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'm') voltarAoMenu(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });

@@ -197,3 +197,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Em `http://127.0.0.1:8900` a visita usa o login guardado em `noel3d/.conta`; ele nunca é apagado nem desconectado no fim da visita. Quem vem pelo link não alcança essa conta (testado). IA respondeu em 1,3 s, plano Plus.
 - Pelo link o login ainda não se completa; a pessoa pode entrar sem a IA.
 - Passeio de trenó por voz: entendimento do lugar pronto (`motor/passeio.py`, `testes/testar_passeio.py`), desligado até o voo entrar no palco (`NOEL_PASSEIO=1` liga). Falta também: webcam ligada e botão de gravar na tela inicial.
+
+## Passeio de trenó na conversa (23/12/2026, 19h05)
+- Ligado, todo por voz: a IA sugere (nas renas ou depois de 3 respostas) ou a pessoa pede; ele pergunta "onde você mora?", voa (~65 s) e volta para o lado das renas. Sem IA, o convite vem logo depois das renas. Protótipo digitado removido.
+- Mesma lente da oficina; nome, km e crédito dos mapas ficam dentro da imagem (TV e gravação). Pausar congela o voo; Início encerra.
+- Renas, trenó, casinha e pinheiro agora são um só na memória.
+- Webcam liga na janela de entrada (desliga se a pessoa desistir) e o botão de gravar aparece na tela inicial.
+- Testado: voo completo pelo link; IA real sugerindo e decolando; celular simulado; AMD 1280x720: 68 a 268 qps. Falta: microfone real, celular real e TV real.
