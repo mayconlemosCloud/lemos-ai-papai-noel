@@ -89,6 +89,7 @@ async function presente(a) {
   noel.gesto = { qual: 'magia', ini: noel.t, fim: noel.t + 2.3 }; noel.olhe(V(pos.x, .8, pos.z), 3.6); const o = noel.o.RightHand.getWorldPosition(V()); fa.solta(o.x, o.y, o.z, 40, .6);
   const l = $('#rotulo'); l.classList.remove('on'); const vez = presente.vez = (presente.vez || 0) + 1; magia.mostrar(k, pos, busca).then(() => { if (vez !== presente.vez || !magia.quer) return; clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 14000); if (a.rotulo) { l.textContent = a.rotulo; l.classList.add('on'); } noel.gesto = { qual: 'apontar', alvo: V(pos.x, 1, pos.z), ini: noel.t, fim: noel.t + 2.4 }; }); clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 28000);
 }
+async function passear() { enviar({ tipo: 'passeio_fim', falhou: true }); }
 async function executar(a) { const i = performance.now(); reg('acao_inicio', a); try { const x = await agir(a); reg('acao_fim', { nome: a?.nome, s: (performance.now() - i) / 1000, noel: [noel.grupo.position.x, noel.grupo.position.z] }); return x; } catch (e) { reg('acao_falhou', { a, erro: e }); console.error('ação', a?.nome, e); } }
 async function agir(a) {
   switch (a?.nome) {
@@ -99,6 +100,7 @@ async function agir(a) {
     case 'espelho': return modoEspelho(!!a.ligado);
     case 'neve': amb.neveDentro.visible = !!a.ligado; espelho?.neve?.(!!a.ligado); return;
     case 'musica': return a.parar ? vitrola.parar() : void vitrola.tocar(a.busca);
+    case 'passeio': return passear(a);
     case 'foto': return foto();
   }
 }
@@ -193,7 +195,7 @@ const entrada = new Entrada(iniciar, microfone), chegar = () => { if (iniciado |
 { const v = window.visualViewport, mede = () => { if (!v) return; const falta = v.scale < 1.02 ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0; document.documentElement.style.setProperty('--sobra', Math.min(160, falta) + 'px'); };
   let espera_ = 0; const muda = () => { mede(); clearTimeout(espera_); espera_ = setTimeout(() => { const q = k => { const b = $(k)?.getBoundingClientRect(); return b?.width ? [b.left, b.top, b.right, b.bottom].map(Math.round) : null; }; reg('enquadre', { janela: [innerWidth, innerHeight], visivel: v && [v.width, v.height, v.offsetLeft, v.offsetTop, v.scale].map(x => +x.toFixed(2)), monitor: [screen.width, screen.height], cheia: !!document.fullscreenElement, gravar: q('#gravar'), menu: q('#menu'), tv: q('#tv') }); }, 900); };
   v?.addEventListener('resize', muda); v?.addEventListener('scroll', mede); addEventListener('fullscreenchange', muda); new MutationObserver(() => { if (document.body.classList.contains('ativo') !== muda.on) { muda.on = !muda.on; muda(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); muda(); }
-$('#comecar').onclick = chegar; if (location.hostname === '127.0.0.1') document.documentElement.dataset.neste = ''; $('#com-conta').onclick = e => { e.stopPropagation(); if (!iniciado && !entrada.aberta) entrada.comConta(); }; if (LONGE) botaoTv(); $('#na-tv-parar').onclick = () => vitrola.parar();
+$('#comecar').onclick = chegar; if (LONGE) botaoTv(); $('#na-tv-parar').onclick = () => vitrola.parar();
 addEventListener('keydown', e => { if (entrada.aberta) return; if (e.key === 'Enter' && !iniciado) chegar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && !e.repeat) pausar(!pausado); else if (e.key.toLowerCase() === 'r') voltarAoMenu(); else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'm') voltarAoMenu(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
 document.querySelectorAll('[data-tecla]').forEach(b => b.onclick = () => dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.tecla })));

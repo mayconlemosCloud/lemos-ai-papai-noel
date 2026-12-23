@@ -33,8 +33,10 @@ import musica                                                          # noqa: E
 import registro                                                        # noqa: E402
 import visitas                                                         # noqa: E402
 from acoes import Cena, mandou_parar, plano                                             # noqa: E402
+from passeio import ONDE, Viagem
 
 WEB = AQUI.parent / "web"
+CONTA_DAQUI = AQUI.parent / ".conta"                             # login do dono deste computador, feito pela tela
 for ext, tipo in {".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm",
                   ".glb": "model/gltf-binary", ".gltf": "model/gltf+json", ".task": "application/octet-stream",
                   ".tflite": "application/octet-stream", ".hdr": "application/octet-stream", ".ktx2": "image/ktx2",
@@ -70,7 +72,7 @@ class Motor:
             vz.preparar_gpu()
         self.voz = base.voz if base else vz.Voz(2 if leve else 4, onde_voz)
         self.transcritor = base.transcritor if base else es.Transcritor(whisper, threads=2 if leve else 4)
-        self.codex = cx.Codex(casa or AQUI.parent / ".conta")      # login feito pela tela, separado do Codex do computador
+        self.codex = cx.Codex(casa or CONTA_DAQUI)      # login feito pela tela, separado do Codex do computador
         self.conectada = False
         self.luna = cb.Luna(self.codex)
         self.plano = None                         # plano da conta que entrou pela tela
@@ -105,6 +107,7 @@ class Motor:
         self.riso_ha = 9
         self.falhas_ouvir = 0
         self.ultima_fala = ""
+        self.viagem = Viagem()
         self.ultimo_gesto = {}
         self.ja_abriu = False
         self.luna.esquecer()
@@ -204,12 +207,13 @@ class Motor:
         for x in self._tarefas:
             x.cancel()
         try:
-            if self.codex.p:
+            if self.codex.p and Path(self.codex.casa) != CONTA_DAQUI:    # a conta guardada neste computador continua conectada
                 await self.codex.sair()
         except Exception as e:
             falha("sair da conta da visita", e)
         await self.codex.fechar()
-        await asyncio.to_thread(shutil.rmtree, self.codex.casa, True)
+        if Path(self.codex.casa) != CONTA_DAQUI:                 # o login guardado neste computador nunca é apagado
+            await asyncio.to_thread(shutil.rmtree, self.codex.casa, True)
 
     @staticmethod
     def mesma_origem(req, exigir=True):
@@ -278,7 +282,7 @@ class Motor:
         try:
             if fazer == "entrar" and self.base:                  # login de um clique: a OpenAI só devolve para este mesmo computador
                 if req.host.split(":")[0] != "127.0.0.1":
-                    return web.json_response({"conectada": False, "plano": None, "esperando": False, "erro": "O login ainda não funciona pelo link."})
+                    return web.json_response({"conectada": False, "plano": None, "esperando": False, "erro": "Pelo link o login ainda não funciona. Dá para entrar sem a IA."})
                 url = await tela.entrar()
                 reg("motor", "login_abriu", modo="um_clique")
                 return web.json_response({"esperando": True, "url": url})
@@ -302,6 +306,9 @@ class Motor:
                     self._preparo = asyncio.create_task(self._ligar_codex())
             if fazer is None and not tela.login:
                 await tela.iniciar()                         # sem o componente da OpenAI, avisa já na abertura
+                if not self.conectada and self.base and Path(tela.casa) == CONTA_DAQUI and (c := await tela.conta()):
+                    await self.usar_conta(c)                 # neste computador o login já estava guardado
+                    self._preparo = asyncio.create_task(self._ligar_codex())
             erro = tela.login.get("erro")
             if erro:
                 tela.login = {}
@@ -373,6 +380,10 @@ class Motor:
         if self.escuta:
             self.escuta.abrir(False)
         extra = {"simulado": True} if self.simulado else {}
+        if any(a["nome"] == "passeio" for a in acoes):       # durante o voo ele não ouve nem puxa assunto
+            self.pendentes["passeio"] = relogio() + 120
+        elif ONDE.search(plano(texto)):
+            await self.mandar(tipo="passeio_prepara")        # enquanto a pessoa responde, o palco deixa o trenó pronto
         await self.mandar(tipo="fala", id=i, texto=("[SIMULADO] " if self.simulado else "") + texto, audio=f"/audio/{i}.wav",
                           dur=dur, visemas=vis, emocao=emocao, acoes=acoes, **extra)
         self.ultima_fala = texto
@@ -594,6 +605,8 @@ class Motor:
 
     def dica(self):
         """Quando ele acabou de perguntar a cor, a escuta espera ouvir uma cor."""
+        if self.viagem.espera(self.ultima_fala):
+            return es.DICA_ONDE
         return es.DICA_COR if re.search(r"\bcor\b", plano(self.ultima_fala)) and not self.musica else None
 
     def _da_escuta(self, tipo, d):
@@ -645,7 +658,52 @@ class Motor:
         self.silencios = self.falhas_ouvir = 0
         self.ja_abriu = True
         await self.mandar(tipo="ouvido", texto=texto)
+        if self.viagem.espera(self.ultima_fala) and await self.viajar(texto[:200]):
+            return
         self.responder({"evento": "fala", "texto": texto[:450]}, med)
+
+    async def viajar(self, texto):
+        """A pessoa respondeu onde mora. -> False se ela mudou de assunto. Não usa a IA."""
+        self.cancelar()
+        vez, self.gerando = self.vez, True
+        if self.escuta:
+            self.escuta.abrir(False)
+        await self.estado("pensando")
+        try:
+            que, x = await asyncio.wait_for(asyncio.to_thread(self.viagem.ouvir, texto), 14)
+        except Exception as e:
+            falha("não achou o lugar do passeio", e)
+            que, x = "desistir", "Ih, uma nuvem tampou o meu mapa! Daqui a pouco a gente tenta de novo."
+        if vez != self.vez:
+            return True
+        self.gerando = False
+        reg("motor", "passeio", ouviu=texto, decidiu=que, lugar=x if isinstance(x, str) else {k: x[k] for k in ("nome", "regiao")})
+        if que == "outro":
+            self.viagem = Viagem()
+            return False
+        if que == "perguntar":
+            self.dizer([(x, "curioso", [])])
+            return True
+        self.viagem = Viagem()
+        self.roteiro.feitos.add("passeio")
+        self.roteiro.assunto = None
+        if que == "desistir":
+            self.dizer([(x, "carinhoso", []), self.roteiro.convite()])
+            return True
+        fim = f"Chegamos! Olha {x['nome']} lá embaixo! É aqui que você mora. Agora eu já sei o caminho!"
+        self.gerando = True
+        try:
+            wav, dur, vis = await self.som(fim)
+        finally:
+            if vez == self.vez:
+                self.gerando = False
+        if vez != self.vez:
+            return True
+        i = f"p{int(time.time() * 10) % 1000000}"
+        self.sons[i] = wav
+        voo = {"nome": "passeio", "lugar": x["nome"], "regiao": x["regiao"], "lat": x["lat"], "lon": x["lon"], "osm": bool(x.get("osm")), "chegada": {"t": fim, "audio": f"/audio/{i}.wav", "dur": dur, "v": vis}}
+        self.dizer([(f"{x['nome']}! Deixa eu ver aqui na minha agenda... Achei! Dá tempo de um passeio antes da noite de Natal!", "alegre", [voo])])
+        return True
 
     # ------------------------------------------------------ iniciativa
     def abrir_conversa(self):
@@ -796,6 +854,13 @@ class Motor:
             if self.gerando and not self.pendentes and self.so_enrolou:
                 await self.estado("pensando")
             await self.talvez_ouvir()
+        elif t == "passeio_fim" and self.pendentes.pop("passeio", None):
+            if self.modo != "conversa":
+                return
+            if m.get("falhou"):
+                self.dizer([("Ih, as renas ficaram com preguiça! Outra hora a gente voa.", "riso", []), self.roteiro.convite()])
+            else:
+                self.dizer([("Pronto, voltamos para o Polo Norte! O que você achou de voar comigo?", "alegre", [])])
         elif t == "musica":
             self.musica = str(m.get("titulo") or "música")[:90] if m.get("tocando") else None
             self.calado_desde = relogio()

@@ -119,11 +119,13 @@ class Cena:
     def filtrar(self, brutas):
         saida = []
         for x in list(brutas)[:4]:
-            a = interpretar(x)
+            a = x if isinstance(x, dict) else interpretar(x)      # dict: o próprio motor montou
             if not a:
                 print("[acoes] descartada:", str(x)[:40], flush=True)
                 continue
             n = a["nome"]
+            if n == "passeio":
+                self.lugar = "renas"              # é onde o trenó pousa na volta
             if n == "ir":
                 if a["lugar"] == self.lugar:
                     continue

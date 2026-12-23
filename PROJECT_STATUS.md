@@ -191,3 +191,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Peso, 1280x720: placa NVIDIA, passeio 829 a 1950 qps contra 97 da oficina. Cópias de renas e pinheiros agora usam a malha leve.
 - Oficina no celular simulado: 121 pinturas ocupam 723 MB de memória. Próximo passo: KTX2 (precisa baixar o KTX-Software da Khronos, 6,4 MB, com aval).
 - Login por código removido da tela. Login de um clique só em `http://127.0.0.1:8900` (a OpenAI devolve para o próprio computador). Testado até a página da OpenAI; falta concluir com a conta do usuário.
+
+## Login ao entrar (23/12/2026, 18h36)
+- Sem botão separado: "Entrar na oficina" abre sempre a janela, confere a conta e, se o login se perdeu, pede de novo.
+- Em `http://127.0.0.1:8900` a visita usa o login guardado em `noel3d/.conta`; ele nunca é apagado nem desconectado no fim da visita. Quem vem pelo link não alcança essa conta (testado). IA respondeu em 1,3 s, plano Plus.
+- Pelo link o login ainda não se completa; a pessoa pode entrar sem a IA.
+- Passeio de trenó por voz: entendimento do lugar pronto (`motor/passeio.py`, `testes/testar_passeio.py`), desligado até o voo entrar no palco (`NOEL_PASSEIO=1` liga). Falta também: webcam ligada e botão de gravar na tela inicial.

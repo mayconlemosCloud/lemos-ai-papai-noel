@@ -26,6 +26,7 @@ MAXIMO = 620                      # ~20 s
 
 DICA_CURTA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Quer ver as renas? Sim!"
 DICA = "Conversa com o Papai Noel sobre renas, trenó, presentes, luvas mágicas e gorro. Meu nome é Ana. Eu me chamo João. Quer ver as renas? Sim! Quero um PlayStation 5, PlayStation 4, Xbox, Nintendo Switch, bicicleta ou boneca."
+DICA_ONDE = "O Papai Noel pergunta: onde você mora? Eu moro em Niterói. Moro em Copacabana, no Rio de Janeiro. São Gonçalo, Campinas, São Paulo, Belo Horizonte, Nova Iguaçu."
 DICA_COR = "Conversa com o Papai Noel sobre luvas mágicas e gorro. De que cor você quer? Azul! Vermelho, verde, amarelo, rosa, roxo, laranja, branco, preto, dourado."
 
 _FANTASMA = re.compile(r"amara\.org|legendas? (pela|por)|inscreva-se|obrigad[oa] por assistir|assista (ao|o) v[ií]deo|"

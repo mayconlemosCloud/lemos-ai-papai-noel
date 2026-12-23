@@ -4,23 +4,19 @@ const $ = s => document.querySelector(s), PLANOS = { free: 'grátis', go: 'Go', 
 export class Entrada {
   constructor(comecar, microfone) {
     this.comecar = comecar; this.microfone = microfone; // só no modo servidor: o microfone é o do navegador
-    this.d = $('#entrada'); this.vez = 0; this.aprovado = 0;
-    $('#e-login').onclick = () => this.login(); $('#e-cancelar').onclick = () => this.pede('desistir').then(() => this.conferir()); $('#e-sair').onclick = async () => { this.aprovado = 0; await this.pede('sair').catch(e => reg('conta_falhou', e)); this.conferir(); };
-    $('#e-denovo').onclick = () => { if (!this.semConta) return this.conferir(); this.d.close(); this.direto(); }; $('#e-comecar').onclick = () => this.entrar(); $('#e-sem').onclick = () => this.entrar(); $('#e-fechar').onclick = () => this.d.close(); this.d.addEventListener('close', () => { this.vez++; });
+    this.d = $('#entrada'); this.vez = 0;
+    $('#e-login').onclick = () => this.login(); $('#e-cancelar').onclick = () => this.pede('desistir').then(() => this.conferir()); $('#e-sair').onclick = async () => { await this.pede('sair').catch(e => reg('conta_falhou', e)); this.conferir(); };
+    $('#e-denovo').onclick = () => this.conferir(); $('#e-comecar').onclick = () => this.entrar(); $('#e-sem').onclick = () => this.entrar(); $('#e-fechar').onclick = () => this.d.close(); this.d.addEventListener('close', () => { this.vez++; });
   }
   get aberta() { return this.d.open; }
-  // Site: entra direto, sem conta. O login de um clique só volta para o próprio computador; o botão aparece só nele, até a OpenAI liberar o login de site.
-  async direto() { try { await this.pede(); this.entrar(); } catch (e) { this.d.showModal(); this.botoes('denovo'); this.titulo('Não deu para entrar agora'); for (const k of ['ia', 'voz', 'mic']) this.item(k, 'espera', ''); this.item('conta', 'ruim', e.message); } }
-  get semConta() { return this.microfone && !this.quer && !new URLSearchParams(location.search).has('conta'); }
-  comConta() { this.quer = true; this.d.showModal(); this.conferir(); } // a pessoa escolheu entrar com a conta
-  abrir() { if (this.semConta) return this.direto(); if (Date.now() - this.aprovado < 15 * 6e4) return this.entrar(); this.d.showModal(); this.conferir(); } // passou no check-up há pouco: não repete a cada convidado
+  abrir() { this.d.showModal(); this.conferir(); } // toda vez: confere a conta e, se o login se perdeu, pede de novo
   entrar() { this.d.close(); this.comecar(); }
   item(k, estado, texto) { const l = $(`#entrada [data-item=${k}]`); l.dataset.s = estado; l.querySelector('span').textContent = texto; }
   botoes(...on) { for (const b of ['login', 'cancelar', 'sair', 'denovo', 'comecar', 'sem']) $('#e-' + b).hidden = !on.includes(b); }
   titulo(x) { $('#e-titulo').textContent = x; }
   async pede(fazer) { const r = await fetch('/conta' + (fazer ? '/' + fazer : ''), { method: fazer ? 'POST' : 'GET' }); if (r.status === 401) { location.reload(); throw new Error('a visita venceu, recarregando'); } if (r.status === 503) throw new Error('A oficina está cheia agora. Tente daqui a pouco.'); if (!r.ok) throw new Error('o sistema não respondeu (' + r.status + ')'); return r.json(); }
   async login() {
-    const vez = ++this.vez, aba = this.microfone ? window.open('about:blank') : null; if (aba) aba.opener = null; this.botoes('cancelar'); // a aba nasce no clique, senão o navegador bloqueia this.titulo('Entre na sua conta'); this.item('conta', 'indo', 'Abrindo a página do ChatGPT…');
+    const vez = ++this.vez, aba = this.microfone && location.hostname === '127.0.0.1' ? window.open('about:blank') : null; if (aba) aba.opener = null; this.botoes('cancelar'); // a aba nasce no clique, senão o navegador bloqueia this.titulo('Entre na sua conta'); this.item('conta', 'indo', 'Abrindo a página do ChatGPT…');
     try {
       let c = await this.pede('entrar'); if (vez !== this.vez) return;
       if (c.url) { if (new URL(c.url).protocol !== 'https:') throw new Error('endereço de login inesperado'); if (!aba) throw new Error('O navegador bloqueou a aba do ChatGPT. Permita e tente de novo.'); aba.location = c.url; this.item('conta', 'indo', 'Na aba que abriu, é só entrar e autorizar. Depois volte para cá.'); }
@@ -39,7 +35,7 @@ export class Entrada {
     this.item('conta', 'bom', 'Conectado' + (PLANOS[c.plano] ? `, plano ${PLANOS[c.plano]}` : '')); this.item('ia', 'indo', 'Mandando um sinal e esperando a resposta…'); this.item('voz', 'indo', 'Verificando…'); this.item('mic', 'indo', 'Verificando…');
     await this.microfone?.ligar(); let r; try { r = await this.pede('testar'); } catch (e) { r = { ia: { ok: false, texto: e.message } }; } if (!vale()) return;
     for (const k of ['ia', 'voz', 'mic']) this.item(k, r[k]?.ok ? 'bom' : 'ruim', r[k]?.texto || 'Sem resposta'); if (this.microfone && !this.microfone.ok) this.item('mic', 'ruim', this.microfone.erro); reg('checkup', r);
-    const tudo = r.ia?.ok && r.voz?.ok && r.mic?.ok; if (tudo) this.aprovado = Date.now();
+    const tudo = r.ia?.ok && r.voz?.ok && r.mic?.ok;
     this.titulo(tudo ? 'Tudo certo!' : r.ia?.limite ? 'A sua cota está no limite' : 'Quase lá, falta um item'); $('#e-comecar').textContent = tudo ? 'Começar' : 'Entrar mesmo assim'; this.botoes('comecar', 'sair', ...(tudo ? [] : ['denovo'])); $('#e-comecar').focus();
   }
 }

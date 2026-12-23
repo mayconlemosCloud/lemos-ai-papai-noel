@@ -49,6 +49,11 @@ class Visitas:
         self.fichas[c] = time.monotonic()
         return c
 
+    @staticmethod
+    def daqui(req):
+        """Aberto neste mesmo computador, sem passar pelo link: usa o login já guardado. Quem vem de fora traz sempre um destes cabeçalhos."""
+        return req.host.split(":")[0] == "127.0.0.1" and req.remote == "127.0.0.1" and not any(h in req.headers for h in ("CF-Connecting-IP", "CF-Ray", "X-Forwarded-For", "X-Forwarded-Host", "Forwarded"))
+
     def motor(self, req):
         c = self.ficha(req)
         if c is None:
@@ -58,7 +63,7 @@ class Visitas:
             if len(self.motores) >= MAXIMO:
                 reg("rede", "casa_cheia", visitas=len(self.motores))
                 raise web.HTTPServiceUnavailable(text="casa cheia")
-            m = self.motores[c] = self.novo_motor(self.pasta / secrets.token_hex(8))
+            m = self.motores[c] = self.novo_motor(self.pasta / secrets.token_hex(8) if not self.daqui(req) else None)
             registro.usar(m.caixa)
             m.comecar_visita()
             reg("motor", "visita_chegou", visitas=len(self.motores))
