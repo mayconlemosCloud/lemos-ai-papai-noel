@@ -83,7 +83,7 @@ class MotorLive(sv.Motor):
         self.sortear_min = 3.                                # de quantos em quantos minutos pega um comentário qualquer; 0 = nunca
         self.ultimo_sorteio = relogio()
         self.musica_fundo = {"ligada": True, "volume": 50}   # toca no palco, sempre abaixo da voz
-        self.ver_menu = True                                 # lista nossa na tela: o usuário preferiu esta a preencher os Desejos dos espectadores
+        self.ver_menu = False                                # lista nossa na tela: desligada desde a restrição do TikTok (23/12/2026, "engajamento artificial")
         self.no_balcao = False                               # atendendo: não sai do lugar
         self.mostrou_renas = False
         self.mostrando = {}                                  # efeito -> até quando está na tela
