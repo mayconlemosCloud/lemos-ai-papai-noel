@@ -42,7 +42,7 @@ RISADA = "Rô, rô, rô!"                                       # na voz do Noel
 RESPIRO = 1.1                                                # s entre uma fala e outra
 PAUSA = (3.5, 7.5)                                           # s entre um causo e outro enquanto ele fala sozinho
 PASSEIA = 150.                                               # sem ninguém por tanto tempo: pode sair do balcão (renas, bancada, árvore)
-DESCANSA = 300.                                              # sem ninguém por tanto tempo: quase só cuida da oficina
+DESCANSA = 1800.                                             # sem ninguém por tanto tempo: quase só cuida da oficina
 TURNOS_IA = 15                                               # recomeça a conversa da IA para o contexto não crescer
 BLOQUEADOS = AQUI / "bloqueados.json"
 
