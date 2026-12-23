@@ -85,6 +85,21 @@ for k, _, nome, _ in pr.MENU:
     ve(f"lista: {nome} faz a graça dele", (jeitos or k == "oculos") and all(f"\n  {j}: (" in js for j in jeitos), a)
 p2 = pr.Presentes(); p2.entrar("a", "Ana", "Doughnut"); p2.entrar("b", "Beto", "Cap"); p2.entrar("c", "Caio", "Doughnut")
 g1, g2 = p2.proxima(), p2.proxima(); ve("cada tipo de presente tem a sua vez", {r["k"] for r in g1} == {"rosquinha"} and len(g1) == 2 and {r["k"] for r in g2} == {"bone"}, (g1, g2))
+# comentário sorteado vira presente na tela
+import brinde
+from cerebro import tem_modelo
+for t, q in (("tô com fome", "bolo"), ("meu chefe é um chato", "cafeteira"), ("queria um violão", "violao"), ("perdi meu cachorro, tô triste", "ursinho"), ("feliz natal", "globo de neve"), ("asdf", ""), ("a conta de luz veio alta", "dinheiro"), ("boa noite", "cama")):
+    a = brinde.escolher(t, "Ana", cb.Sorteio()); ve(f"brinde de '{t}'", a[2][0].split(":")[1] == q or not q, a)
+fb = [(i, f) for _, i, _, l in brinde.TEMAS for f in l] + [(i, f) for i, _, f in brinde.SURPRESA] + [("bola", f) for f in brinde.ACHOU]
+ve("todo brinde existe em 3D", not [i for i, _ in fb if not tem_modelo(i)], [i for i, _ in fb if not tem_modelo(i)])
+fx = [fi.frase(f, n, w="violão") for _, f in fb for n in ("Ana Beatriz", fi.ANONIMO)]
+ve("falas do brinde passam no filtro", not [x for x in fx if fi.fala_ok(x) or len(x) > 170 or "{" in x or "visitante" in x.lower()], [(x, fi.fala_ok(x)) for x in fx if fi.fala_ok(x) or len(x) > 170])
+class _F(list):
+    put_nowait = list.append
+f1, f2 = _F(), _F(); b = ("b", "alegre", ["presente:bolo:x"])
+for f, m in ((f1, ("r", "alegre", [])), (f2, ("r", "alegre", ["presente:bola:y"]))):
+    c = brinde.ComBrinde(f, b); c.put_nowait(m); c.put_nowait(("", False)); c.put_nowait(None)
+ve("sorteado: um presente, nem zero nem dois", f1 == [("r", "alegre", []), b, ("", False), None] and len(f2) == 3, (f1, f2))
 # passeio de trenó
 import voo
 for t, q, c in (("sou de Niterói RJ", 0, "Niterói"), ("moro em bh", 0, "Belo Horizonte"), ("Campina Grande", 1, "Campina Grande"), ("aqui é de São Paulo!!", 0, "São Paulo"), ("oi papai noel feliz natal", 1, None),

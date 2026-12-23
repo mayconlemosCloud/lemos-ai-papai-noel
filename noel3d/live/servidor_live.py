@@ -30,6 +30,7 @@ import presentes as pr                                                    # noqa
 import sac                                                                # noqa: E402
 import simulador as sim                                                   # noqa: E402
 import tiktok                                                             # noqa: E402
+import brinde                                                            # noqa: E402
 import voo                                                               # noqa: E402
 from fila import Fila                                                     # noqa: E402
 
@@ -349,11 +350,13 @@ class MotorLive(sv.Motor):
     _disse = ()
 
     async def _produzir(self, evento, fila, med):
+        if evento.get("_sorteado"):                          # o sorteado sempre vê um presente na tela
+            fila = brinde.ComBrinde(fila, brinde.escolher(evento["texto"], evento["pessoa"], self.sorteio))
         limpo = {k: v for k, v in evento.items() if k[0] != "_" and k not in ("uid", "iguais") and v != ""}
         if evento.get("_voltou"):                            # estava passeando: volta para o balcão antes de atender
             t, emocao, a = self.sorteio("volta", sac.VOLTA)
             fila.put_nowait((t, emocao, ["ir:centro", *a]))
-        elif evento.get("_sorteado"):
+        if evento.get("_sorteado"):
             t, emocao, a = self.sorteio("pesca", sac.PESCA)
             fila.put_nowait((t, emocao, a))
         evento = {**evento, "_voltou": False, "_sorteado": False}
