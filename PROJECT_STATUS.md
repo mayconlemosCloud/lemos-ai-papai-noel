@@ -140,3 +140,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Música: "Ok, pode acabar" era ignorado. `acoes.mandou_parar` aceita várias formas de parar, sem IA; botão "Parar a música" no quadro do vídeo.
 - TV: a lista do Chrome não aparecia (provável causa: tela cheia e janela modal). Agora sai da tela cheia antes, avisa e não trava no segundo clique; aberta pela lista, a TV começa sozinha. Só testado com uma lista simulada; falta TV real.
 - Login: cada visita começa sem conta. Teste em `/?conta`, por código.
+
+## TV só mostra; quem desenha é o aparelho (23/12/2026, 16:55)
+- Antes: pela lista do Chrome, uma segunda cópia do 3D rodava no próprio notebook (cerca de 15 qps); pelo código, a TV desenhava tudo.
+- Agora: `web/js/tv.js` (`ParaTV`) manda o desenho (30 qps, formato 16:9) e a voz por WebRTC, direto pela rede da casa, sem passar pelo servidor. `web/tela.html` + `web/js/tela.js` só tocam o vídeo e escrevem as legendas.
+- A música do YouTube toca na página da TV (o navegador não deixa repassar o som dela); o botão de parar fica no aparelho.
+- Se a imagem não chegar, o Papai Noel continua no aparelho. Os dois precisam estar na mesma rede e a tela do aparelho precisa ficar aberta.
+- Medidas no diário: `tv_envio` (aparelho) e `tv_imagem` (TV). Testado entre dois navegadores neste computador; falta a TV real.

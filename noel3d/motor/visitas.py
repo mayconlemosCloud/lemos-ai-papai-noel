@@ -102,7 +102,7 @@ class Visitas:
                 r.set_cookie(COOKIE_TV, k, httponly=True, samesite="Lax", path="/", secure=req.secure or req.headers.get("X-Forwarded-Proto") == "https")
                 raise r
         if dono in self.motores:
-            html = (self.web / "index.html").read_text(encoding="utf-8").replace("<html ", "<html data-servidor data-tv ", 1)
+            html = (self.web / "tela.html").read_text(encoding="utf-8")            # só o tocador: quem desenha é o aparelho da pessoa
         else:
             html = (self.web / "tv.html").read_text(encoding="utf-8").replace("{erro}", "Código errado ou vencido. Peça outro no celular." if cod else "")
         return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
@@ -130,7 +130,7 @@ class Visitas:
             await s.prepare(req)
             await s.close(code=4401 if e.status == 401 else 4503)
             return s
-        for velha in list(m.clientes - m.tvs):                                   # mesma pessoa em outra aba: vale a mais nova
+        for velha in list(m.clientes):                                   # mesma pessoa em outra aba: vale a mais nova
             await velha.close(code=4409)
         return await m.ws(req)
 
