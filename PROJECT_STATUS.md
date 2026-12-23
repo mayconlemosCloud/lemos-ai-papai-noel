@@ -103,3 +103,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - As fotos da lista são preparadas enquanto a pessoa ainda fala. Ficam só na memória.
 - Medido: típico 3 a 4 s, pior perto de 10 s. Sem foto: personagem (Homem-Aranha), piscina e raquete de tênis nos testes. O acervo recusa muitos pedidos seguidos (429).
 - Antes de site público: tirar o Bing (não é um serviço oficial para programas) e mostrar o crédito das fotos.
+
+## Estudo de publicação (23/12/2026)
+- Login do ChatGPT em site hospedado: a OpenAI libera por conta própria só apps locais ou de código aberto; site hospedado exige formulário de interesse (developers.openai.com/siwc/token-sharing-open-source). Planos citados: Go, Plus, Pro, Business.
+- Vercel: aceita Python (500 MB) e WebSocket; conexão até 5 min no grátis, 1 vCPU e 2 GB; grátis só para uso não comercial; docs não citam GPU.
+- Medido sem placa de vídeo (4 threads, neste notebook): voz pm_santa 1,1 a 1,9 s por frase; Whisper small 3 a 8 s e base com erros: escuta teria de usar o reconhecimento do próprio navegador (não testado).
+- Celular: a tela se ajusta em pé (390x844, simulado no computador). Falta: "neste notebook" no texto, legenda atrás dos botões, desempenho, câmera e microfone em aparelho real.
+- Antes de publicar: o motor atende uma conversa por vez; separar por visitante, senha em /conversas, LGPD.
