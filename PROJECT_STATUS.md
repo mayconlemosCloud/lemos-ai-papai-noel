@@ -208,3 +208,7 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 ## Gravação e GitHub (23/12/2026, 19h35)
 - Vídeo parava em ~5 s: o navegador deixava a duração em zero (corrigido em `web/js/mp4.js`, sem recodificar) e, ao entrar em tela cheia, a imagem mudava de tamanho e perdia a parte de baixo (corrigido em `gravador.js`, quadro fixo). Testado numa página leve; falta gravar uma sessão inteira. No modo festa (porta 8790) o índice ainda não é refeito.
 - Repositório privado: https://github.com/mayconlemosCloud/lemos-ai-papai-noel (só a `main`).
+
+## Site sem o motor (23/12/2026, noite)
+- `publicar/montar.mjs` sem `MOTOR`: monta a vitrine (oficina 3D e "Em breve"), sem tentar conversar. Com `MOTOR`, monta o site completo, como antes. Vitrine testada no computador, sem erros.
+- Login com ChatGPT pelo link: depende do formulário da OpenAI, a enviar depois que o site tiver endereço.
