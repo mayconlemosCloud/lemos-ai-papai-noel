@@ -204,8 +204,8 @@ if (par.has('solo') && !par.has('teste')) {
 const custo = []; let segundos = 0, pior = 0, engasgos = 0; const situacao = () => ({ estado: noel.estado, lugar, andando: noel.andando, espelho: document.body.dataset.espelho, presente: magia.g.visible });
 let t = 0, ant = performance.now(), quadros = [], ajuste = 0, lento = 0, par_ = 0; const medidas = { fps: 0, ms: 0 };
 function quadro(agora) {
-  if (agora - ant < (naTv ? 30 : 14.5)) return; // trava em ~60 qps e deixa folga para a câmera; o vídeo da TV tem 30
-  const bruto = (agora - ant) / 1000, justo = naTv ? Math.max(.0167, bruto - .0167) : bruto, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = ++par_ % NIVEIS[nivel][4] === 0; // sombra só de vez em quando
+  if (agora - ant < (naTv || calmo ? 30 : 14.5)) return; // trava em ~60 qps e deixa folga para a câmera; o vídeo da TV tem 30
+  const bruto = (agora - ant) / 1000, justo = naTv || calmo ? Math.max(.0167, bruto - .0167) : bruto, c0 = performance.now(); ant = agora; const dt = Math.min(bruto, .05); passo(dt); const c1 = performance.now(); r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = ++par_ % NIVEIS[nivel][4] === 0; // sombra só de vez em quando
   comp.render(dt); const c2 = performance.now(); custo.push([c1 - c0, c2 - c1]); segundos += bruto; pior = Math.max(pior, bruto); if (bruto > .12) { engasgos++; if (engasgos <= 8) reg('engasgo', { ms: bruto * 1000, ultimo_quadro_ms: c2 - c0, ...situacao() }); }
   if (segundos >= 5) { const med = k => custo.map(x => x[k]).sort((a, b) => a - b)[custo.length >> 1]; reg('fluidez', { qps: custo.length / segundos, pior_ms: pior * 1000, engasgos, conta_ms: med(0), desenho_cpu_ms: med(1), nitidez_pct: 100 * escala / cheia(), memoria_mb: performance.memory?.usedJSHeapSize / 1048576, ...situacao() }); if (camPerm && espelho) { const c = espelho.metricas(); delete c.modelos; reg('camera_uso', c); } custo.length = 0; segundos = pior = engasgos = 0; }
   if (!par.has('teste') && !par.has('escala') && !par.has('nivel')) vigia(justo);
@@ -213,11 +213,13 @@ function quadro(agora) {
     const c = cheia(); lento = medidas.fps < 38 ? lento + 1 : 0; if (lento >= 3 && escala > c * PISO) { escala = Math.max(c * PISO, escala * .93); tamanho(); lento = ajuste = 0; } else if (medidas.fps > 55 && escala < c && ++ajuste > 3) { escala = Math.min(c, escala * 1.06); tamanho(); ajuste = 0; } } }
 }
 // a cada ~1,5 s: muito lento desce na hora; um pouco lento, só se repetir. Volta a subir devagar, e cada vez com mais cautela.
-let jan = [], fraco = 0, folga = 0, cautela = 4, subiu = false;
+// aparelho fraco que não segura 60: fica em 30 firmes, que esquenta menos, antes de perder nitidez
+let jan = [], fraco = 0, folga = 0, cautela = 4, subiu = false, calmo = false;
 function vigia(b) {
   if (b > 1) { jan = []; return; } // aba escondida ou carregando
   jan.push(b); const s = jan.reduce((x, y) => x + y); if (s < 1.5 || jan.length < 8) return; const f = 1 / jan.sort((x, y) => x - y)[jan.length >> 1]; jan = [];
-  fraco = f < 38 ? fraco + 1 : 0; folga = f > 56 ? folga + 1 : 0; const n = f < 14 ? nivel + 2 : f < 28 || fraco >= 2 ? nivel + 1 : folga >= cautela && nivel > TOPO ? nivel - 1 : nivel;
+  if (FRACO && !calmo && !naTv && f < 50 && (f < 38 || ++fraco >= 2)) { calmo = true; fraco = folga = 0; reg('trinta', { fps: f, nivel }); return; }
+  fraco = f < 38 ? fraco + 1 : f < 50 && FRACO && !calmo ? fraco : 0; folga = f > 56 ? folga + 1 : 0; const n = f < 14 ? nivel + 2 : f < 28 || fraco >= 2 ? nivel + 1 : folga >= cautela && nivel > TOPO ? nivel - 1 : nivel;
   if (n < 0 || n === nivel || n > nivel && nivel === NIVEIS.length - 1) return; if (n > nivel && subiu && cautela < 160) cautela *= 3; subiu = n < nivel; reg('nivel', { de: nivel, para: Math.min(n, NIVEIS.length - 1), fps: f }); mudaNivel(n); fraco = folga = 0;
 }
 function passo(dt) { t += dt; for (const f of amb.tempo) f(t); noel.update(dt); magia.update(dt, t); fa.update(dt); moveCamera(dt); luzes(dt); fim.uniforms.t.value = t % 10; fim.uniforms.preto.value *= Math.exp(-1.6 * dt); for (const p of amb.pontos) p.material.uniforms.alt.value = tela()[1] * escala; }
