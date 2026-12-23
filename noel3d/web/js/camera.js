@@ -27,6 +27,8 @@ const POR_SEGUNDO = 16;                 // teto de quadros analisados por segund
 const PESADOS = ['rosto', 'maos', 'fundo'];
 const DESCANSO = 60_000;                // modelos pesados saem da memória depois disso
 const INTEIRO = { x: 0, y: 0, w: 1, h: 1 };
+// celular: medido num aparelho real, a placa já ocupada com o palco leva 510 ms por rosto e 50 s para carregar; o processador, 190 ms
+const VISAO = new URLSearchParams(location.search).get('visao'), CELULAR = /Android|iPhone|iPad/.test(navigator.userAgent);
 const prende = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /** Transforma leituras tremidas em um número estável de pessoas. */
@@ -44,11 +46,11 @@ export class Presenca {
 
 /** Reconhece os três gestos e avisa uma vez por gesto feito. */
 export class Gestos {
-  constructor(aoGesto) { this.aoGesto = aoGesto; this.est = {}; this.trilha = new Map(); }
+  constructor(aoGesto) { this.aoGesto = aoGesto; this.folga = 400; this.est = {}; this.trilha = new Map(); }
   marcar(qual, ativo, t, segurar) {
     const e = (this.est[qual] ??= { desde: 0, visto: -1e9, feito: -1e9, armado: true });
     if (ativo) {
-      if (t - e.visto > 400) e.desde = t;
+      if (t - e.visto > this.folga) e.desde = t;
       e.visto = t;
       if (e.armado && t - e.desde >= segurar && t - e.feito > 3500) { e.armado = false; e.feito = t; this.aoGesto(qual); }
     } else if (t - e.visto > 700) e.armado = true;
@@ -110,10 +112,18 @@ export class Espelho {
         await this.abrirCamera(); if (vez !== this.vez) return;
         this.medir();
       } catch (e) { if (vez === this.vez) { this.modo = 'desligado'; if (antes === 'vigia') this.vigiar().catch(() => {}); } throw e; }
-      this.prontos = this.preparar(['presenca', 'rosto', 'maos', ...(this.fundoLigado ? ['fundo'] : [])]);
+      this.prontos = this.carregar();
       this.recorte = { ...INTEIRO }; this.ouvirQuadros(vez); this.girar(vez);
     })();
     return this.abrindo;
+  }
+
+  /** Aparelho fraco: um modelo de cada vez, e as mãos só depois de tudo calmo ou quando alguém pede luvas. */
+  async carregar() {
+    const fundo = this.fundoLigado ? ['fundo'] : []; if (!this.leve) return this.preparar(['presenca', 'rosto', 'maos', ...fundo]);
+    const vez = this.vez; await this.preparar(['presenca']); await this.preparar(['rosto', ...fundo]);
+    if (!this.cena?.vestidas.has('luvas')) await new Promise((ok) => setTimeout(ok, 8000));
+    if (vez === this.vez && this.modo === 'espelho') await this.preparar(['maos']);
   }
 
   /** Formato da câmera (muda quando o celular gira) e tamanho do desenho: só os pontos que aparecem, com uma folga. */
@@ -143,13 +153,13 @@ export class Espelho {
   }
 
   /** Opcional: carrega rosto e mãos antes, para o espelho já abrir com as peças prontas. */
-  aquecer() { clearTimeout(this.tSoltar); return this.preparar(['presenca', 'rosto', 'maos']); }
+  aquecer() { clearTimeout(this.tSoltar); return this.preparar(this.leve ? ['presenca', 'rosto'] : ['presenca', 'rosto', 'maos']); }
 
   // ---------- pedidos ----------
   vestir(peca, cor) {
     if (peca === 'nenhuma') this.roupa = []; else this.roupa = [...(this.roupa ?? []).filter(([p]) => p !== peca), [peca, cor]];
     if (peca === 'neve') this.nevando = true;
-    this.cena?.vestir(peca, cor);
+    this.cena?.vestir(peca, cor); if (peca === 'luvas' && this.modo === 'espelho') this.preparar(['maos']);
   }
   neve(ligado = true) { this.nevando = !!ligado; if (this.cena) this.cena.nevando = this.nevando; }
   fundo(ligado = true) {
@@ -201,7 +211,8 @@ export class Espelho {
       this.worker = new Worker(new URL('../vendor/mediapipe/visao-worker.js', import.meta.url), { type: 'module' });
       this.worker.onmessage = ({ data }) => this.receber(data);
       this.worker.onerror = (e) => { this.ocupado = false; this.aoAviso({ nivel: 'erro', texto: 'Visão: ' + (e.message || 'o worker não abriu') }); };
-      this.worker.postMessage({ tipo: 'config', delegate: this.delegate });
+      if (VISAO) this.delegate = VISAO.toUpperCase(); else if (this.leve && CELULAR) this.delegate = 'CPU';
+      this.limite = 0; this.worker.postMessage({ tipo: 'config', delegate: this.delegate });
     }
     const falta = nomes.filter((n) => !this.modelos[n]);
     for (const n of falta) { const m = (this.modelos[n] = { pronto: false }); m.espera = new Promise((ok) => { m.ok = ok; }); }
@@ -225,9 +236,9 @@ export class Espelho {
     if (this.modo === 'espelho' && this.cena) {
       if (Object.keys(d.tempos).some((n) => n !== 'presenca')) { this.latencia.poe(agora - d.t); this.analises.push(agora); }
       if (d.rosto) this.cena.receberRostos(d.rosto, d.t, d.recorte);
-      if (d.maos) { this.cena.receberMaos(d.maos, d.t, d.recorte); this.gestos.ler(this.cena.maos, this.cena.rostos, this.cena.aspecto, d.t); }
+      if (d.maos) { if (this.leve) this.gestos.folga = 900; this.cena.receberMaos(d.maos, d.t, d.recorte); this.gestos.ler(this.cena.maos, this.cena.rostos, this.cena.aspecto, d.t); }
       if (d.fundo) this.cena.receberMascara(d.fundo, d.t);
-      if (d.presenca) this.enquadrar();
+      if (d.presenca) { this.enquadrar(); this.limitar(); }
       if (d.rosto) this.conferirRitmo();
     }
     if (d.presenca) this.presenca.ler(Math.max(d.presenca.length, this.modo === 'espelho' ? this.cena?.rostos.length ?? 0 : 0), agora);
@@ -240,6 +251,12 @@ export class Espelho {
     const nomes = Object.keys(this.modelos); this.delegate = 'CPU'; this.trocarWorker(nomes); this.tempos = {}; this.latencia = new Medida();
   }
   trocarWorker(nomes) { this.worker.terminate(); this.worker = null; for (const m of Object.values(this.modelos)) m.ok(false); this.modelos = {}; this.ocupado = false; if (nomes.length) this.prontos = this.preparar(nomes); }
+
+  /** Aparelho fraco: o detector procura só o número de pessoas que está na frente. */
+  limitar() {
+    if (!this.leve) return; const n = Math.max(1, this.vistos?.length ?? 0, this.cena.rostos.length, this.presenca.valor ?? 0);
+    if (n !== this.limite) { this.limite = n; this.worker?.postMessage({ tipo: 'limite', pessoas: n }); }
+  }
 
   /** De longe o rosto fica pequeno demais para o detector: analisa só o pedaço onde há gente. */
   enquadrar() {
@@ -259,6 +276,11 @@ export class Espelho {
   escolher(t) { // cada detector no seu ritmo, no máximo dois ou três por quadro
     const roupa = this.cena.vestidas, facial = ['gorro', 'chifres', 'nariz', 'barba'].some((p) => roupa.has(p));
     const ritmo = { rosto: facial ? POR_SEGUNDO : 6, maos: roupa.has('luvas') ? POR_SEGUNDO : 8, fundo: this.fundoLigado ? POR_SEGUNDO : 0, presenca: this.cena.rostos.length ? 1.2 : 2.5 };
+    if (this.leve) {
+      if (this.vistos && !this.vistos.length && !this.cena.rostos.length) ritmo.rosto = ritmo.maos = 0; // ninguém na frente: só a presença trabalha
+      // sem peça (e sem mão à vista, por causa dos gestos), cada detector ocupa no máximo um terço do tempo; senão, ritmo cheio
+      for (const [n, livre, parte] of [['rosto', !facial, 0.33], ['maos', !roupa.has('luvas') && !this.cena.maos.length, 0.33], ['presenca', this.cena.rostos.length > 0, 0.12]]) { const m = this.tempos[n], c = m?.v.length > 2 && m.mediana; if (livre && c && ritmo[n]) ritmo[n] = Math.min(ritmo[n], (1000 * parte) / c); }
+    }
     const fila = Object.keys(ritmo).filter((n) => ritmo[n] && this.modelos[n]?.pronto).map((n) => ({ n, atraso: ((t - (this.ultima[n] ?? 0)) * ritmo[n]) / 1000 })).filter((f) => f.atraso > 0.85).sort((a, b) => b.atraso - a.atraso);
     const saida = []; let gasto = 0; // cabe no intervalo entre dois quadros analisados
     for (const f of fila) { const custo = this.tempos[f.n]?.mediana ?? 15; if (saida.length && gasto + custo > 40) continue; saida.push(f.n); gasto += custo; }

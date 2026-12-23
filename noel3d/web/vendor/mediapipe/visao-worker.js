@@ -67,7 +67,7 @@ async function criar(nome, forcarCpu = false) {
         ...r.op, runningMode: 'VIDEO', baseOptions: { modelAssetPath: base + 'modelos/' + r.modelo, delegate },
       });
       if (delegate === 'GPU') await aquecer(obj, r, nome);
-      tarefas[nome] = { obj, delegate, falhas: 0 };
+      tarefas[nome] = { obj, delegate, falhas: 0 }; if (limite) await limitar(limite);
       postMessage({ tipo: 'pronto', nome, delegate, ms: performance.now() - t0 });
       return;
     } catch (e) { erro = e; }
@@ -85,6 +85,14 @@ function preparar(nomes) {
       .finally(() => { delete carregando[n]; });
   }
 }
+
+// Enquanto acha menos gente que o limite, o MediaPipe procura de novo na imagem inteira a cada quadro.
+// Com o limite igual ao número de pessoas ele só acompanha quem já achou, que é bem mais leve.
+async function limitar(pessoas) {
+  limite = pessoas; const n = Math.min(4, Math.max(1, pessoas));
+  for (const [nome, op] of [['rosto', { numFaces: n }], ['maos', { numHands: Math.min(4, 2 * n) }]]) { const f = tarefas[nome]; if (f && f.limite !== n) { f.limite = n; await f.obj.setOptions(op); } }
+}
+let limite = 0;
 
 async function soltar(nomes) {
   for (const n of nomes) {
@@ -175,6 +183,7 @@ async function quadro({ bitmap, t, quais, recorte }) {
 self.onmessage = ({ data }) => {
   if (data.tipo === 'quadro') quadro(data);
   else if (data.tipo === 'preparar') preparar(data.quais);
+  else if (data.tipo === 'limite') limitar(data.pessoas).catch(() => {});
   else if (data.tipo === 'soltar') soltar(data.quais);
   else if (data.tipo === 'config') preferencia = data.delegate;
 };
