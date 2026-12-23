@@ -1,33 +1,68 @@
 """Diário da sessão: um arquivo por abertura em noel3d/logs, uma linha JSON por acontecimento.
 
 Fica só neste computador (fora do git). Guarda textos ouvidos e falados, nunca áudio ou imagem.
-Ler com: python testes/resumo_log.py
+Ler as conversas: Conversas.cmd (motor/conversas.py). Ler a parte técnica: python testes/resumo_log.py
+Cada linha traz "t" (data e hora UTC) e "c" (qual conversa), para filtrar também num servidor.
+No servidor: NOEL_LOG_SAIDA=1 repete cada linha na saída padrão, onde Docker e serviços de log já coletam;
+NOEL_LOG_DIAS muda por quantos dias os arquivos ficam guardados (padrão 90).
 """
 import ctypes
 import json
+import os
 import subprocess
 import sys
 import threading
 import time
-from datetime import datetime
+import traceback
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 PASTA = Path(__file__).resolve().parent.parent / "logs"
-GUARDAR = 40                       # sessões mais antigas que isso são apagadas
+DIAS = int(os.environ.get("NOEL_LOG_DIAS") or 90)      # arquivos mais antigos que isso são apagados
+SAIDA = os.environ.get("NOEL_LOG_SAIDA") == "1"
 _trava = threading.Lock()
 _arq = None
 _t0 = time.time()
 caminho = None
+_conversa = None
+_tela = None
+
+
+def _versao():
+    try:
+        return subprocess.run(["git", "describe", "--always", "--dirty"], cwd=PASTA.parent, capture_output=True, text=True, timeout=3,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def conversa(comeca):
+    """Marca o começo ou o fim de uma visita. Tudo o que for registrado no meio leva o mesmo código."""
+    global _conversa
+    if comeca:
+        _conversa = uuid.uuid4().hex[:12]
+        reg("motor", "conversa_comecou")
+    elif _conversa:
+        reg("motor", "conversa_terminou")
+        _conversa = None
+
+
+def falha(onde, e, **dados):
+    """Erro com o caminho completo no código."""
+    reg("motor", "PROBLEMA", dados=f"{onde}: {type(e).__name__}: {str(e)[:400]}", pilha="".join(traceback.format_exception(e))[-3000:], **dados)
 
 
 def abrir(**dados):
-    global _arq, caminho
+    global _arq, caminho, _tela
     PASTA.mkdir(exist_ok=True)
-    for velho in sorted(PASTA.glob("sessao-*.jsonl"))[:-(GUARDAR - 1)]:
-        velho.unlink(missing_ok=True)
+    for velho in PASTA.glob("sessao-*.jsonl"):
+        if time.time() - velho.stat().st_mtime > DIAS * 86400:
+            velho.unlink(missing_ok=True)
     caminho = PASTA / f"sessao-{datetime.now():%Y-%m-%d_%H-%M-%S}.jsonl"
     _arq = open(caminho, "a", encoding="utf-8", buffering=1)
-    reg("motor", "sessao_abriu", **dados)
+    _tela = sys.stdout if SAIDA else None
+    reg("motor", "sessao_abriu", versao=_versao(), **dados)
     sys.stdout, sys.stderr = _Copia(sys.stdout, "saida"), _Copia(sys.stderr, "erro_python")
 
 
@@ -36,10 +71,14 @@ def reg(quem, evento, quando=None, /, **dados):
     if _arq is None:
         return
     q = quando or time.time()
-    linha = {"h": datetime.fromtimestamp(q).strftime("%H:%M:%S.%f")[:-3], "s": round(q - _t0, 2), "de": quem, "e": evento} | {k: v for k, v in dados.items() if k not in ("h", "s", "de", "e")}
+    linha = {"t": datetime.fromtimestamp(q, timezone.utc).isoformat(timespec="milliseconds"), "c": _conversa, "h": datetime.fromtimestamp(q).strftime("%H:%M:%S.%f")[:-3], "s": round(q - _t0, 2), "de": quem, "e": evento} | {k: v for k, v in dados.items() if k not in ("t", "c", "h", "s", "de", "e")}
     try:
         with _trava:
-            _arq.write(json.dumps(linha, ensure_ascii=False, default=str) + "\n")
+            x = json.dumps(linha, ensure_ascii=False, default=str) + "\n"
+            _arq.write(x)
+            if _tela:
+                _tela.write(x)
+                _tela.flush()
     except (OSError, ValueError):
         pass                       # disco cheio ou fechando: o show continua
 
@@ -51,13 +90,13 @@ class _Copia:
         self.saida, self.evento, self.resto = saida, evento, ""
 
     def write(self, s):
-        if self.saida:
+        if self.saida and not SAIDA:
             self.saida.write(s)
         self.resto += s
         *linhas, self.resto = self.resto.split("\n")
         for x in linhas:
             if x.strip():
-                reg("motor", self.evento, texto=x[:600])
+                reg("motor", self.evento, texto=x[:2000])
         return len(s)
 
     def flush(self):

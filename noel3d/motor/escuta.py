@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 import voz
+from registro import reg
 
 QUADRO = 512                      # 32 ms a 16 kHz
 RASCUNHO = 13                     # 0,42 s de pausa: começa a transcrever
@@ -79,6 +80,11 @@ class Transcritor:
     def _usar(m, audio):
         seg, _ = m.transcribe(audio, language="pt", beam_size=1, temperature=0, condition_on_previous_text=False,
                               without_timestamps=True, initial_prompt=DICA)
+        seg = list(seg)
+        if any(audio[:1]) or seg:                          # o aquecimento, em silêncio, não entra no registro
+            reg("escuta", "transcreveu", segundos_de_som=round(len(audio) / 16000, 2),
+                trechos=[{"texto": s.text.strip()[:450], "certeza": round(float(np.exp(s.avg_logprob)), 2), "chance_de_nao_ser_voz": round(s.no_speech_prob, 2),
+                          "usado": bool(s.no_speech_prob < .8 and s.avg_logprob > -1.2)} for s in seg])
         return " ".join(s.text.strip() for s in seg if s.no_speech_prob < .8 and s.avg_logprob > -1.2).strip()[:450]
 
     def __call__(self, audio):

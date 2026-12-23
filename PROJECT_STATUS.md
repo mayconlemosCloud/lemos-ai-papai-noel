@@ -79,3 +79,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Modo sem IA: `Roteiro.assunto` guarda o assunto aberto, com perguntas próprias (`CONVERSA`), e fecha antes do próximo convite.
 - Escuta: frase completa espera 0,80 s (era 0,61 s). Joinha e mãos para cima não cortam mais o assunto.
 - Testado: `testes/testar_roteiro.py` e pelo motor sem IA. Falta: o prompt novo com a IA real, por causa da cota.
+
+## Registros completos e tela de conversas (23/12/2026)
+- `Conversas.cmd` abre a tela (feita dos arquivos em `noel3d/logs`): o que cada um disse, por que mudou de assunto, IA ou frase pronta, tempo, erros, presentes pedidos, busca. Com o sistema ligado, também em `/conversas`.
+- Cada linha tem data UTC (`t`) e código da conversa (`c`). Novos registros: pedido e resposta brutos da IA, consumo, certeza da transcrição, decisão do roteiro, tempo da voz, erros com o caminho no código, versão e prompt em uso.
+- Guardados por 90 dias (`NOEL_LOG_DIAS`). No servidor, `NOEL_LOG_SAIDA=1` repete tudo na saída padrão, para Docker coletar.
+- Produção: `/conversas` só responde a 127.0.0.1 e não tem senha; pôr senha antes de publicar. Falta aviso e consentimento (LGPD; crianças) antes de guardar conversas do público.
+- Langfuse no próprio servidor pede cerca de 21 GB de memória somando os serviços; por isso ficou de fora por enquanto.

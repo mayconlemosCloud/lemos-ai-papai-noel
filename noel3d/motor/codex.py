@@ -12,6 +12,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
+from registro import reg
+
 MODELO, ESFORCO = "gpt-5.6-luna", "low"
 LIMITE = 95
 AQUI = Path(__file__).resolve().parent
@@ -137,6 +139,7 @@ class Codex:
             return
         if metodo == "thread/tokenUsage/updated":
             self.uso = d.get("tokenUsage", {}).get("last")
+            reg("ia", "consumo", uso=self.uso)
         if metodo == "item/started" and (t := d.get("item", {}).get("type")) not in ("userMessage", "agentMessage", "reasoning"):
             self.itens_estranhos.append(t)
         if q := self._filas.get(d.get("threadId")):

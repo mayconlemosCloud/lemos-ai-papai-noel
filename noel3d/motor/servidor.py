@@ -22,7 +22,8 @@ import cerebro as cb                                                      # noqa
 import codex as cx                                                        # noqa: E402
 import escuta as es                                                       # noqa: E402
 import voz as vz                                                          # noqa: E402
-from registro import abrir as abrir_registro, reg, vigiar_computador      # noqa: E402
+from registro import abrir as abrir_registro, conversa, falha, reg, vigiar_computador      # noqa: E402
+import conversas                                                       # noqa: E402
 import musica                                                          # noqa: E402
 from acoes import Cena, plano                                             # noqa: E402
 
@@ -156,6 +157,7 @@ class Motor:
             print("[motor] Codex pronto; cota:", await self.codex.cota(), flush=True)
         except Exception as e:
             print("[motor] Codex indisponível agora:", repr(e)[:200], flush=True)
+            falha("ligar a IA", e)
 
     async def usar_conta(self, conta):
         """Só vale a conta que entrou pela tela. O login do Codex que já existir no computador nunca é usado."""
@@ -192,6 +194,7 @@ class Motor:
                 r["ia"] = {"ok": True, "texto": f"Respondeu em {s:.1f} s".replace(".", ",")}
                 await self.luna.preparar()                   # conversa principal já aberta
         except Exception as e:
+            falha("check-up da IA", e)
             r["ia"] = {"ok": False, "texto": "A IA não respondeu: " + (str(e)[:140] or "demorou demais")}
         reg("motor", "checkup", **r)
         return r
@@ -265,7 +268,10 @@ class Motor:
         k = vz.chave(texto)
         if k in self.cache:
             return self.cache[k]
-        return await asyncio.get_running_loop().run_in_executor(self._ex_voz, self._sintetizar, texto, guardar)
+        t = relogio()
+        r = await asyncio.get_running_loop().run_in_executor(self._ex_voz, self._sintetizar, texto, guardar)
+        reg("voz", "criou", texto=texto, segundos=round(relogio() - t, 3), dur=r[1] if r else None)
+        return r
 
     # ------------------------------------------------------ falar
     @staticmethod
@@ -445,6 +451,7 @@ class Motor:
                         return
                 except Exception as e:
                     print("[luna] falhou:", type(e).__name__, str(e)[:160], flush=True)
+                    falha("a IA não respondeu", e, evento=evento, ja_tinha_falado=saiu)
                 if not saiu:
                     fila.put_nowait("A IA não respondeu. Confira a internet")
                     fila.put_nowait((self.sorteio("falha", cb.FALHA), "surpreso", []))
@@ -604,6 +611,7 @@ class Motor:
                     self.dizer([(self.sorteio("recolher", cb.RECOLHER), "carinhoso", ["espelho:off", "ir:poltrona"])], recolher)
             except Exception as e:
                 print("[ritmo]", repr(e), flush=True)
+                falha("ritmo", e)
 
     def presenca(self, n):
         antes, self.pessoas = self.pessoas, n
@@ -653,6 +661,8 @@ class Motor:
         reg("palco", "recebeu_" + str(t)[:40], dados={k: v for k, v in m.items() if k != "tipo"}, modo=self.modo)
         if t == "iniciar":
             if self.modo in ("parado", "ocioso"):
+                if self.modo == "parado":
+                    conversa(True)
                 self.modo = "conversa"
                 if self.pronto and not self.pendentes:
                     self.abrir_conversa()
@@ -681,6 +691,7 @@ class Motor:
             self.modo = "parado"
             self.aviso = self.retomar = None
             reg("motor", "conversa_nova")
+            conversa(False)
             if not self.simulado:                            # já deixa aberta outra conversa, vazia, na IA
                 self._preparo = asyncio.create_task(self._ligar_codex())
             if self.escuta:
@@ -737,12 +748,13 @@ class Motor:
                             await self.do_palco(m)
                     except (ValueError, TypeError) as e:
                         print("[ws] mensagem ignorada:", repr(e), flush=True)
-                        reg("motor", "PROBLEMA", dados=f"mensagem do palco falhou: {e!r}")
+                        falha("mensagem do palco", e, mensagem=str(msg.data)[:500])
         finally:
             self.clientes.discard(ws)
             reg("motor", "tela_saiu", telas=len(self.clientes), codigo=ws.close_code)
             if not self.clientes and self.modo in ("conversa", "ocioso"):
                 self.cancelar()                              # sem palco, ninguém ouve: para e não gasta cota
+                conversa(False)
                 self.modo = "parado"
                 self.ja_abriu = bool(self.historia)
                 if self.escuta:
@@ -799,7 +811,20 @@ class Motor:
         async def local(req, handler):
             if req.host.split(":")[0] not in ("127.0.0.1", "localhost"):
                 raise web.HTTPForbidden()
-            r = await handler(req)
+            t = relogio()
+            try:
+                r = await handler(req)
+            except web.HTTPException as e:
+                if e.status >= 400 and req.path != "/favicon.ico":
+                    reg("rede", "recusou", metodo=req.method, caminho=req.path, codigo=e.status)
+                raise
+            except (asyncio.CancelledError, ConnectionResetError):
+                raise
+            except Exception as e:
+                falha(f"pedido {req.method} {req.path}", e)
+                raise
+            if req.path != "/ws" and relogio() - t > 1:
+                reg("rede", "demorou", metodo=req.method, caminho=req.path, segundos=round(relogio() - t, 2))
             if isinstance(r, web.FileResponse) and (tipo := mimetypes.guess_type(req.path if req.path != "/" else "index.html")[0]):
                 r.content_type = tipo                        # o aiohttp usa uma tabela própria, sem .glb e .task
             if not r.prepared:
@@ -812,7 +837,16 @@ class Motor:
                 return web.Response(text="O palco (web/index.html) ainda não existe.", status=404)
             return web.FileResponse(p)
 
+        async def ver_conversas(req):
+            return web.Response(text=await asyncio.to_thread(conversas.pagina), content_type="text/html")
+
         async def ligar(app):
+            def solto(laco, c):                              # erro em tarefa que ninguém esperava
+                if e := c.get("exception"):
+                    falha("tarefa solta: " + str(c.get("message")), e)
+                laco.default_exception_handler(c)
+            asyncio.get_running_loop().set_exception_handler(solto)
+            reg("ia", "instrucoes", texto=cb.INSTRUCOES)     # qual prompt valia nesta sessão
             self._tarefas = [asyncio.create_task(self.aquecer()), asyncio.create_task(self.ritmo())]
 
         async def desligar(app):
@@ -827,6 +861,7 @@ class Motor:
         a.router.add_get("/", raiz)
         a.router.add_get("/ws", self.ws)
         a.router.add_get("/saude", self.saude)
+        a.router.add_get("/conversas", ver_conversas)
         a.router.add_post(r"/gravacao/{nome:[0-9_-]+\.(?:mp4|webm)}", self.gravacao)
         a.router.add_get("/conta", self.conta_http)
         a.router.add_post("/conta/{fazer:entrar|desistir|sair|testar}", self.conta_http)

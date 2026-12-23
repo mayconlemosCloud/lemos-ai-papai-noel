@@ -4,6 +4,7 @@ import random
 import re
 
 import codex as cx
+from registro import reg
 from acoes import EMOCOES, improprio, plano
 
 INSTRUCOES = """Você é o Papai Noel, anfitrião de uma atração mágica de Natal numa festa de família brasileira, com crianças e adultos. Você aparece em 3D numa TV, anda pela sua oficina e conversa por voz. Responda sempre em português do Brasil, falado, caloroso e brincalhão.
@@ -137,14 +138,18 @@ class Luna:
         if await self.preparar() and memoria:
             evento = {"memoria_da_festa": memoria, **evento}
         self.turnos_conversa += 1
-        leitor = LeitorDeFluxo()
+        leitor, cru = LeitorDeFluxo(), []
+        reg("ia", "pediu", modelo=cx.MODELO, conversa=self.conversa, turno=self.turnos_conversa, enviado=evento)
         try:
             async for p in self.c.turno(self.conversa, json.dumps(evento, ensure_ascii=False), ESQUEMA):
+                cru.append(p)
                 for f in leitor.mais(p):
                     yield f
         except BaseException:
             self.conversa = None                   # a próxima começa limpa, com a memória
             raise
+        finally:
+            reg("ia", "respondeu", bruto="".join(cru)[:4000])
         yield leitor.final()
 
 
@@ -291,8 +296,19 @@ class Roteiro:
         self.assunto = {"tipo": tipo, "faltam": faltam, "trocas": 0, "duendes": False, "mais": False}
         return faltam.pop(0), "curioso", []
 
-    def _encerrar(self, falas):
+    porque = ""                                  # motivo da última decisão, para o registro
+
+    def responder(self, evento, ultima=""):
+        antes, self.porque = self.assunto and self.assunto["tipo"], ""
+        r = self._responder(evento, ultima)
+        agora = self.assunto and self.assunto["tipo"]
+        reg("roteiro", "decidiu", assunto_antes=antes, assunto_agora=agora, oferecidos=self.oferecidos[-6:], feitos=sorted(self.feitos),
+            porque=self.porque or (f"continuou no assunto: {agora}" if antes and agora == antes else f"abriu o assunto: {agora}" if agora else "a pessoa pediu outra coisa" if antes else "não havia assunto aberto"))
+        return r
+
+    def _encerrar(self, falas, porque="acabaram as perguntas sobre o assunto"):
         """O assunto acabou: fecha com carinho e só então convida para outra coisa."""
+        self.porque = f"encerrou o assunto {self.assunto['tipo'] if self.assunto else ''}: {porque}"
         a, self.assunto = self.assunto, None
         fim = AVULSAS[0] if a and a["tipo"] == "presente" else self.sorteio("fechos", FECHOS)
         return [*falas, fim, PONTE, self.convite()]
@@ -303,7 +319,7 @@ class Roteiro:
         a["trocas"] += 1
         n = len(t.split())
         if re.search(r"\b(so isso|e isso|isso ai|mais nada|nada mais|acabou|obrigad[oa]|valeu|outra coisa|proximo)\b", t):
-            return self._encerrar([])
+            return self._encerrar([], "a pessoa disse que era só isso")
         if a["tipo"] == "presente" and not a["duendes"] and re.search(r"\bparecid|\bdiferente|\bestranh|\bfei[oa]\b|\bnao (e|era|parece|gostei|conheco)\b|\bfalso", t):
             a["duendes"] = True
             return [DUENDES]
@@ -323,7 +339,7 @@ class Roteiro:
         if n >= 7 and not a["mais"]:                          # está contando algo: ouve mais um pouco
             a["mais"] = True
             return [*falas, MAIS]
-        return self._encerrar(falas)
+        return self._encerrar(falas, "resposta curta, sem novidade" if morno and a["faltam"] else "acabaram as perguntas sobre o assunto")
 
     def _do_tema(self, tema):
         rx = {"maos": "[maos]", "renas": "renas", "luvas": "luvas", "gorro": "gorro", "musica": "musica", "foto": "foto"}[tema]
@@ -346,7 +362,7 @@ class Roteiro:
         o = o[0].upper() + o[1:]
         return self._fecha([(f"{o}? Olha a mágica!", "surpreso", [f"presente:{p}:{o}"])], False) + [self._abrir(p, "presente")]
 
-    def responder(self, evento, ultima=""):
+    def _responder(self, evento, ultima=""):
         texto = evento.get("texto", "")
         t, u = plano(texto), plano(ultima)
         if evento["evento"] == "gesto" and evento.get("gesto") == "maos_para_cima":
@@ -357,7 +373,7 @@ class Roteiro:
                 a["trocas"] += 1
                 return [(a["faltam"].pop(0), "curioso", [])], "", False
             if a:                                             # calou depois de conversar: o assunto se esgotou
-                return self._encerrar([]), "", False
+                return self._encerrar([], "a pessoa ficou em silêncio"), "", False
             return [self.convite()] if len(self.feitos) < len(CONVITES) else [self.sorteio("silencio", SILENCIO)], "", False
         for rx, falas, tchau in ROTEIRO[:2]:
             if re.search(rx, t):
