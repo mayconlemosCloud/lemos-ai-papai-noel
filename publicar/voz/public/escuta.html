@@ -1,0 +1,38 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Teste de conversa com o Papai Noel</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#7a1018;color:#fff8ea;font:18px/1.45 system-ui,sans-serif;padding:20px}main{width:100%;max-width:520px}h1{font-size:28px;line-height:1.2;margin:0 0 8px}p{margin:0 0 16px}button{width:100%;font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 16px;background:#fff8ea;color:#5a0b11;min-height:56px;cursor:pointer}button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}[hidden]{display:none!important}video{width:120px;height:160px;object-fit:cover;border-radius:12px;background:#5a0b11;transform:scaleX(-1);float:right;margin:0 0 12px 12px}#agora{font-size:22px;font-weight:700;min-height:64px;margin:0 0 12px}ol{clear:both;margin:0 0 16px;padding-left:24px}li{margin-bottom:10px}small{font-size:15px;opacity:.9;display:block;overflow-wrap:anywhere}#fim{background:#5a0b11;border-radius:12px;padding:16px;margin:0 0 16px}</style>
+<main><h1>Teste de conversa com o Papai Noel</h1>
+<div id="antes"><p>Ele vai fazer 3 perguntas. Escute e responda falando, sem tocar em nada.</p><p>O aparelho vai pedir para usar o microfone e a câmera. A câmera só aparece na sua tela. Nós não guardamos nada, mas o navegador pode enviar sua voz ao Google ou à Apple para entender o que você disse.</p></div>
+<div id="aviso" role="alert" hidden></div>
+<video id="cam" autoplay playsinline muted hidden></video><div id="agora" role="status"></div><ol id="lista"></ol><div id="fim" hidden></div>
+<button id="ir">Começar</button></main>
+<script>
+const $=i=>document.getElementById(i),R=window.SpeechRecognition||window.webkitSpeechRecognition,som=new Audio(),espera=ms=>new Promise(r=>setTimeout(r,ms));
+const P=['Olá! Eu sou o Papai Noel. Como você se chama?','O que você quer ganhar de Natal?','Você quer ver as renas comigo?'];
+const dentro=/musical_ly|bytedance|tiktok|instagram|fban|fbav/i.test(navigator.userAgent);
+const motivo={'not-allowed':'o microfone não foi liberado','service-not-allowed':'o aparelho não deixou usar a escuta','audio-capture':'o microfone não respondeu','network':'o serviço de escuta não respondeu','no-speech':'não ouviu nenhuma fala','language-not-supported':'não entende português','tempo':'a escuta ligou, mas não devolveu nada','nada':'encerrou sem entender'};
+let toque=false,cam;
+if(dentro){$('aviso').hidden=false;$('aviso').innerHTML='<p><b>Você abriu por dentro de outro aplicativo.</b> A escuta pode falhar aqui. Se falhar, abra este link no Chrome ou no Safari.</p>'}
+if(!R){$('aviso').hidden=false;$('aviso').innerHTML='<p><b>Este navegador não tem escuta de voz.</b> Me conte qual aparelho e navegador você usou.</p>';$('ir').hidden=true}
+function falar(url){return new Promise((ok,erro)=>{som.src=url;som.onended=ok;som.onerror=erro;som.play().catch(erro)})}
+function ouvir(){return new Promise(ok=>{const r=new R(),a=performance.now();let parcial='',erro='',fim=false;
+ const acabar=x=>{if(fim)return;fim=true;clearTimeout(t);try{r.abort()}catch{}ok({seg:(performance.now()-a)/1000,...x})};
+ const t=setTimeout(()=>acabar(parcial?{texto:parcial}:{erro:'tempo'}),12000);
+ r.lang='pt-BR';r.interimResults=true;r.continuous=false;
+ r.onresult=e=>{let s='',f=false;for(const x of e.results){s+=x[0].transcript;f=x.isFinal}parcial=s.trim();if(parcial)$('agora').textContent='Ouvindo: '+parcial;if(f&&parcial)acabar({texto:parcial})};
+ r.onerror=e=>{erro=e.error};r.onend=()=>acabar(parcial?{texto:parcial}:{erro:erro||'nada'});
+ try{r.start()}catch(e){acabar({erro:e.name})}})}
+$('ir').onclick=async()=>{
+ som.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';som.play().catch(()=>{}); // libera o som no iPhone, que exige um toque
+ $('ir').hidden=true;$('antes').hidden=true;$('fim').hidden=true;$('lista').textContent='';$('agora').textContent='Preparando o Papai Noel...';let camera='não ligou',certos=0,linhas=[];
+ try{cam=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('cam').srcObject=cam;$('cam').hidden=false;camera='ligada'}catch(e){camera='não ligou ('+e.name+')'}
+ let sons;try{sons=await Promise.all(P.map(async t=>{const q=await fetch('/api/falar?t='+encodeURIComponent(t));if(!q.ok)throw 0;return URL.createObjectURL(await q.blob())}))}catch{$('agora').textContent='A voz não carregou. Confira a internet e tente de novo.';parar();return}
+ for(let i=0;i<P.length;i++){$('agora').textContent='Papai Noel: '+P[i];
+  let tocou=true;try{await falar(sons[i])}catch{tocou=false}
+  if(toque||!tocou){$('ir').textContent=tocou?'Tocar e falar':'O som não tocou. Tocar e responder';$('ir').hidden=false;const antes=$('ir').onclick;await new Promise(r=>$('ir').onclick=r);$('ir').onclick=antes;$('ir').hidden=true}
+  $('agora').textContent='Pode falar!';const r=await ouvir(),li=document.createElement('li'),b=document.createElement('b'),s=document.createElement('small');
+  if(r.texto)certos++;b.textContent=r.texto?'Entendeu: '+r.texto:'Não entendeu';s.textContent=(r.texto?'':'Motivo: '+(motivo[r.erro]||r.erro)+'. ')+r.seg.toFixed(1).replace('.',',')+' segundos';li.append(b,s);$('lista').append(li);linhas.push(r.erro||'ok');await espera(500)}
+ parar();$('agora').textContent='';$('fim').hidden=false;$('fim').textContent='';
+ const t=document.createElement('b');t.textContent='Ele ouviu '+certos+' de 3 respostas.';const s=document.createElement('small');s.textContent='Câmera '+camera+'. '+(toque?'Tocando para falar. ':'Sem tocar. ')+linhas.join(', ')+'. '+navigator.userAgent;$('fim').append(t,s);
+ toque=certos<3&&!toque;$('ir').textContent=toque?'Testar de novo, tocando para falar':'Testar de novo'}
+function parar(){cam&&cam.getTracks().forEach(t=>t.stop());$('cam').hidden=true;$('ir').hidden=false;$('ir').textContent='Tentar de novo'}
+</script></html>
