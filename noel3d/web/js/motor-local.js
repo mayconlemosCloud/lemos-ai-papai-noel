@@ -56,6 +56,7 @@ export class MotorLocal {
   }
   async completar(f) { for (const a of f.acoes) if (a.chegada) { const s = await this.som(a.chegada.som); a.chegada = { t: a.chegada.t, audio: s.audio, dur: s.dur, v: s.visemas }; } return this.som(f.som); }
   falar(f, s) {
+    if (f.acoes.some(a => a.nome === 'foto')) this.fotoFeita = new Promise(ok => { this.fotoPronta = ok; });
     const id = 'l' + ++this.n; this.pendentes.set(id, Math.max(agora(), ...this.pendentes.values()) + s.dur + 7);
     if (f.acoes.some(a => a.nome === 'passeio')) this.pendentes.set('passeio', agora() + 120); if (f.prepara) this.palco({ tipo: 'passeio_prepara' });
     this.palco({ tipo: 'fala', id, texto: f.texto, emocao: f.emocao, acoes: f.acoes, ...s });
@@ -73,7 +74,7 @@ export class MotorLocal {
       if (vez !== this.vez) return; tchau = r.tchau; const conversa = performance.now() - t0, sons = r.falas.map(f => this.completar(f)); sons.forEach(s => s.catch(() => { })); const fotos = r.falas.map(f => { const a = f.acoes.find(a => a.nome === 'presente'); return a && adiantaFoto(a.item, a.rotulo); });
       if (abrir) { await this.rir(vez).catch(e => reg('riso_falhou', e)); this.riso = 0; } if (vez !== this.vez) return; this.estado = r.estado; this.painel.mostra(r.estado.roda); if (!r.opcoes) this.opcoes.esconde(); if (pedido.tipo === 'opcao') await this.opcoes.fim; if (vez !== this.vez) return; for (const u of r.adianta || []) fetch(u).catch(() => { });
       for (const [i, f] of r.falas.entries()) {
-        const s = await sons[i]; if (fotos[i - 1]) { await Promise.race([fotos[i - 1], dorme(22000)]); await dorme(2500); } else if (f.acoes.some(a => a.nome === 'grupo' && a.pessoas)) await dorme(4500); /* a vez do próximo espera o presente aparecer */ if (vez !== this.vez) return; clearTimeout(espera); if (!i) reg('tempos', { conversa_ms: conversa, ate_a_voz_ms: performance.now() - t0 });
+        const s = await sons[i]; if (r.falas[i - 1]?.acoes.some(a => a.nome === 'foto')) await Promise.race([this.fotoFeita, dorme(18000)]); if (r.opcoes && i === r.falas.length - 1) for (let k = 0; k < 65 && document.querySelector('#foto.on'); k++) await dorme(200); /* a foto fica na tela até o fim; só depois vêm os globos */ if (fotos[i - 1]) { await Promise.race([fotos[i - 1], dorme(22000)]); await dorme(2500); } else if (f.acoes.some(a => a.nome === 'grupo' && a.pessoas)) await dorme(4500); /* a vez do próximo espera o presente aparecer */ if (vez !== this.vez) return; clearTimeout(espera); if (!i) reg('tempos', { conversa_ms: conversa, ate_a_voz_ms: performance.now() - t0 });
         if (f.emocao === 'riso' && this.riso >= 3) { this.riso = 0; await this.rir(vez).catch(() => { }); if (vez !== this.vez) return; } if (r.opcoes && i === r.falas.length - 1) this.abreOpcoes = 'l' + (this.n + 1); this.falar(f, s); this.ultimaFala = f.texto;
       }
       this.riso++; this.retomar = null;
@@ -122,6 +123,7 @@ export class MotorLocal {
     else if (t === 'reiniciar') { this.zerar(); this.pedir({ tipo: 'abrir' }); }
     else if (t === 'fala_inicio') { if (this.pendentes.has(m.id)) { this.palco({ tipo: 'estado', valor: 'falando' }); if (m.id === this.abreOpcoes && !this.musica) this.opcoes.mostra(); } }
     else if (t === 'fala_fim') { if (this.pendentes.delete(m.id)) { if (this.gerando && !this.pendentes.size) this.palco({ tipo: 'estado', valor: 'pensando' }); this.talvezOuvir(); } }
+    else if (t === 'foto_fim') this.fotoPronta?.();
     else if (t === 'passeio_vivo') { if (this.pendentes.has('passeio')) this.pendentes.set('passeio', agora() + 20); }
     else if (t === 'passeio_fim') { if (this.pendentes.delete('passeio') && this.modo === 'conversa') this.pedir({ tipo: m.falhou ? 'voo_falhou' : 'voltou' }); }
     else if (t === 'musica') { this.musica = m.tocando ? m.titulo || 'música' : null; this.calado = agora(); if (m.falhou && this.modo === 'conversa' && !this.gerando) this.pedir({ tipo: 'sem_musica' }); }

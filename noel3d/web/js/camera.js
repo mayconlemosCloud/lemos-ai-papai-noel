@@ -169,6 +169,8 @@ export class Espelho {
   }
   aplicarPedidos() { for (const [p, c] of this.roupa ?? []) if (p !== 'neve') this.cena.vestir(p, c); this.cena.nevando = !!this.nevando; this.cena.trocaFundo = !!this.fundoLigado; }
 
+  /** Quantos rostos inteiros estão no quadro; quem está cortado na beirada não conta. */
+  inteiros() { const ok = (l) => l.filter((c) => c.x > 0.01 && c.x + c.w < 0.99 && c.y > 0.01 && c.y + c.h < 0.99).length; return Math.max(ok(this.vistos ?? []), ok(this.cena?.rostos.map((r) => r.caixa) ?? [])); }
   /** Pedaço da imagem, já espelhada, em que cabe todo mundo com folga. null = a imagem inteira. */
   grupo(pessoas = 1) {
     const achados = [this.vistos ?? [], this.cena?.rostos.map((r) => r.caixa) ?? []], todos = achados.flat(); if (!todos.length || Math.max(...achados.map((a) => a.length)) < pessoas) return null;

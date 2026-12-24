@@ -135,7 +135,7 @@ async function agir(a) {
     case 'neve': amb.neveDentro.visible = !!a.ligado; espelho?.neve?.(!!a.ligado); return;
     case 'musica': return a.parar ? vitrola.parar() : void vitrola.tocar(a.busca);
     case 'passeio': return passear(a);
-    case 'foto': return foto(a.grupo);
+    case 'foto': return foto(a.grupo).finally(() => LOCAL && enviar({ tipo: 'foto_fim' }));
     case 'grupo': return a.pessoas ? enquadraGrupo(a.pessoas) : enquadraGrupo(0);
   }
 }
@@ -152,12 +152,13 @@ async function abreCamera() {
 async function modoEspelho(g) { if (!camPerm) { reg('espelho_sem_camera', g); return; } reg('espelho', g ? 'grande' : 'pequeno'); document.body.dataset.espelho = g ? 'grande' : 'pequeno'; }
 // foto da roda: o espelho abre grande e dá zoom até caber todo mundo, com folga. Quem ainda não foi achado não pode ficar de fora: aí vale a imagem inteira
 function enquadraGrupo(n) {
-  clearInterval(enquadraGrupo.t); if (!espelho) return; const c = $('#espelho canvas'); document.body.classList.toggle('grupo', !!n);
+  clearInterval(enquadraGrupo.t); const quadroCam = $('#espelho'); delete quadroCam.dataset.grupo; enquadraGrupo.cabe = false; if (!espelho) return; const c = $('#espelho canvas'); document.body.classList.toggle('grupo', !!n);
   const poe = q => { espelho.corte = q; c.style.transform = q ? `scale(${1 / q.w}) translate(${-q.x * 100}%,${-q.y * 100}%)` : ''; c.style.clipPath = q ? `inset(${q.y * 100}% ${(1 - q.x - q.w) * 100}% ${(1 - q.y - q.h) * 100}% ${q.x * 100}% round .6vw)` : 'inset(0% 0% 0% 0% round .7vw)'; };
-  if (!n || !camPerm) return poe(null); modoEspelho(true); espelho.abrirLente(); const olha = () => { const q = espelho.grupo(n), v = espelho.corte; if (!q !== !v || q && Math.max(Math.abs(q.w - v.w), Math.abs(q.x - v.x), Math.abs(q.y - v.y)) > .05) poe(q); }; olha(); enquadraGrupo.t = setInterval(olha, 600);
+  if (!n || !camPerm) return poe(null); modoEspelho(true); espelho.abrirLente(); const olha = () => { const v0 = espelho.inteiros(); enquadraGrupo.cabe = v0 >= n; quadroCam.dataset.grupo = v0 >= n ? 'Todo mundo na foto!' : `Estou vendo ${v0} de ${n}. Juntem mais, um pouco para trás`; const q = espelho.grupo(n), v = espelho.corte; if (!q !== !v || q && Math.max(Math.abs(q.w - v.w), Math.abs(q.x - v.x), Math.abs(q.y - v.y)) > .05) poe(q); }; olha(); enquadraGrupo.t = setInterval(olha, 600);
 }
 async function foto(grupo) {
-  if (!camPerm) return; if (grupo) enquadraGrupo(grupo); await modoEspelho(true); const c = $('#conta'); for (const n of ['3', '2', '1']) { c.textContent = n; c.className = 'on'; await espera(.85); c.className = ''; await espera(.1); } $('#flash').className = 'on'; setTimeout(() => $('#flash').className = '', 500);
+  if (!camPerm) return; if (grupo) { if (!document.body.classList.contains('grupo')) enquadraGrupo(grupo); for (let i = 0; i < 40 && !enquadraGrupo.cabe; i++) await espera(.2); reg('foto_grupo', { pessoas: grupo, coube: enquadraGrupo.cabe }); } // até 8 s para todo mundo entrar no quadro
+  await modoEspelho(true); const c = $('#conta'); for (const n of ['3', '2', '1']) { c.textContent = n; c.className = 'on'; await espera(.85); c.className = ''; await espera(.1); } $('#flash').className = 'on'; setTimeout(() => $('#flash').className = '', 500);
   const b = await espelho.foto(); if (grupo) setTimeout(() => enquadraGrupo(0), 1500); const u = URL.createObjectURL(b), f = $('#foto'); f.querySelector('img').src = u; f.querySelector('a').href = u; f.querySelector('a').download = `natal-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.jpg`; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 12000);
 }
 
