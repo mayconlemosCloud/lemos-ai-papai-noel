@@ -1,7 +1,8 @@
-"""As regras da conversa do Noel na Vercel, com o mesmo código da festa (cerebro.py, acoes.py, passeio.py). Ainda sem IA.
+"""As regras da conversa do Noel na Vercel, com o mesmo código da festa (cerebro.py, acoes.py, passeio.py). A ponte do dono é opcional.
 Nada fica guardado aqui: a memória da visita vai e volta com o navegador da pessoa.
 POST {"pedido": {"tipo", ...}, "estado"} -> {"falas": [{"texto", "emocao", "acoes", "som"}], "estado", "tchau"}"""
-import json, re, sys
+import json, os, re, sys
+from http.client import HTTPSConnection, HTTPException
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import quote
@@ -154,14 +155,50 @@ def som(t):
     return f"/falas/{FIXAS[t]}.wav" if t in FIXAS else "/api/falar?t=" + quote(t[:220])
 
 
+def consultar_ponte(corpo, aparelho):
+    host = os.getenv("NOEL_PONTE_URL", "").strip().removeprefix("https://").rstrip("/")
+    senha = os.getenv("NOEL_PONTE_SENHA", "").strip()
+    if not senha or not re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", host):
+        return None
+    if not re.fullmatch(r"[\w-]{16,64}", aparelho, re.ASCII):
+        return None
+    # Sem redirecionamentos: a senha só vai para o túnel configurado pelo dono.
+    conexao = HTTPSConnection(host, timeout=24)
+    try:
+        conexao.request("POST", "/", body=corpo, headers={
+            "origin": "https://noelaovivo.vercel.app",
+            "content-type": "application/json",
+            "x-aparelho": aparelho,
+            "x-senha": senha,
+        })
+        resposta = conexao.getresponse()
+        if resposta.status == 200:
+            r = json.loads(resposta.read(256_000))
+            if (isinstance(r, dict) and isinstance(r.get("estado"), dict)
+                    and isinstance(r.get("falas"), list) and isinstance(r.get("tchau"), bool)):
+                return r
+    except (OSError, HTTPException, ValueError):
+        pass
+    finally:
+        conexao.close()
+    return None
+
+
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             n = int(self.headers.get("content-length") or 0)
             if not 0 < n <= TETO:
                 raise ValueError("tamanho")
-            d = json.loads(self.rfile.read(n))
-            codigo, r = 200, Visita(d.get("estado") or {}).responder(d["pedido"])
+            corpo = self.rfile.read(n)
+            d = json.loads(corpo)
+            pedido = d["pedido"]
+            r = None
+            if pedido.get("tipo") in ("abrir", "fala", "silencio", "gesto"):
+                r = consultar_ponte(corpo, self.headers.get("x-aparelho", ""))
+            if r is None:
+                r = Visita(d.get("estado") or {}).responder(pedido)
+            codigo = 200
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             print("[conversa] recusou", repr(e)[:200], flush=True)
             codigo, r = 400, {"erro": "pedido inválido"}
