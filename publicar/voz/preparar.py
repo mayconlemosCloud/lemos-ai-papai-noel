@@ -20,8 +20,9 @@ gravadas = {json.loads(j.read_text(encoding="utf-8"))["texto"]: j for j in sorte
 (MOTOR / "fixas.json").write_text(json.dumps({t: j.stem for t, j in gravadas.items()}, ensure_ascii=False), encoding="utf-8")
 
 # ---- a página: o mesmo palco da festa, com o motor dentro do navegador
-SITE = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else AQUI / "public"
-if len(sys.argv) > 1 or os.environ.get("VERCEL"):                      # no computador só monta numa pasta que você disser
+pasta = [x for x in sys.argv[1:] if not x.startswith("--")]
+SITE = Path(pasta[0]).resolve() if pasta else AQUI / "public"
+if pasta or os.environ.get("VERCEL"):                      # no computador só monta numa pasta que você disser
     if SITE != AQUI / "public":
         shutil.copytree(AQUI / "public", SITE, dirs_exist_ok=True)
     shutil.copytree(RAIZ / "noel3d/web", SITE, dirs_exist_ok=True)

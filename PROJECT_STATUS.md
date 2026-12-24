@@ -240,3 +240,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - `noel3d/motor/roda.py` (regras) + `noel3d/web/js/roda.js` (painel). Junta os nomes, chama um por um, mostra o presente de cada um e termina com a foto. Começa pelo botão, pela voz ("roda da família") ou por convite dele, quando a câmera vê duas pessoas ou mais.
 - Não reconhece vozes: a próxima fala vale para quem foi chamado. Os nomes ficam só na página; ao Google Analytics vai apenas a quantidade de pessoas.
 - Pedido de "Entrar com ChatGPT" para o site enviado à OpenAI em 24/12/2026, com o ok do dono. Aguardando contato por e-mail.
+
+## IA do dono no link (24/12/2026)
+- `IA do Noel.cmd` abre `noel3d/ponte.py`: este computador responde com o ChatGPT do dono (login da festa, `.conta`), por um link temporário do Cloudflare. 3D e voz seguem na Vercel.
+- Só para o dono: link pessoal `#ia=endereço~senha`, novo a cada vez, até 3 aparelhos. O site público segue com falas prontas. Não abrir para o público: a conta do ChatGPT é pessoal.
+- `web/js/ponte.js` guarda o link só na aba e volta às falas prontas se o computador não responder. `Visita.ia` em `api/conversa.py` é o encaixe.
+- O `cloudflared.exe` fica em `noel3d/ferramentas/`, fora do git.

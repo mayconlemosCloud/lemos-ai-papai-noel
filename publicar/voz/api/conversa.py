@@ -16,6 +16,8 @@ TETO = 60_000
 
 
 class Visita:
+    ia = None                                  # só na ponte do dono (noel3d/ponte.py); no site fica sempre sem
+
     def __init__(self, e):
         self.sorteio, self.cena, self.viagem = cb.Sorteio(), Cena(), Viagem()
         self.roteiro = cb.Roteiro(self.sorteio)
@@ -66,6 +68,8 @@ class Visita:
                 self.viagem = Viagem()
                 return [(PERGUNTA, "curioso", [])], False
         if tipo in ("fala", "silencio", "gesto"):
+            if self.ia and (r := self.ia({"evento": tipo, "texto": texto, "gesto": p.get("gesto")})):
+                return r
             self.roteiro.tocando = bool(p.get("musica"))
             falas, _, tchau = self.roteiro.responder({"evento": tipo, "texto": texto, "gesto": p.get("gesto")}, self.ultima)
             convites = [c for l in cb.CONVITES.values() for c in l]

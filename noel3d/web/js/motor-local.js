@@ -2,6 +2,7 @@
 // Escuta: a do próprio aparelho. Regras: /api/conversa. Voz: falas gravadas ou /api/falar.
 import { reg } from './registro.js';
 import { PainelRoda } from './roda.js';
+import { perguntar } from './ponte.js';
 const CAUDA = 350, SILENCIO = [13, 22, 32], SEM_NINGUEM = 25, agora = () => performance.now() / 1000, dorme = ms => new Promise(f => setTimeout(f, ms));
 const plano = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9\s\u0300-\u036f]/g, ' ').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 // com música tocando, só vale o que for para ele (igual a servidor.PARA_ELE)
@@ -62,8 +63,9 @@ export class MotorLocal {
     this.cancelar(); const vez = this.vez, abrir = pedido.tipo === 'abrir'; this.gerando = true; this.ultimo = pedido; this.escuta.abrir(false); this.palco({ tipo: 'estado', valor: 'pensando' }); if (abrir) { this.modo = 'conversa'; this.silencios = 0; }
     let espera = pedido.tipo === 'fala' && setTimeout(() => this.enrolar(vez), 2600), tchau = false; const t0 = performance.now();
     try {
-      let q; for (let i = 0; ; i++) { try { q = await fetch('/api/conversa', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pedido: { ...pedido, musica: !!this.musica, pessoas: this.pessoas }, estado: this.estado }), signal: AbortSignal.timeout(20000) }); if (!q.ok) throw new Error('conversa ' + q.status); break; } catch (e) { if (i) throw e; await dorme(500); } }
-      const r = await q.json(); if (vez !== this.vez) return; tchau = r.tchau; const conversa = performance.now() - t0, sons = r.falas.map(f => this.completar(f)); sons.forEach(s => s.catch(() => { }));
+      const corpo = JSON.stringify({ pedido: { ...pedido, musica: !!this.musica, pessoas: this.pessoas }, estado: this.estado }); let r = await perguntar(corpo), q; if (vez !== this.vez) return;
+      for (let i = 0; !r; i++) { try { q = await fetch('/api/conversa', { method: 'POST', headers: { 'content-type': 'application/json' }, body: corpo, signal: AbortSignal.timeout(20000) }); if (!q.ok) throw new Error('conversa ' + q.status); r = await q.json(); } catch (e) { if (i) throw e; await dorme(500); } }
+      if (vez !== this.vez) return; tchau = r.tchau; const conversa = performance.now() - t0, sons = r.falas.map(f => this.completar(f)); sons.forEach(s => s.catch(() => { }));
       if (abrir) { await this.rir(vez).catch(e => reg('riso_falhou', e)); this.riso = 0; } if (vez !== this.vez) return; this.estado = r.estado; this.painel.mostra(r.estado.roda); for (const u of r.adianta || []) fetch(u).catch(() => { });
       for (const [i, f] of r.falas.entries()) {
         const s = await sons[i]; if (vez !== this.vez) return; clearTimeout(espera); if (!i) reg('tempos', { conversa_ms: conversa, ate_a_voz_ms: performance.now() - t0 });

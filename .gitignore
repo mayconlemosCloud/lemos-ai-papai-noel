@@ -16,3 +16,5 @@ voz/santa/
 noel3d/.conta/
 # Site montado pela Vercel
 .vercel/
+# Programa do link temporario (Cloudflare), grande demais para o git
+noel3d/ferramentas/cloudflared.exe
