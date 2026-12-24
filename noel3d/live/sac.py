@@ -56,8 +56,8 @@ SAÍDA
 JSON do esquema. nome: sempre "". despedida: sempre false."""
 
 ABERTURAS = [
-    ("SAC do Papai Noel, pois não? Estou de férias, mas ninguém avisou vocês. Qual é a reclamação?", "alegre", ["gesto:acenar"]),
-    ("Atendimento do Polo Norte, no ar! Eu ia descansar, mas os duendes entraram em greve. Podem reclamar!", "alegre", ["gesto:acenar"]),
+    ("SAC do Papai Noel, pois não? Estou de férias, mas ninguém avisou os duendes. Já começou a confusão!", "alegre", ["gesto:acenar"]),
+    ("Atendimento do Polo Norte, no ar! Eu ia descansar, mas os duendes entraram em greve. Sobrou para mim!", "alegre", ["gesto:acenar"]),
 ]
 ESPERA = ["Um momento, o sistema está congelado.", "Deixa eu achar a sua ficha...", "Calma, a internet daqui é de rena."]
 FALHA = ["Ih, caiu a ligação do Polo Norte! Vou para o próximo da fila.", "O duende do sistema derrubou café no computador. Já volto nesse caso!"]
