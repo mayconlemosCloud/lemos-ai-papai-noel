@@ -229,3 +229,9 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Escuta do navegador testada pelo usuário no Chrome do computador: 3 de 3. O resto foi testado com escuta simulada: conversa, presente, música (tocar e parar por voz) e decolagem do trenó.
 - Falta: Android e iPhone reais; foto de presente sem modelo 3D (aqui cai no plano B); frase nova demora de 2 a 7 s; proteger `/api/falar` antes de divulgar; IA (depende da OpenAI).
 - Botão da TV no link: abre a lista de TVs (Google Cast, como na festa) e a pessoa escolhe, sem código. `apresenta.js` usa o PeerJS (serviço público e grátis) só para apresentar a TV ao aparelho; imagem e voz vão direto de um ao outro. iPhone não tem a lista: mostra como espelhar. Testado com TV simulada no mesmo computador; falta uma TV real.
+
+## Acompanhamento e música de fundo do link (24/12/2026)
+- Google Analytics "Noel ao vivo" (conta do dono, gratuito), código `G-N0EVR128WE`. Só liga na publicação de produção da Vercel (`data-medir`, posto por `publicar/voz/preparar.py`); a festa no computador não mede nada.
+- `noel3d/web/js/medir.js` traduz os eventos de `reg()` por uma lista permitida. Nunca mandar fala, nome, cidade dita nem texto de busca. Indicadores do Google e coleta automática extra: desligados. Aviso em `/privacidade.html`.
+- Para saber de onde veio a visita, divulgar com `?utm_source=whatsapp` (ou instagram, tiktok) no fim do link.
+- `noel3d/web/js/trilha.js`: cinco músicas de Kevin MacLeod (CC BY 4.0, crédito obrigatório na tela), copiadas da live. Só no link. Baixa quando ele fala e some enquanto toca vídeo do YouTube.

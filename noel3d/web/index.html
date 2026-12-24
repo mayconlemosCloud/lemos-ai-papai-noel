@@ -70,7 +70,9 @@ body.gravando.grava-palco #espelho{opacity:0!important}body.gravando.grava-palco
 #musica{width:200px;top:3.6vh;bottom:auto}body.musica #legenda{max-width:62vw}#comandos,html[data-servidor] #comandos{bottom:calc(3vh + 74px);right:2.2vw}body.musica #aviso{left:calc(2.2vw + 212px)}body[data-camera=empe][data-espelho=grande] #espelho{top:3.6vh;width:min(24vw,calc((97dvh - 110px)*.75))}body[data-camera=empe] #foto{left:50%}body[data-camera=empe] #foto img{max-height:calc(100dvh - 90px)}
 #entrada,#d-tv{width:min(92vw,44em);padding:1.1em 1.6em;max-height:96dvh;overflow:auto;font-size:15px}
 }
-body:not(.ativo) #gravar{right:4.5vw;margin:0}</style>
+body:not(.ativo) #gravar{right:4.5vw;margin:0}#credito{position:fixed;z-index:3;left:2.2vw;top:.6vh;font:600 clamp(11px,.9vw,16px) 'Segoe UI',sans-serif;background:rgba(6,10,20,.6);padding:.2em .7em;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .8s}#credito.on{opacity:1}
+#privacidade{display:inline-flex;align-items:center;min-height:44px;color:#e6d6bb;font-size:15px}
+</style>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
 </head><body>
 <div id="na-tv" role="status"><b>O Papai Noel está na TV</b><span>Fale por aqui e deixe esta tela aberta: é este aparelho que manda a imagem.</span><button id="na-tv-parar" type="button">Parar a música</button></div>

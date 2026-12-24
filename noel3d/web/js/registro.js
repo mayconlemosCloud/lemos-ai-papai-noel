@@ -1,8 +1,9 @@
 // Diário do palco: junta os acontecimentos e manda ao motor, que grava em noel3d/logs.
 // Só texto e números; nenhuma imagem ou áudio.
-const fila = []; let mandar = null;
+const fila = []; let mandar = null, ouvinte = null;
 const enxuga = d => { try { const s = JSON.stringify(d, (k, v) => v instanceof Error ? `${v.name}: ${v.message}` : typeof v === 'number' ? +v.toFixed(3) : v); return s && s.length > 6000 ? s.slice(0, 6000) : s && JSON.parse(s); } catch { return String(d); } };
-export function reg(e, d) { fila.push({ t: Date.now() / 1000, e, d: enxuga(d) }); if (fila.length > 1500) fila.shift(); }
+export function ouvirRegistro(f) { ouvinte = f; } // só no link: medir.js conta o que aconteceu
+export function reg(e, d) { try { ouvinte?.(e, d); } catch { /* medir nunca atrapalha */ } fila.push({ t: Date.now() / 1000, e, d: enxuga(d) }); if (fila.length > 1500) fila.shift(); }
 export function ligarRegistro(envia) { mandar = envia; }
 const descarrega = () => { while (fila.length && mandar) { const lote = fila.slice(0, 200); if (!mandar({ tipo: 'log', itens: lote })) return; fila.splice(0, lote.length); } };
 setInterval(descarrega, 2000); addEventListener('pagehide', () => { reg('pagina_fechou'); descarrega(); });
