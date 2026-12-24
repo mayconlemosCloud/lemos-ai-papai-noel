@@ -212,3 +212,11 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 ## Site sem o motor (23/12/2026, noite)
 - `publicar/montar.mjs` sem `MOTOR`: monta a vitrine (oficina 3D e "Em breve"), sem tentar conversar. Com `MOTOR`, monta o site completo, como antes. Vitrine testada no computador, sem erros.
 - Login com ChatGPT pelo link: depende do formulário da OpenAI, a enviar depois que o site tiver endereço.
+
+## Hospedagem decidida: tudo na Vercel grátis (24/12/2026)
+- Regra do usuário: nenhum centavo e nenhum cartão. Página, voz e login na Vercel; escuta no navegador da pessoa; IA pelo ChatGPT de cada um (depende da aprovação da OpenAI, pedido não enviado).
+- Voz já roda lá: `publicar/voz` é um projeto separado na Vercel (`noel-teste-voz.vercel.app`, São Paulo). `/api/falar?t=` devolve WAV com o mesmo `motor/voz.py`. Ainda sem os movimentos da boca.
+- O modelo é baixado e conferido na montagem. O pacote tem 456 MB e só passa com `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` (opção em testes da Vercel).
+- Medido: 1,3 a 3,6 s por frase; 5,4 s na primeira; 0,09 s em frase repetida (fica guardada). Duas pessoas ao mesmo tempo: 3,2 e 6,1 s (a segunda esperou). Som 99,7% a 99,9% igual ao do notebook.
+- Grátis: 4 h de processamento por mês, cerca de 5 mil frases novas (estimativa). Passou, a conta inteira pausa, inclusive o site.
+- Falta: usuário aprovar a voz no celular; testar a escuta em Android e iPhone; levar `Roteiro` para JavaScript; proteger `/api/falar` contra abuso antes de divulgar.
