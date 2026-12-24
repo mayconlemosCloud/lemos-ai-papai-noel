@@ -19,7 +19,7 @@ import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
 import { Noel, ruido, espera } from './noel.js';
 import { montarCena, modelo, LUGARES, Faiscas } from './palco-cena.js';
-import { Magica, acharItem, exato } from './palco-presentes.js';
+import { Magica, escolhe } from './palco-presentes.js';
 
 const $ = s => document.querySelector(s), par = new URLSearchParams(location.search), V = (...a) => new T.Vector3(...a);
 const r = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: par.has('teste') });
@@ -31,8 +31,8 @@ const tela = () => naTv ? [1280, 720] : [innerWidth, innerHeight], cheia = () =>
 let escala = par.has('escala') ? +par.get('escala') * cheia() : cheia();
 const comp = new EffectComposer(r, new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, samples: 2 }));
 const bloom = new UnrealBloomPass(new T.Vector2(8, 8), .20, .6, 1.15), fim = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, preto: { value: 1 }, branco: { value: 0 }, cam2: { value: null }, area: { value: new T.Vector4() }, borda: { value: new T.Vector2() }, mostra: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse,cam2;uniform vec4 area;uniform vec2 borda;uniform float t,preto,branco,mostra;varying vec2 v;void main(){vec3 c=texture2D(tDiffuse,v).rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.07);c=mix(c*vec3(.93,.98,1.08),c*vec3(1.05,1.,.93),smoothstep(.05,.6,l));vec2 d=v-.5;c*=1.-dot(d,d)*.95;c+=(fract(sin(dot(v+fract(t),vec2(12.9898,78.233)))*43758.5)-.5)*.016;c*=1.-preto;c=mix(c,vec3(.874,.905,.984),branco);if(mostra>0.){vec2 q=(v-area.xy)/area.zw;if(all(greaterThan(q,-borda/area.zw))&&all(lessThan(q,1.+borda/area.zw)))c=mix(c,all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))?texture2D(cam2,q).rgb:mix(vec3(.50,.31,.09),vec3(1.,.90,.66),.5+.5*sin(q.x*5.+q.y*7.)),mostra);}gl_FragColor=vec4(c,1.);}`,
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 }, preto: { value: 1 }, branco: { value: 0 }, cam2: { value: null }, corte: { value: new T.Vector4(0, 0, 1, 1) }, area: { value: new T.Vector4() }, borda: { value: new T.Vector2() }, mostra: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse,cam2;uniform vec4 area,corte;uniform vec2 borda;uniform float t,preto,branco,mostra;varying vec2 v;void main(){vec3 c=texture2D(tDiffuse,v).rgb;float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(l),c,1.07);c=mix(c*vec3(.93,.98,1.08),c*vec3(1.05,1.,.93),smoothstep(.05,.6,l));vec2 d=v-.5;c*=1.-dot(d,d)*.95;c+=(fract(sin(dot(v+fract(t),vec2(12.9898,78.233)))*43758.5)-.5)*.016;c*=1.-preto;c=mix(c,vec3(.874,.905,.984),branco);if(mostra>0.){vec2 q=(v-area.xy)/area.zw;if(all(greaterThan(q,-borda/area.zw))&&all(lessThan(q,1.+borda/area.zw)))c=mix(c,all(greaterThan(q,vec2(0.)))&&all(lessThan(q,vec2(1.)))?texture2D(cam2,corte.xy+q*corte.zw).rgb:mix(vec3(.50,.31,.09),vec3(1.,.90,.66),.5+.5*sin(q.x*5.+q.y*7.)),mostra);}gl_FragColor=vec4(c,1.);}`,
 });
 comp.addPass(new RenderPass(cena, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); const suave = new FXAAPass(); comp.addPass(suave); comp.addPass(fim);
 // aparelho fraco: tira primeiro o que menos aparece. [nitidez, brilho, suavização, amostras, sombra a cada N quadros]
@@ -90,7 +90,7 @@ async function ir(d) {
   if (d === 'arvore') { noel.olhe(V(2.7, 1.8, -1.6), 2.5); noel.gesto = { qual: 'apontar', alvo: V(2.7, 1.6, -1.4), ini: noel.t, fim: noel.t + 2.6 }; }
 }
 async function presente(a) {
-  while (noel.andando) await espera(.2); const p = noel.grupo.position, pos = p.x > 5 ? V(p.x + 1.15, 0, p.z + 1.0) : V(p.x + 1.2, 0, p.z + .3); const k = acharItem(a.item, a.rotulo), pede = a.rotulo || a.item, busca = exato(k, pede) || exato(k, a.item) ? '' : pede; reg('presente', { foto: busca, pedido: a.item, rotulo: a.rotulo, modelo: typeof k === 'string' ? k : k?.id || k?.arq || !!k });
+  while (noel.andando) await espera(.2); const p = noel.grupo.position, pos = p.x > 5 ? V(p.x + 1.15, 0, p.z + 1.0) : V(p.x + 1.2, 0, p.z + .3); const { k, busca } = escolhe(a.item, a.rotulo); reg('presente', { foto: busca, pedido: a.item, rotulo: a.rotulo, modelo: typeof k === 'string' ? k : k?.id || k?.arq || !!k });
   noel.gesto = { qual: 'magia', ini: noel.t, fim: noel.t + 2.3 }; noel.olhe(V(pos.x, .8, pos.z), 3.6); const o = noel.o.RightHand.getWorldPosition(V()); fa.solta(o.x, o.y, o.z, 40, .6);
   const l = $('#rotulo'); l.classList.remove('on'); const vez = presente.vez = (presente.vez || 0) + 1; magia.mostrar(k, pos, busca).then(() => { if (vez !== presente.vez || !magia.quer) return; clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 14000); if (a.rotulo) { l.textContent = a.rotulo; l.classList.add('on'); } noel.gesto = { qual: 'apontar', alvo: V(pos.x, 1, pos.z), ini: noel.t, fim: noel.t + 2.4 }; }); clearTimeout(presente.f); presente.f = setTimeout(() => { magia.guardar(); l.classList.remove('on'); }, 28000);
 }
@@ -135,7 +135,8 @@ async function agir(a) {
     case 'neve': amb.neveDentro.visible = !!a.ligado; espelho?.neve?.(!!a.ligado); return;
     case 'musica': return a.parar ? vitrola.parar() : void vitrola.tocar(a.busca);
     case 'passeio': return passear(a);
-    case 'foto': return foto();
+    case 'foto': return foto(a.grupo);
+    case 'grupo': return a.pessoas ? enquadraGrupo(a.pessoas) : enquadraGrupo(0);
   }
 }
 
@@ -149,9 +150,15 @@ async function abreCamera() {
   try { await criarEspelho(); await espelho.ligar(); camPerm = true; formatoCamera(); const f = $('#webcam').srcObject?.getVideoTracks()[0]; reg('camera_ligou', { nome: f?.label, ...f?.getSettings() }); espelho.prontos?.then(() => reg('camera_modelos', espelho.metricas().modelos)); document.body.dataset.espelho = 'pequeno'; } catch (e) { reg('camera_falhou', e); console.warn('espelho', e); aviso('Câmera indisponível. ' + (e.name === 'NotReadableError' ? 'Feche outro programa que a esteja usando.' : e.name === 'NotAllowedError' ? 'Permita o acesso à câmera.' : e.message || '')); }
 }
 async function modoEspelho(g) { if (!camPerm) { reg('espelho_sem_camera', g); return; } reg('espelho', g ? 'grande' : 'pequeno'); document.body.dataset.espelho = g ? 'grande' : 'pequeno'; }
-async function foto() {
-  if (!camPerm) return; await modoEspelho(true); const c = $('#conta'); for (const n of ['3', '2', '1']) { c.textContent = n; c.className = 'on'; await espera(.85); c.className = ''; await espera(.1); } $('#flash').className = 'on'; setTimeout(() => $('#flash').className = '', 500);
-  const b = await espelho.foto(); const u = URL.createObjectURL(b), f = $('#foto'); f.querySelector('img').src = u; f.querySelector('a').href = u; f.querySelector('a').download = `natal-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.jpg`; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 12000);
+// foto da roda: o espelho abre grande e dá zoom até caber todo mundo, com folga. Quem ainda não foi achado não pode ficar de fora: aí vale a imagem inteira
+function enquadraGrupo(n) {
+  clearInterval(enquadraGrupo.t); if (!espelho) return; const c = $('#espelho canvas'); document.body.classList.toggle('grupo', !!n);
+  const poe = q => { espelho.corte = q; c.style.transform = q ? `scale(${1 / q.w}) translate(${-q.x * 100}%,${-q.y * 100}%)` : ''; c.style.clipPath = q ? `inset(${q.y * 100}% ${(1 - q.x - q.w) * 100}% ${(1 - q.y - q.h) * 100}% ${q.x * 100}% round .6vw)` : 'inset(0% 0% 0% 0% round .7vw)'; };
+  if (!n || !camPerm) return poe(null); modoEspelho(true); espelho.abrirLente(); const olha = () => { const q = espelho.grupo(n), v = espelho.corte; if (!q !== !v || q && Math.max(Math.abs(q.w - v.w), Math.abs(q.x - v.x), Math.abs(q.y - v.y)) > .05) poe(q); }; olha(); enquadraGrupo.t = setInterval(olha, 600);
+}
+async function foto(grupo) {
+  if (!camPerm) return; if (grupo) enquadraGrupo(grupo); await modoEspelho(true); const c = $('#conta'); for (const n of ['3', '2', '1']) { c.textContent = n; c.className = 'on'; await espera(.85); c.className = ''; await espera(.1); } $('#flash').className = 'on'; setTimeout(() => $('#flash').className = '', 500);
+  const b = await espelho.foto(); if (grupo) setTimeout(() => enquadraGrupo(0), 1500); const u = URL.createObjectURL(b), f = $('#foto'); f.querySelector('img').src = u; f.querySelector('a').href = u; f.querySelector('a').download = `natal-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.jpg`; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 12000);
 }
 
 // ---------- fala ----------
@@ -225,7 +232,7 @@ let pausado = false; function pausar(sim) { // responde na hora, sem esperar o m
 let saindo = false; async function voltarAoMenu() { // salva o que estiver gravando e deixa tudo como na abertura
   if (!iniciado || saindo) return; saindo = true; reg('voltou_ao_menu');
   try {
-    if (voo?.ligado) { iniciado = false; ctx.resume(); voo.p.parar(); await espera(0); } calar(); pausado = false; $('[data-tecla=p]').textContent = 'Pausar'; document.body.classList.remove('pausado'); enviar({ tipo: 'sair' }); vitrola.parar(); if (gravador.ativo) await gravar();
+    if (voo?.ligado) { iniciado = false; ctx.resume(); voo.p.parar(); await espera(0); } calar(); pausado = false; $('[data-tecla=p]').textContent = 'Pausar'; document.body.classList.remove('pausado'); enquadraGrupo(0); enviar({ tipo: 'sair' }); vitrola.parar(); if (gravador.ativo) await gravar();
     iniciado = false; document.body.classList.remove('ativo', 'gente'); delete document.body.dataset.espelho; legenda(''); $('#ouvido').classList.remove('on'); $('#foto').classList.remove('on'); $('#rotulo').classList.remove('on');
     espelho?.vestir('nenhuma'); espelho?.neve?.(false); amb.neveDentro.visible = false; if (camPerm) { camPerm = false; espelho.desligar(); } magia.guardar(); estado('ocioso'); ir('centro'); plano('medio', 6);
   } finally { saindo = false; }
@@ -254,7 +261,7 @@ if (par.has('solo') && !par.has('teste')) {
 const custo = []; let segundos = 0, pior = 0, engasgos = 0; const situacao = () => ({ voo: voo?.ligado ? voo.p.fase : undefined, estado: noel.estado, lugar, andando: noel.andando, espelho: document.body.dataset.espelho, presente: magia.g.visible });
 let t = 0, ant = performance.now(), quadros = [], ajuste = 0, lento = 0, par_ = 0; const medidas = { fps: 0, ms: 0 };
 // na TV a webcam vai dentro da imagem, com a mesma moldura. O espelho é desenhado aqui mesmo: a imagem dele só vale até o fim desta tarefa
-let camTex = null; const areaCam = new T.Vector4();
+let camTex = null; const areaCam = new T.Vector4(), corteTv = new T.Vector4();
 function webcamNaTv(dt) {
   const u = fim.uniforms, c = $('#espelho canvas'), modo = document.body.dataset.espelho, dentro = naTv || gravaPalco && gravador.ativo, tem = dentro && camPerm && modo && espelho?.cena?.desenhar();
   u.mostra.value = tem ? Math.min(1, u.mostra.value + dt * 3) : 0; if (!tem) { if (!dentro && camTex) { camTex.dispose(); camTex = u.cam2.value = null; } return; }
@@ -262,7 +269,7 @@ function webcamNaTv(dt) {
   areaCam.set(1 - .025 - w, 1 - .045 - h, w, h); if (!naTv) { const q = c.getBoundingClientRect(); areaCam.set(q.left / W, 1 - q.bottom / H, q.width / W, q.height / H); u.mostra.value = 1; } // gravando: no mesmo lugar da tela
   u.area.value.w ? u.area.value.lerp(areaCam, 1 - Math.exp(-6 * dt)) : u.area.value.copy(areaCam); u.borda.value.set(.0045, .0045 / k);
   if (!camTex || camTex.userData.w !== c.width || camTex.userData.h !== c.height) { camTex?.dispose(); camTex = new T.CanvasTexture(c); camTex.generateMipmaps = false; camTex.minFilter = T.LinearFilter; camTex.userData = { w: c.width, h: c.height }; u.cam2.value = camTex; }
-  camTex.needsUpdate = true;
+  const z = espelho.corte; u.corte.value.lerp(corteTv.set(z ? z.x : 0, z ? 1 - z.y - z.h : 0, z ? z.w : 1, z ? z.h : 1), 1 - Math.exp(-5 * dt)); camTex.needsUpdate = true;
 }
 function quadro(agora) {
   if (agora - ant < (naTv || calmo ? 30 : 14.5)) return; // trava em ~60 qps e deixa folga para a câmera; o vídeo da TV tem 30

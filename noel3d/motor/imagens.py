@@ -107,7 +107,9 @@ def _baixa(c):
         im.thumbnail((640, 640))
         a = np.asarray(im.resize((96, 96))).astype("f4")
         b = np.concatenate([a[:4].reshape(-1, 3), a[-4:].reshape(-1, 3), a[:, :4].reshape(-1, 3), a[:, -4:].reshape(-1, 3)])
-        return c, im, float((b.min(1) > 232).mean())      # quanto da borda é branca: recorta melhor
+        branco = float((b.min(1) > 232).mean())           # quanto da borda é branca: recorta melhor
+        antiga = float(np.ptp(a, axis=2).mean()) < 9 and branco < .8      # foto antiga em preto e branco: só se não houver outra
+        return c, im, branco - 2 * antiga
     except Exception:
         return None
 
@@ -169,7 +171,8 @@ def _achar(pedido):
     with ThreadPoolExecutor(8) as ex:
         a, b = ex.submit(_seguro, _wiki, pedido), ex.submit(_seguro, _web, pedido)
         quer = _palavras(pedido)
-        web = [x for x in b.result()[:30] if quer <= _palavras(x[0]) and not PROIBIDAS.search(_plano(x[0]))]
+        serve = lambda l: [x for x in l[:30] if quer <= _palavras(x[0]) and not PROIBIDAS.search(_plano(x[0]))]
+        web = serve(b.result()) or serve(_seguro(_web, pedido + " de brinquedo"))      # às vezes a busca devolve coisas sem relação: tenta de outro jeito
         vistos = [x for x in ex.map(_baixa, a.result() + web[:5]) if x]
     d = {"busca_s": round(time.time() - t, 1), "candidatas": len(vistos), **({"erros": _erros[:3]} if _erros else {})}
     if not vistos:

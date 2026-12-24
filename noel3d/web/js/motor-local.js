@@ -3,6 +3,7 @@
 import { reg } from './registro.js';
 import { PainelRoda } from './roda.js';
 import { aparelho } from './ponte.js';
+import { adiantaFoto } from './palco-presentes.js';
 const CAUDA = 350, SILENCIO = [13, 22, 32], SEM_NINGUEM = 25, agora = () => performance.now() / 1000, dorme = ms => new Promise(f => setTimeout(f, ms));
 const plano = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9\s\u0300-\u036f]/g, ' ').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 // com música tocando, só vale o que for para ele (igual a servidor.PARA_ELE)
@@ -63,12 +64,12 @@ export class MotorLocal {
     this.cancelar(); const vez = this.vez, abrir = pedido.tipo === 'abrir'; this.gerando = true; this.ultimo = pedido; this.escuta.abrir(false); this.palco({ tipo: 'estado', valor: 'pensando' }); if (abrir) { this.modo = 'conversa'; this.silencios = 0; }
     let espera = pedido.tipo === 'fala' && setTimeout(() => this.enrolar(vez), 2600), tchau = false; const t0 = performance.now();
     try {
-      const corpo = JSON.stringify({ pedido: { ...pedido, musica: !!this.musica, pessoas: this.pessoas }, estado: this.estado }); let r, q;
+      const corpo = JSON.stringify({ pedido: { ...pedido, musica: !!this.musica, pessoas: this.pessoas, camera: 'espelho' in document.body.dataset }, estado: this.estado }); let r, q;
       for (let i = 0; !r; i++) { try { q = await fetch('/api/conversa', { method: 'POST', headers: { 'content-type': 'application/json', 'x-aparelho': this.aparelho }, body: corpo, signal: AbortSignal.timeout(28000) }); if (!q.ok) throw new Error('conversa ' + q.status); r = await q.json(); } catch (e) { if (i) throw e; await dorme(500); } }
-      if (vez !== this.vez) return; tchau = r.tchau; const conversa = performance.now() - t0, sons = r.falas.map(f => this.completar(f)); sons.forEach(s => s.catch(() => { }));
+      if (vez !== this.vez) return; tchau = r.tchau; const conversa = performance.now() - t0, sons = r.falas.map(f => this.completar(f)); sons.forEach(s => s.catch(() => { })); const fotos = r.falas.map(f => { const a = f.acoes.find(a => a.nome === 'presente'); return a && adiantaFoto(a.item, a.rotulo); });
       if (abrir) { await this.rir(vez).catch(e => reg('riso_falhou', e)); this.riso = 0; } if (vez !== this.vez) return; this.estado = r.estado; this.painel.mostra(r.estado.roda); for (const u of r.adianta || []) fetch(u).catch(() => { });
       for (const [i, f] of r.falas.entries()) {
-        const s = await sons[i]; if (vez !== this.vez) return; clearTimeout(espera); if (!i) reg('tempos', { conversa_ms: conversa, ate_a_voz_ms: performance.now() - t0 });
+        const s = await sons[i]; if (fotos[i - 1]) { await Promise.race([fotos[i - 1], dorme(22000)]); await dorme(2500); } else if (f.acoes.some(a => a.nome === 'grupo' && a.pessoas)) await dorme(4500); /* a vez do próximo espera o presente aparecer */ if (vez !== this.vez) return; clearTimeout(espera); if (!i) reg('tempos', { conversa_ms: conversa, ate_a_voz_ms: performance.now() - t0 });
         if (f.emocao === 'riso' && this.riso >= 3) { this.riso = 0; await this.rir(vez).catch(() => { }); if (vez !== this.vez) return; } this.falar(f, s); this.ultimaFala = f.texto;
       }
       this.riso++; this.retomar = null;
@@ -92,7 +93,7 @@ export class MotorLocal {
     const t = agora(); let venceu = false; for (const [i, p] of this.pendentes) if (t > p) { this.pendentes.delete(i); venceu = true; } if (venceu) { reg('palco_nao_confirmou'); this.talvezOuvir(); }
     if (this.modo !== 'conversa' || this.ocupado) return; if (this.musica || document.hidden) { this.calado = t; return; } if (this.escuta.falando) { this.calado = Math.max(this.calado, t - 6); return; }
     const c = t - this.calado; if (this.vazio && t - this.vazio > SEM_NINGUEM && c > 10) return void this.pedir({ tipo: 'recolher' });
-    if (this.silencios < 3 && c > SILENCIO[this.silencios]) this.pedir({ tipo: ['silencio', 'puxar', 'recolher'][this.silencios++] });
+    if (this.silencios < 3 && c > (this.estado.roda?.fase === 'foto' ? 7 : SILENCIO[this.silencios])) this.pedir({ tipo: ['silencio', 'puxar', 'recolher'][this.silencios++] });
   }
   presenca(n) {
     const t = agora(), antes = this.pessoas; this.pessoas = n; if (!n) { this.vazio ||= t; return; } const fora = this.vazio ? t - this.vazio : 0; this.vazio = null;

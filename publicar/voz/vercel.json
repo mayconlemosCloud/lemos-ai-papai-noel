@@ -16,16 +16,21 @@
     "api/falar.py": {
       "maxDuration": 60,
       "includeFiles": "{funcao,modelo}/**",
-      "excludeFiles": "{.venv/**,public/**,santa.npz,preparar.py}"
+      "excludeFiles": "{.venv/**,public/**,recorte/**,santa.npz,preparar.py}"
     },
     "api/conversa.py": {
       "maxDuration": 30,
       "includeFiles": "funcao/**",
-      "excludeFiles": "{.venv/**,public/**,modelo/**,santa.npz,preparar.py}"
+      "excludeFiles": "{.venv/**,public/**,modelo/**,recorte/**,santa.npz,preparar.py}"
     },
     "api/musica.py": {
       "maxDuration": 30,
       "includeFiles": "funcao/**",
+      "excludeFiles": "{.venv/**,public/**,modelo/**,recorte/**,santa.npz,preparar.py}"
+    },
+    "api/foto.py": {
+      "maxDuration": 60,
+      "includeFiles": "{funcao,recorte}/**",
       "excludeFiles": "{.venv/**,public/**,modelo/**,santa.npz,preparar.py}"
     }
   },
@@ -33,6 +38,10 @@
     {
       "source": "/musica",
       "destination": "/api/musica"
+    },
+    {
+      "source": "/foto-presente",
+      "destination": "/api/foto"
     }
   ],
   "headers": [

@@ -5,6 +5,8 @@ AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent.parent
 FUNCAO, MODELO = AQUI / "funcao", AQUI / "modelo"
 ENDERECO = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx"
+RECORTE = AQUI / "recorte"
+RECORTADOR = ("https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx", "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a")
 CERTO = "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5"
 FUNCAO.mkdir(exist_ok=True); MODELO.mkdir(exist_ok=True)
 shutil.copy(RAIZ / "noel3d/motor/voz.py", FUNCAO / "voz.py")
@@ -13,7 +15,7 @@ shutil.copy(AQUI / "santa.npz", MODELO / "voices-v1.0.bin")          # só a voz
 # ---- regras da conversa: os mesmos arquivos da festa
 MOTOR = FUNCAO / "motor"
 MOTOR.mkdir(exist_ok=True); (FUNCAO / "web/js").mkdir(parents=True, exist_ok=True)
-for f in "cerebro.py acoes.py passeio.py roda.py codex.py registro.py musica.py cidades.json musicas.json".split():
+for f in "cerebro.py acoes.py passeio.py roda.py codex.py registro.py musica.py imagens.py cidades.json musicas.json".split():
     shutil.copy(RAIZ / "noel3d/motor" / f, MOTOR / f)
 shutil.copy(RAIZ / "noel3d/web/js/catalogo.json", FUNCAO / "web/js/catalogo.json")
 gravadas = {json.loads(j.read_text(encoding="utf-8"))["texto"]: j for j in sorted((RAIZ / "noel3d/motor/cache").glob("*.json")) if j.with_suffix(".wav").exists()}
@@ -45,6 +47,15 @@ if pasta or os.environ.get("VERCEL"):                      # no computador só m
     print("página pronta:", SITE)
 if "--sem-voz" in sys.argv:
     raise SystemExit
+
+# ---- recortador das fotos de presente (o mesmo da festa)
+RECORTE.mkdir(exist_ok=True)
+corte = RECORTE / "isnet-general-use.onnx"
+if not corte.exists():
+    urllib.request.urlretrieve(RECORTADOR[0], corte)
+with open(corte, "rb") as a:
+    if hashlib.file_digest(a, "sha256").hexdigest() != RECORTADOR[1]:
+        raise SystemExit("recortador diferente do esperado")
 
 # ---- modelo da voz
 original = MODELO / "kokoro-v1.0.onnx"

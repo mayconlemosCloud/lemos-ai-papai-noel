@@ -48,7 +48,8 @@ class Visita:
         return {"roteiro": r, "sorteio": self.sorteio.restam, "cena": vars(self.cena), "viagem": vars(self.viagem), "ultima": self.ultima, "abriu": self.abriu, "roda": self.roda.estado(), "chamou_roda": self.chamou_roda}
 
     # ---------------------------------------------------------- o que responder (mesma ordem de servidor.Motor)
-    def atender(self, p):
+    def atender(self, p, so_regras=False):
+        """so_regras: devolve None quando a resposta seria da IA."""
         tipo, texto = p.get("tipo"), str(p.get("texto") or "")[:450]
         if tipo == "abrir":
             nova, self.abriu = not self.abriu, True
@@ -69,6 +70,8 @@ class Visita:
                 self.viagem = Viagem()
                 return [(PERGUNTA, "curioso", [])], False
         if tipo in ("fala", "silencio", "gesto"):
+            if so_regras:
+                return None
             if self.ia and (r := self.ia({"evento": tipo, "texto": texto, "gesto": p.get("gesto")})):
                 return r
             self.roteiro.tocando = bool(p.get("musica"))
@@ -103,7 +106,7 @@ class Visita:
             que = str(p.get("que")) if tipo == "roda" else tipo
             if que == "comecar" or que not in ("fala", "silencio", "puxar", "pular", "sair"):
                 return None
-            falas, acabou = self.roda.responder(que, texto, p.get("pessoas") is not None)
+            falas, acabou = self.roda.responder(que, texto, bool(p["camera"]) if "camera" in p else p.get("pessoas") is not None)
             if acabou:
                 self.roteiro.assunto, self.roteiro.revelou = None, True
                 self.roteiro.feitos |= {"presente", "foto"} if self.roda.presentes else set()
@@ -137,8 +140,11 @@ class Visita:
         voo = {"nome": "passeio", "lugar": x["nome"], "regiao": x["regiao"], "lat": x["lat"], "lon": x["lon"], "osm": bool(x.get("osm")), "chegada": {"t": fim, "som": som(fim)}}
         return [(f"{x['nome']}! Deixa eu ver aqui na minha agenda... Achei! Dá tempo de um passeio antes da noite de Natal!", "alegre", [voo])]
 
-    def responder(self, p):
-        falas, tchau = self.atender(p)
+    def responder(self, p, so_regras=False):
+        r = self.atender(p, so_regras)
+        if r is None:
+            return None
+        falas, tchau = r
         saida = []
         for texto, emocao, brutas in falas:
             acoes = self.cena.filtrar(brutas)
@@ -194,7 +200,9 @@ class handler(BaseHTTPRequestHandler):
             d = json.loads(corpo)
             pedido = d["pedido"]
             r = None
-            if pedido.get("tipo") in ("abrir", "fala", "silencio", "gesto"):
+            if pedido.get("tipo") in ("fala", "silencio", "gesto"):      # roda, trenó e vitrola são regras daqui, com ou sem IA
+                r = Visita(d.get("estado") or {}).responder(pedido, so_regras=True)
+            if r is None and pedido.get("tipo") in ("abrir", "fala", "silencio", "gesto"):
                 r = consultar_ponte(corpo, self.headers.get("x-aparelho", ""))
             if r is None:
                 r = Visita(d.get("estado") or {}).responder(pedido)

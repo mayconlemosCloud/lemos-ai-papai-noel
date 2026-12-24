@@ -169,11 +169,23 @@ export class Espelho {
   }
   aplicarPedidos() { for (const [p, c] of this.roupa ?? []) if (p !== 'neve') this.cena.vestir(p, c); this.cena.nevando = !!this.nevando; this.cena.trocaFundo = !!this.fundoLigado; }
 
+  /** Pedaço da imagem, já espelhada, em que cabe todo mundo com folga. null = a imagem inteira. */
+  grupo(pessoas = 1) {
+    const achados = [this.vistos ?? [], this.cena?.rostos.map((r) => r.caixa) ?? []], todos = achados.flat(); if (!todos.length || Math.max(...achados.map((a) => a.length)) < pessoas) return null;
+    const x0 = Math.min(...todos.map((c) => c.x - c.w * 1.2)), x1 = Math.max(...todos.map((c) => c.x + c.w * 2.2)), y0 = Math.min(...todos.map((c) => c.y - c.h * 1.1)), y1 = Math.max(...todos.map((c) => c.y + c.h * 2.4));
+    const w = Math.max(x1 - x0, y1 - y0, 0.55); if (w > 0.92) return null; // zoom até 1,8 vez: mais que isso perde nitidez
+    return { w, h: w, x: prende(1 - (x0 + x1) / 2 - w / 2, 0, 1 - w), y: prende((y0 + y1) / 2 - w / 2, 0, 1 - w) };
+  }
+  /** Câmeras com zoom próprio abrem no mais largo, para caber mais gente. */
+  async abrirLente() { try { const f = this.fluxo?.getVideoTracks()[0], z = f?.getCapabilities?.().zoom; if (z && f.getSettings().zoom > z.min) await f.applyConstraints({ advanced: [{ zoom: z.min }] }); } catch { /* sem zoom próprio */ } }
+
   async foto() {
     if (this.modo !== 'espelho' || !this.cena) throw new Error('Ligue o espelho antes da foto');
     this.redimensiona(...this.pontos(1280)); // a foto sai sempre em alta
     if (!this.cena.desenhar()) throw new Error('A câmera ainda não mandou imagem');
-    const c = emoldurar(this.canvas); this.redimensiona(...this.pontos());
+    let origem = this.canvas; const q = this.corte;
+    if (q) { origem = document.createElement('canvas'); origem.width = Math.round(this.canvas.width * q.w); origem.height = Math.round(this.canvas.height * q.h); origem.getContext('2d').drawImage(this.canvas, -q.x * this.canvas.width, -q.y * this.canvas.height); }
+    const c = emoldurar(origem); this.redimensiona(...this.pontos());
     return new Promise((ok, falha) => c.toBlob((b) => (b ? ok(b) : falha(new Error('Não deu para montar a foto'))), 'image/jpeg', 0.93));
   }
 

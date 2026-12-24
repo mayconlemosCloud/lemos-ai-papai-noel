@@ -91,8 +91,9 @@ class Roda:
         """-> (falas, acabou)"""
         t = plano(texto)
         if tipo == "sair" or SAIR.search(t):
+            volta = [{"nome": "grupo", "pessoas": 0}] if self.fase == "foto" else []
             self.fase = ""
-            return [("Tudo bem, a roda fica para outra hora!", "carinhoso", [])], True
+            return [("Tudo bem, a roda fica para outra hora!", "carinhoso", volta)], True
         return {"nomes": self._nomes, "vez": self._vez, "foto": self._foto}[self.fase](tipo, texto, t, camera)
 
     def _nomes(self, tipo, texto, t, camera):
@@ -121,7 +122,7 @@ class Roda:
         if tipo == "silencio":
             return [(f"{nome}, pode falar! Que presente você quer?", "carinhoso", [])], False
         if tipo == "pular" or tipo == "fala" and PULA.search(t) and len(t.split()) <= 5:
-            return self._segue([("Sem problema!", "carinhoso", [])], "")
+            return self._segue([("Sem problema!", "carinhoso", [])], "", camera)
         if tipo == "fala" and cb._HESITOU.search(t):
             return [cb.PENSE], False
         o = re.split(r"\s+e\s+(?=uma?s?\b)", cb.objeto(cb.limpar(texto)), flags=re.I)[0].strip()
@@ -136,22 +137,27 @@ class Roda:
             surpresa = True
         if surpresa:
             o = random.choice([x for x in ("Um trenzinho", "Um urso de pelúcia", "Um baú do tesouro", "Uma bola", "Uma bicicleta") if x not in self.presentes])
-            return self._segue([("Então é surpresa! Olha a mágica!", "surpreso", [f"presente:{plano(o)}:{o}"])], o)
+            return self._segue([("Então é surpresa! Olha a mágica!", "surpreso", [f"presente:{plano(o)}:{o}"])], o, camera)
         o = o[0].upper() + o[1:]
         fala = f"{o}? Olha a mágica!" if cb.tem_modelo(o) else f"{o}? Os duendes já vão preparar!"
-        return self._segue([(fala, "surpreso", [f"presente:{plano(o)}:{o}"])], o)
+        return self._segue([(fala, "surpreso", [f"presente:{plano(o)}:{o}"])], o, camera)
 
-    def _segue(self, falas, presente):
+    def _segue(self, falas, presente, camera):
         self.presentes.append(presente)
         self.errou = 0
         if len(self.presentes) < len(self.nomes):
             return [*falas, (self.chamada(len(self.presentes)), "curioso", [])], False
-        self.fase = "foto"
-        return [*falas, ("Todo mundo já pediu! Agora fiquem bem juntinhos para a foto e me digam: pronto!", "alegre", [])], False
+        if not camera:                                       # sem câmera não há foto
+            self.fase = ""
+            return [*falas, *self._fim()], True
+        self.fase = "foto"                                   # o espelho já abre grande, com zoom em todo mundo, para eles se ajeitarem
+        return [*falas, ("Todo mundo já pediu! Agora fiquem bem juntinhos para a foto e me digam: pronto!", "alegre", [{"nome": "grupo", "pessoas": len(self.nomes)}])], False
+
+    def _fim(self, acoes=()):
+        return [("Essa roda foi linda!", "alegre", list(acoes)), (f"Feliz Natal, {junta(self.nomes)}!", "carinhoso", ["gesto:acenar"])]
 
     def _foto(self, tipo, texto, t, camera):
         self.fase = ""
-        fim = (f"Feliz Natal, {junta(self.nomes)}!", "carinhoso", ["gesto:acenar"])
-        if not camera or tipo == "pular" or re.match(r"nao\b", t):   # sem câmera não há foto
-            return [("Essa roda foi linda!", "alegre", []), fim], True
-        return [("Olhem para mim! Três, dois, um! Digam: Feliz Natal!", "alegre", ["foto"]), fim], True
+        if not camera or tipo == "pular" or re.match(r"nao\b", t):
+            return self._fim([{"nome": "grupo", "pessoas": 0}]), True
+        return [("Preparem o sorriso! Olhando para mim!", "alegre", [{"nome": "foto", "grupo": len(self.nomes)}]), self._fim()[1]], True      # a mesma foto do aplicativo

@@ -21,10 +21,18 @@ export function exato(chave, texto) {
   return p.join('-') === chave || Object.values(CAT).some(v => { const a = v.split(' ').map(tira); return p.every(w => a.includes(w)); });
 }
 // Foto recortada pelo motor, na hora. Sem foto boa, devolve null e fica o plano B.
+const LOCAL = 'local' in document.documentElement.dataset, fotos = new Map(); // no link a primeira foto do dia demora mais: o recortador ainda vai acordar
+function pegaFoto(pedido) {
+  if (!fotos.has(pedido)) { if (fotos.size > 12) fotos.delete(fotos.keys().next().value); fotos.set(pedido, fetch('/foto-presente?q=' + encodeURIComponent(pedido), { signal: AbortSignal.timeout(LOCAL ? 25000 : 12000) }).then(r => r.ok ? r.blob() : null).catch(() => null)); fotos.get(pedido).then(b => b || setTimeout(() => fotos.delete(pedido), 20000)); }
+  return fotos.get(pedido);
+}
+/** Que 3D mostrar e, se ele não for o que pediram, que foto procurar. */
+export function escolhe(item, rotulo) { const k = acharItem(item, rotulo), pede = rotulo || item; return { k, busca: exato(k, pede) || exato(k, item) ? '' : pede }; }
+export function adiantaFoto(item, rotulo) { const { busca } = escolhe(item, rotulo); return busca ? pegaFoto(busca) : null; }
 async function foto(pedido) {
   try {
-    const r = await fetch('/foto-presente?q=' + encodeURIComponent(pedido), { signal: AbortSignal.timeout(12000) }); if (!r.ok) return null;
-    const bm = await createImageBitmap(await r.blob()), c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0);
+    const b = await pegaFoto(pedido); if (!b) return null;
+    const bm = await createImageBitmap(b), c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0);
     const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8; const k = 1 / Math.max(bm.width, bm.height);
     const m = new T.Mesh(new T.PlaneGeometry(bm.width * k, bm.height * k), new T.MeshBasicMaterial({ map: tx, transparent: true, alphaTest: .04, side: T.DoubleSide, color: 0xb4b0aa })); // abaixo do branco puro para não estourar no brilho
     m.renderOrder = 3; const g = new T.Group(); g.add(m); g.foto = m; return g;
@@ -42,8 +50,8 @@ export class Magica {
     const v = this.vez = (this.vez || 0) + 1; this.limpa(); this.g.position.copy(pos); this.luz.position.set(pos.x, pos.y + 1.1, pos.z); this.g.visible = true; this.quer = 1; this.rodopio = 1;
     const f3d = () => CONSOLES.includes(chave) ? montar(chave) : chave ? peca(`assets/itens/${chave}.glb`, { rico: !/realistic|puppy|cat$|horse$|parrot|rabbit|unicorn|dragon|t-rex/.test(chave) }).catch(() => null) : null;
     const carga = [peca('assets/itens/gift-box.glb', { rico: 1 }), pedido ? foto(pedido).then(x => x || f3d()) : f3d()];
-    await espera(.9); const [cx, it] = await Promise.all(carga); await this.preparar?.(cx, it); if (v !== this.vez) return; this.rodopio = 0;
-    cx.scale.setScalar(.01); this.g.add(cx); this.cx = { o: cx, t: 0 }; this.f.solta(pos.x, .5, pos.z, 120, 1.3); if (!it) { this.cx.fica = true; return; }
+    await espera(.9); const cx = await carga[0]; let it = await Promise.race([carga[1], espera(.1)]); await this.preparar?.(cx, it); if (v !== this.vez) return; this.rodopio = 0;
+    cx.scale.setScalar(.01); this.g.add(cx); this.cx = { o: cx, t: 0 }; this.f.solta(pos.x, .5, pos.z, 120, 1.3); if (!it) { it = await carga[1]; if (v !== this.vez) return; if (!it) { this.cx.fica = true; return; } await this.preparar?.(it); if (v !== this.vez) return; } // a foto ainda está sendo recortada: a caixa fica pulando
     await espera(1.25); if (v !== this.vez) return; this.f.solta(pos.x, .75, pos.z, 420, 2.9); this.flash = 1; this.g.remove(cx); this.cx = null; if (!it.foto && CONSOLES.includes(chave)) this.luz.position.set(pos.x - .5, pos.y + 1.7, pos.z + 1.3); // aparelho alto: a luz sai de dentro dele
     if (!it.foto && /^(t-shirt|kite|smartphone|tablet)$/.test(chave)) it.rotation.x = 1.15; // modelos deitados: ficam de pé para dar para ver
     const b = new T.Box3().setFromObject(it, true), s = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()); const e = Math.min(1.15 / Math.max(s.x, s.z, .01), 1.15 / s.y) * (!it.foto && /puppy|cat$|rabbit|parrot|teddy|toy-|ball/.test(chave) ? .68 : 1); it.position.sub(c); const gi = new T.Group(); gi.add(it); gi.scale.setScalar(.01); this.g.add(gi); this.item = { o: gi, foto: it.foto, e, t: 0, h: Math.max(.62, s.y * e / 2 + .28) };
