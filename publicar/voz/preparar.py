@@ -33,7 +33,7 @@ if len(sys.argv) > 1 or os.environ.get("VERCEL"):                      # no comp
     shutil.copy(RAIZ / "voz/riso.wav", falas / "riso.wav"); shutil.copy(AQUI / "riso.json", falas / "riso.json")
     (falas / "espera.json").write_text(json.dumps([[t, gravadas[t].stem] for t in ("Deixa eu pensar...", "Olha, veja só...", "Boa! Um instantinho...") if t in gravadas], ensure_ascii=False), encoding="utf-8")
     h = (SITE / "index.html").read_text(encoding="utf-8")
-    for de, para in (("<html ", '<html data-servidor data-local '), ("A imagem da câmera não sai deste aparelho.</p>", "A imagem da câmera não sai deste aparelho.<br>Versão de teste, ainda sem a IA.</p>"), ("</head>", "<style>#tv{display:none!important}</style></head>")):
+    for de, para in (("<html ", '<html data-servidor data-local '), ("A imagem da câmera não sai deste aparelho.</p>", "A imagem da câmera não sai deste aparelho.<br>Versão de teste, ainda sem a IA.</p>")):
         if h.count(de) != 1:
             raise SystemExit("index.html mudou: " + de)
         h = h.replace(de, para)

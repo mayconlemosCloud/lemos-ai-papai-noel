@@ -53,15 +53,16 @@ async function pelaLista() { // um toque: o celular mostra as TVs por perto. Dev
     const url = `${location.origin}/tv?c=${(await codigo).codigo}#cast`; await new Promise((ok, erro) => s.sendMessage(CANAL, { url, force: true, reload: false, reload_time: 0 }, ok, erro)); reg('tv_transmitindo', { receptor: true }); return true;
   } catch (e) { reg('tv_falhou', { onde: 'lista', codigo: e.code || e.name, texto: e.description || e.message }); if (e.code === c.ErrorCode.CANCEL) return true; try { elenco.sessao?.stop(() => { }, () => { }); } catch { /* já saiu */ } elenco.sessao = null; return false; }
 }
-export function botaoTv() {
-  prepararElenco();
+// soEspelho: site sem servidor de conversa. Ninguém apresenta a TV ao aparelho, então fica o espelhamento da tela, que é do próprio aparelho.
+export function botaoTv(soEspelho) {
+  if (!soEspelho) prepararElenco();
   const d = $('#d-tv'); let pedido = null, abrindo = false; const diz = x => { $('#tv-aviso').textContent = x; };
   // reserva, para TV que não aparece na lista: espelhar a tela é do próprio celular e leva tudo junto
-  const ua = navigator.userAgent, passos = /iPhone|iPad/.test(ua) ? ['Abra a Central de Controle: deslize o dedo do canto de cima, à direita, para baixo.', 'Toque em <strong>Espelhar Tela</strong>.', 'Escolha a sua TV.'] : /Android/.test(ua) ? ['Deslize o dedo do alto da tela para baixo, duas vezes.', 'Toque em <strong>Smart View</strong> ou <strong>Transmitir</strong>.', 'Escolha a sua TV e volte para cá.'] : null;
+  const ua = navigator.userAgent, passos = /iPhone|iPad/.test(ua) ? ['Abra a Central de Controle: deslize o dedo do canto de cima, à direita, para baixo.', 'Toque em <strong>Espelhar Tela</strong>.', 'Escolha a sua TV.'] : /Android/.test(ua) ? ['Deslize o dedo do alto da tela para baixo, duas vezes.', 'Toque em <strong>Smart View</strong> ou <strong>Transmitir</strong>.', 'Escolha a sua TV e volte para cá.'] : soEspelho ? ['No Chrome, abra o menu de três pontinhos, no alto à direita.', 'Clique em <strong>Transmitir, salvar e compartilhar</strong> e depois em <strong>Transmitir</strong>.', 'Escolha a sua TV. Ela precisa estar na mesma internet.'] : null; if (soEspelho) { $('#tv-navegador').hidden = true; if (!/iPhone|iPad|Android/.test(ua)) { $('#tv-celular h3').textContent = 'Espelhar pelo computador'; $('#tv-celular .nota').textContent = 'A TV mostra tudo, com você na webcam.'; } }
   $('#tv-celular').hidden = !passos; if (passos) $('#tv-celular ol').innerHTML = passos.map(p => `<li>${p}</li>`).join(''); $('#tv-navegador').open = !passos; $('#tv-navegador summary').textContent = passos ? 'Ou pelo navegador da TV' : 'Pelo navegador da TV';
   $('#tv-fechar').onclick = () => d.close();
   $('#tv').onclick = async e => {
-    e.currentTarget.blur(); if (abrindo) return; let motivo = '';
+    e.currentTarget.blur(); if (soEspelho) { reg('tv_espelho'); d.showModal(); d.scrollTop = 0; return; } if (abrindo) return; let motivo = '';
     if (elenco.sessao) { elenco.sessao.stop(() => { }, () => { }); elenco.sessao = null; return recado('O Papai Noel voltou para este aparelho.', 5); }
     if (elenco.pronto) { abrindo = true; const foi = await pelaLista().finally(() => abrindo = false); if (foi) return; motivo = 'Não achei uma TV pela lista. Tente assim:'; }
     $('#tv-endereco').textContent = location.host + '/tv'; $('#tv-codigo').textContent = '······'; $('#tv-transmitir').hidden = true; diz(motivo); d.showModal(); d.scrollTop = 0;

@@ -222,9 +222,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Falta: usuário aprovar a voz no celular; testar a escuta em Android e iPhone; levar `Roteiro` para JavaScript; proteger `/api/falar` contra abuso antes de divulgar.
 
 ## Conversa completa sem servidor (24/12/2026)
-- No ar para teste: https://noel-teste-voz.vercel.app (ainda sem IA). `escuta.html` e `voz.html` são os testes separados. O site principal continua "Em breve".
+- No ar para teste: https://noelaovivo.vercel.app (ainda sem IA; projeto `noel-teste-voz` na Vercel). `escuta.html` e `voz.html` são os testes separados. O site principal continua "Em breve".
 - `noel3d/web/js/motor-local.js`: faz o papel do servidor dentro do navegador, com as mesmas mensagens do CONTRATO. Só liga com `data-local` na página, que `publicar/voz/preparar.py` coloca; a versão da festa não muda.
 - `publicar/voz/api/conversa.py`: usa os mesmos `cerebro.py`, `acoes.py` e `passeio.py` da festa. Não guarda nada: a memória da visita vai e volta com o navegador e acaba ao fechar a página. `api/musica.py`: busca no YouTube. `api/falar.py` agora manda também os movimentos da boca.
 - As 152 falas fixas já gravadas saem prontas, sem gastar processamento. Só frases com nome, presente ou cidade são criadas na hora.
 - Escuta do navegador testada pelo usuário no Chrome do computador: 3 de 3. O resto foi testado com escuta simulada: conversa, presente, música (tocar e parar por voz) e decolagem do trenó.
 - Falta: Android e iPhone reais; foto de presente sem modelo 3D (aqui cai no plano B); frase nova demora de 2 a 7 s; proteger `/api/falar` antes de divulgar; IA (depende da OpenAI).
+- Botão da TV no link: por enquanto só ensina a espelhar a tela do aparelho. A lista de TVs e o código dependem de um servidor que apresente os dois aparelhos. Na festa nada mudou.
