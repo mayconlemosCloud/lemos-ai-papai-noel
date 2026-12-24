@@ -22,6 +22,7 @@ export async function chamarMamae(palco) {
     if (d.dancando || !livre()) return false; d.dancando = true; reg('dupla', 'danca');
     try {
       palco.plano('dupla', DANCA + 5, false); m.olhe(noel.o.Head.getWorldPosition(new T.Vector3()), 1.2); oculos[0].por(); await espera(.5); oculos[1].por(); await espera(1.2);
+      noel.proxAto = noel.t + DANCA + 4; m.proxAto = m.t + DANCA + 4; // sem gesto solto no meio da dança
       noel.encena('Dance', DANCA); m.encena('Dance', DANCA); const fim = performance.now() + DANCA * 1000;
       while (performance.now() < fim && livre()) await espera(.2); // chegou presente ou voo: para na hora
       if (!livre()) { noel.avulso = m.avulso = null; }
