@@ -151,3 +151,6 @@ if (voltar || new URLSearchParams(location.search).has('auto')) { while (!docume
 setInterval(() => { if (!palco.magia.quer) $('#rotulo').classList.remove('on'); }, 300); // ele saiu de perto do objeto: a etiqueta sai junto
 for (const c of document.querySelectorAll('canvas:not(#fx)')) if (!c.closest('#espelho') && c.getContext('webgl2')?.isContextLost()) recarrega(); // caiu antes de dar para ouvir
 window.live = { corpo, menu, fundo, proxima, agir, atende, rosa, confete, coracoes };
+
+// a Mamãe Noel entra depois que o palco está no ar; se não der, ele segue sozinho
+espera(1).then(() => import('./dupla.js')).then(m => m.chamarMamae(palco)).then(d => { palco.dupla = d; }).catch(e => console.error('Mamãe Noel', e));

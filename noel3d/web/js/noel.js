@@ -68,7 +68,7 @@ const VERT = /* glsl */`
   float barr=gss(p.y-1.1,.2)*(1.-smoothstep(.2,.3,abs(p.x)));
   transformed+=normalize(vec3(p.x,.0,p.z+.001))*barr*uResp*.007; transformed.y+=smoothstep(1.05,1.3,p.y)*uResp*.004;
 }`;
-const FRAG_TOPO = /* glsl */`
+export const FRAG_TOPO = /* glsl */`
 uniform float uPiscaE,uPiscaD,uAperta,uJaw,uRound; uniform vec2 uOlhar; uniform vec4 uGorro,uLuvas; // cor e quanto dela aparece (0 = original)
 varying vec3 vBind; varying float vBoca; float gOlho=0.; float gBoca=0.;
 void olho(vec2 c,float lado,float pisca,inout vec3 cor){
