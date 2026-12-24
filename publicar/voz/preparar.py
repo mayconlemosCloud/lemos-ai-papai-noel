@@ -37,7 +37,7 @@ if pasta or os.environ.get("VERCEL"):                      # no computador só m
     shutil.copy(RAIZ / "voz/riso.wav", falas / "riso.wav"); shutil.copy(AQUI / "riso.json", falas / "riso.json")
     (falas / "espera.json").write_text(json.dumps([[t, gravadas[t].stem] for t in ("Deixa eu pensar...", "Olha, veja só...", "Boa! Um instantinho...") if t in gravadas], ensure_ascii=False), encoding="utf-8")
     h = (SITE / "index.html").read_text(encoding="utf-8")
-    for de, para in (("<html ", '<html data-servidor data-local ' + ('data-medir="G-N0EVR128WE" ' if os.environ.get("VERCEL_ENV") == "production" else "")), ("A imagem da câmera não sai deste aparelho.</p>", "A imagem da câmera não sai deste aparelho.<br>O texto da conversa pode ser enviado ao computador do dono do site e ao ChatGPT.</p>"), ('Entrar na oficina</button></div>', 'Entrar na oficina</button><a id="privacidade" href="/privacidade.html">Privacidade</a></div>')):
+    for de, para in (("<html ", '<html data-servidor data-local ' + ('data-medir="G-N0EVR128WE" ' if os.environ.get("VERCEL_ENV") == "production" else "")), (" A imagem da câmera não sai deste aparelho.</p>", "</p>"), ('Entrar na oficina</button></div>', 'Entrar na oficina</button><a id="privacidade" href="/privacidade.html">Privacidade</a></div>')):
         if h.count(de) != 1:
             raise SystemExit("index.html mudou: " + de)
         h = h.replace(de, para)
