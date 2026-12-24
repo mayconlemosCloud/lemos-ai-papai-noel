@@ -11,7 +11,7 @@ const MAPA = {
   presente: d => ['presente', { modelo: typeof d?.modelo === 'string' ? d.modelo : 'sem_modelo' }], // nome do nosso catálogo, não o pedido
   musica_tocando: () => ['musica'], gravacao_inicio: () => ['gravou'], na_tv: d => d && ['usou_tv'], tv_lista: () => ['abriu_lista_tv'], passeio_acabou: () => ['treno_completo'],
   acao_inicio: d => ({ passeio: ['treno'], foto: ['foto'], vestir: ['vestiu', { peca: d?.peca }], ir: ['lugar', { lugar: d?.lugar }] })[d?.nome],
-  roda_comecou: () => ['roda'], roda_fim: d => [d.completa ? 'roda_completa' : 'roda_saiu', { pessoas: d.pessoas }],
+  opcao_escolhida: d => ['opcao', { qual: d?.qual, como: d?.como }], roda_comecou: () => ['roda'], roda_fim: d => [d.completa ? 'roda_completa' : 'roda_saiu', { pessoas: d.pessoas }],
   tempos: d => ['tempo_resposta', { ms: Math.round(d?.ate_a_voz_ms || 0) }], voltou_ao_menu: () => ['voltou_ao_inicio', { falas, segundos: seg() }],
   camera_falhou: erro('camera'), escuta_falhou: erro('microfone'), escuta_travou: erro('escuta'), motor_local_falhou: erro('conversa'), fala_sem_audio: erro('voz'), musica_falhou: erro('musica'), passeio_falhou: erro('treno'), tv_falhou: erro('tv'), gravacao_falhou: erro('gravacao'), trilha_falhou: erro('trilha'), erro_javascript: erro('pagina'), erro_promessa: erro('pagina'),
 };

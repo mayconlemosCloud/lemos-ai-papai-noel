@@ -62,8 +62,8 @@ tamanho();
 const camera = { plano: 'aberto', ate: 0, pos: V(.3, 1.5, 7), olho: V(0, 1.1, 0), vp: V(), vo: V(), fov: 30, vf: 0, corte: true };
 function plano(n, seg = 5, corte = false) { camera.plano = n; camera.ate = t + seg; if (corte) camera.corte = true; }
 function alvoCamera() {
-  const p = noel.grupo.position, s = noel.sentado ? -.36 : 0, fora = p.x > 5; let n = camera.plano;
-  if (noel.andando) n = 'seguir'; else if (magia.g.visible && magia.quer) n = 'presente'; else if (t > camera.ate) { // troca de enquadramento conforme o momento
+  const p = noel.grupo.position, s = noel.sentado ? -.36 : 0, fora = p.x > 5; let n = camera.plano; const globos = document.body.classList.contains('opcoes');
+  if (noel.andando) n = 'seguir'; else if (globos) n = 'americano'; /* o Noel inteiro no meio, com os globos em volta */ else if (magia.g.visible && magia.quer) n = 'presente'; else if (t > camera.ate) { // troca de enquadramento conforme o momento
     const e = noel.estado; n = camera.plano = e === 'pensando' ? 'close' : e === 'ouvindo' ? (Math.random() < .6 ? 'medio' : 'close') : e === 'falando' ? ['medio', 'medio', 'close', 'americano'][Math.random() * 4 | 0] : ['aberto', 'medio', 'americano', 'aberto'][Math.random() * 4 | 0]; camera.ate = t + 5 + Math.random() * 6;
   }
   const L = { aberto: [V(.5, .25, 6.1), V(.15, -.42, 0), 31], americano: [V(.7, .05, 4.4), V(.1, -.25, 0), 29], medio: [V(-.35, .08, 3.15), V(0, .02, 0), 27], close: [V(.42, .10, 2.15), V(0, .17, 0), 25], seguir: [V(noel.rota.length && noel.rota.at(-1).p.x > p.x ? 1.3 : -1.1, .15, 5.0), V(0, -.35, 0), 32], presente: [V(.75, .1, 4.5), V(.62, -.42, .1), 30], renas: [V(1.0, .1, 5.2), V(.75, -.25, -.4), 32] }[n === 'aberto' && fora ? 'renas' : n];
@@ -74,7 +74,7 @@ function moveCamera(dt) {
   const a = alvoCamera(), c = camera; if (c.corte) { c.corte = false; c.pos.copy(a.p); c.olho.copy(a.o); c.fov = a.f; c.vp.set(0, 0, 0); c.vo.set(0, 0, 0); }
   const k = noel.andando ? 9 : 3.4, z = 2 * Math.sqrt(k); for (const [x, v, al] of [[c.pos, c.vp, a.p], [c.olho, c.vo, a.o]]) { const f = al.clone().sub(x).multiplyScalar(k).addScaledVector(v, -z); v.addScaledVector(f, dt); x.addScaledVector(v, dt); } c.vf += ((a.f - c.fov) * k - c.vf * z) * dt; c.fov += c.vf * dt;
   cam.position.copy(c.pos).add(V(ruido(t * .22, 20) * .05, ruido(t * .2, 21) * .03, 0)); cam.lookAt(c.olho.x + ruido(t * .25, 22) * .015, c.olho.y + ruido(t * .23, 23) * .012, c.olho.z);
-  cam.fov = c.fov; largura += ((document.body.dataset.espelho === 'grande' ? .40 : 0) - largura) * (1 - Math.exp(-3 * dt)); const [W, H] = tela(); if (largura > .002) W < H * .8 ? cam.setViewOffset(W, H, 0, -H * largura * .4, W, H) : cam.setViewOffset(W, H, W * largura * .5, 0, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix();
+  cam.fov = c.fov; const [W, H] = tela(), globos = document.body.classList.contains('opcoes'); largura += ((globos ? W < H * .8 ? -.42 : 0 : document.body.dataset.espelho === 'grande' ? .40 : 0) - largura) * (1 - Math.exp(-3 * dt)); /* celular em pé: o Noel sobe e os globos ficam embaixo */ if (Math.abs(largura) > .002) W < H * .8 ? cam.setViewOffset(W, H, 0, -H * largura * .4, W, H) : cam.setViewOffset(W, H, W * largura * .5, 0, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix();
   noel.alvo.copy(cam.position); if (document.body.dataset.espelho === 'grande') noel.alvo.x += 1.2;
 }
 function luzes(dt) { const p = noel.grupo.position, { foco, contra, ench } = amb.luzes; const f = 1 - Math.exp(-4 * dt); foco.target.position.lerp(V(p.x + .2, .9, p.z), f); foco.position.lerp(V(p.x - 2.6, 3.9 - (p.x < 5 ? .75 : 0), p.z + 4.3), f); contra.target.position.lerp(V(p.x, 1.3, p.z), f); contra.position.lerp(V(p.x + 2.1, 2.9, p.z - 1.7), f); ench.position.lerp(V(p.x + 1.9, 1.5, p.z + 2.6), f); }
