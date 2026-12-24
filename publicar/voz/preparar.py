@@ -13,7 +13,7 @@ shutil.copy(AQUI / "santa.npz", MODELO / "voices-v1.0.bin")          # só a voz
 # ---- regras da conversa: os mesmos arquivos da festa
 MOTOR = FUNCAO / "motor"
 MOTOR.mkdir(exist_ok=True); (FUNCAO / "web/js").mkdir(parents=True, exist_ok=True)
-for f in "cerebro.py acoes.py passeio.py codex.py registro.py musica.py cidades.json musicas.json".split():
+for f in "cerebro.py acoes.py passeio.py roda.py codex.py registro.py musica.py cidades.json musicas.json".split():
     shutil.copy(RAIZ / "noel3d/motor" / f, MOTOR / f)
 shutil.copy(RAIZ / "noel3d/web/js/catalogo.json", FUNCAO / "web/js/catalogo.json")
 gravadas = {json.loads(j.read_text(encoding="utf-8"))["texto"]: j for j in sorted((RAIZ / "noel3d/motor/cache").glob("*.json")) if j.with_suffix(".wav").exists()}

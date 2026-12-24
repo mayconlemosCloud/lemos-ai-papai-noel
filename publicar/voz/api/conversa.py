@@ -9,6 +9,7 @@ MOTOR = Path(__file__).resolve().parent.parent / "funcao/motor"
 sys.path.insert(0, str(MOTOR))
 import cerebro as cb
 from acoes import Cena, LUGARES, mandou_parar, plano
+import roda
 from passeio import ONDE, PERGUNTA, Viagem, quer_passear
 FIXAS = json.loads((MOTOR / "fixas.json").read_text(encoding="utf-8"))      # texto -> arquivo já gravado
 TETO = 60_000
@@ -37,10 +38,11 @@ class Visita:
         self.viagem.tentou, self.viagem.opcoes, self.viagem.pergunta = int(v.get("tentou", 0)), list(v.get("opcoes", [])), str(v.get("pergunta", ""))
         self.ultima = str(e.get("ultima", ""))[:500]
         self.abriu = bool(e.get("abriu"))
+        self.roda, self.chamou_roda = roda.Roda(e.get("roda")), bool(e.get("chamou_roda"))
 
     def estado(self):
         r = {k: sorted(v) if isinstance(v, set) else v for k, v in vars(self.roteiro).items() if k not in ("sorteio", "adiantar", "tem_foto", "porque")}
-        return {"roteiro": r, "sorteio": self.sorteio.restam, "cena": vars(self.cena), "viagem": vars(self.viagem), "ultima": self.ultima, "abriu": self.abriu}
+        return {"roteiro": r, "sorteio": self.sorteio.restam, "cena": vars(self.cena), "viagem": vars(self.viagem), "ultima": self.ultima, "abriu": self.abriu, "roda": self.roda.estado(), "chamou_roda": self.chamou_roda}
 
     # ---------------------------------------------------------- o que responder (mesma ordem de servidor.Motor)
     def atender(self, p):
@@ -52,6 +54,9 @@ class Visita:
             else:
                 t = self.sorteio("voltas", cb.VOLTAS)
             return [(t, "alegre", ["gesto:acenar"])], False
+        r = self.rodar(p, tipo, texto)
+        if r:
+            return r, False
         if tipo == "fala":
             if p.get("musica") and mandou_parar(texto):
                 return [("Pronto, desliguei a vitrola!", "alegre", ["musica:parar"])], False
@@ -63,6 +68,11 @@ class Visita:
         if tipo in ("fala", "silencio", "gesto"):
             self.roteiro.tocando = bool(p.get("musica"))
             falas, _, tchau = self.roteiro.responder({"evento": tipo, "texto": texto, "gesto": p.get("gesto")}, self.ultima)
+            convites = [c for l in cb.CONVITES.values() for c in l]
+            gente = (p.get("pessoas") or 0) >= 2
+            if not self.chamou_roda and not tchau and falas and falas[-1] in convites and (gente or len(self.roteiro.oferecidos) >= 3):
+                self.chamou_roda = True                  # uma vez por visita, no lugar de um convite comum
+                falas = [*falas[:-1], roda.VI_GENTE if gente else roda.CONVITE]
             return falas, tchau
         if tipo == "puxar":
             return [self.sorteio("silencio", cb.SILENCIO)], False
@@ -77,6 +87,31 @@ class Visita:
         if tipo == "sem_musica":
             return [("Essa a minha vitrola não achou! Quer pedir outra?", "surpreso", [])], False
         raise ValueError("pedido desconhecido")
+
+    def rodar(self, p, tipo, texto):
+        """A roda da família, quando está acontecendo ou quando pedem para começar."""
+        t = plano(texto)
+        if tipo == "recolher" or tipo == "fala" and re.search(cb.ROTEIRO[0][0], t):      # foram embora
+            self.roda = roda.Roda()
+            return None
+        if self.roda.fase:
+            que = str(p.get("que")) if tipo == "roda" else tipo
+            if que == "comecar" or que not in ("fala", "silencio", "puxar", "pular", "sair"):
+                return None
+            falas, acabou = self.roda.responder(que, texto, p.get("pessoas") is not None)
+            if acabou:
+                self.roteiro.assunto, self.roteiro.revelou = None, True
+                self.roteiro.feitos |= {"presente", "foto"} if self.roda.presentes else set()
+                falas = [*falas, self.roteiro.convite()]
+            return falas
+        ofereceu = tipo == "fala" and "roda da familia" in plano(self.ultima)
+        if ofereceu and cb._NAO.search(t) and len(t.split()) <= 4:
+            return [cb.AVULSAS[1], self.roteiro.convite()]
+        aceitou = ofereceu and cb._SIM.search(t) and not cb._NAO.search(t)
+        if tipo == "roda" and p.get("que") == "comecar" or aceitou or tipo == "fala" and roda.QUER.search(t) and not re.search(r"\bnao\b", t):
+            self.chamou_roda, self.viagem, self.roteiro.assunto = True, Viagem(), None
+            return self.roda.comecar(self.roteiro.nome)
+        return [("Tudo bem!", "carinhoso", []), self.roteiro.convite()] if tipo == "roda" else None
 
     def viajar(self, texto):
         try:
@@ -107,7 +142,8 @@ class Visita:
             for j, t in enumerate(partes):
                 saida.append({"texto": t, "emocao": emocao, "acoes": acoes if j == 0 else [], "som": som(t), **({"prepara": True} if ONDE.search(plano(t)) else {})})
                 self.ultima = t
-        return {"falas": saida, "tchau": tchau, "estado": self.estado()}
+        proxima = self.roda.proxima()                         # a voz de quem vem depois já vai sendo buscada
+        return {"falas": saida, "tchau": tchau, "estado": self.estado(), "adianta": [som(x) for x in re.split(r"(?<=[!?])\s+", proxima, maxsplit=1)] if proxima else []}
 
 
 def som(t):

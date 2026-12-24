@@ -235,3 +235,8 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - `noel3d/web/js/medir.js` traduz os eventos de `reg()` por uma lista permitida. Nunca mandar fala, nome, cidade dita nem texto de busca. Indicadores do Google e coleta automática extra: desligados. Aviso em `/privacidade.html`.
 - Para saber de onde veio a visita, divulgar com `?utm_source=whatsapp` (ou instagram, tiktok) no fim do link.
 - `noel3d/web/js/trilha.js`: cinco músicas de Kevin MacLeod (CC BY 4.0, crédito obrigatório na tela), copiadas da live. Só no link. Baixa quando ele fala e some enquanto toca vídeo do YouTube.
+
+## Roda da família (24/12/2026, só no link)
+- `noel3d/motor/roda.py` (regras) + `noel3d/web/js/roda.js` (painel). Junta os nomes, chama um por um, mostra o presente de cada um e termina com a foto. Começa pelo botão, pela voz ("roda da família") ou por convite dele, quando a câmera vê duas pessoas ou mais.
+- Não reconhece vozes: a próxima fala vale para quem foi chamado. Os nomes ficam só na página; ao Google Analytics vai apenas a quantidade de pessoas.
+- Pedido de "Entrar com ChatGPT" para o site enviado à OpenAI em 24/12/2026, com o ok do dono. Aguardando contato por e-mail.

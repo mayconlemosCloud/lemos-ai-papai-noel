@@ -209,6 +209,7 @@ function receber(m) {
   if (m.tipo === 'estado') { estado(m.valor); if (m.texto) aviso(m.texto); } else if (m.tipo === 'ouvido') { const o = $('#ouvido'); o.textContent = '“' + m.texto + '”'; o.classList.add('on'); clearTimeout(receber.o); receber.o = setTimeout(() => o.classList.remove('on'), 6000); }
   else if (m.tipo === 'rtc') { paraTV?.receber(m)?.catch(e => reg('tv_falhou', e)); }
   else if (m.tipo === 'atencao') vitrola.atencao();
+  else if (m.tipo === 'calar') calar(); // apertou um botão no meio da fala dele
   else if (m.tipo === 'passeio_prepara') prepararVoo().catch(e => reg('passeio_falhou', e));
   else if (m.tipo === 'fala') { m.chegou = performance.now(); m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
 }
