@@ -10,6 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Microfone } from './microfone.js';
 import { ParaTV, botaoTv } from './tv.js';
 import { ligacao } from './motor.js';
+import { MotorLocal, Escuta } from './motor-local.js';
 import { Entrada } from './entrada.js';
 import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
@@ -191,11 +192,12 @@ function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 
 
 // ---------- motor ----------
 const LONGE = 'servidor' in document.documentElement.dataset; // modo servidor: a pessoa acessa de outro aparelho
-let somTV; const paraTV = LONGE ? new ParaTV({ canvas: r.domElement, tipo: par.get('video'), som: () => (somTV ||= ctx.createMediaStreamDestination()).stream.getAudioTracks()[0], sinal: m => enviar({ tipo: 'rtc', ...m }), chegou: m => vitrola.daTV(m), mudou: l => {
+const LOCAL = 'local' in document.documentElement.dataset; // site sem servidor de conversa: o motor roda no próprio navegador
+let somTV; const paraTV = LONGE && !LOCAL ? new ParaTV({ canvas: r.domElement, tipo: par.get('video'), som: () => (somTV ||= ctx.createMediaStreamDestination()).stream.getAudioTracks()[0], sinal: m => enviar({ tipo: 'rtc', ...m }), chegou: m => vitrola.daTV(m), mudou: l => {
   const tocava = vitrola.ativa; if (tocava) vitrola.parar(); naTv = l; reg('na_tv', l); document.body.classList.toggle('na-tv', l); if (l) $('#d-tv').close(); vitrola.longe = l ? m => paraTV.diz(m) : null;
   saida.disconnect(l ? ctx.destination : somTV); saida.connect(l ? somTV : ctx.destination); mudaNivel(nivel); // a voz sai em um lugar só; a nitidez começa no que o aparelho já aguenta e sobe sozinha
 } }) : null; if (paraTV) setInterval(async () => { if (naTv) reg('tv_envio', await paraTV.medida().catch(() => null)); }, 5000);
-const microfone = LONGE ? new Microfone(b => { if (iniciado && !pausado && ws?.readyState === 1 && ws.bufferedAmount < 65536) ws.send(b); }, m => enviar(m)) : null;
+const microfone = LOCAL ? new Escuta() : LONGE ? new Microfone(b => { if (iniciado && !pausado && ws?.readyState === 1 && ws.bufferedAmount < 65536) ws.send(b); }, m => enviar(m)) : null;
 let ws; function enviar(m) { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }
 ligarRegistro(enviar);
 function receber(m) {
@@ -206,7 +208,7 @@ function receber(m) {
   else if (m.tipo === 'passeio_prepara') prepararVoo().catch(e => reg('passeio_falhou', e));
   else if (m.tipo === 'fala') { m.chegou = performance.now(); m.buf = m.audio ? fetch(m.audio).then(x => { if (!x.ok) throw new Error('áudio ' + x.status); return x.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)) : espera(m.dur || 2).then(() => null); m.buf.catch(() => { }); fila.push(m); tocaFila(); } else if (m.tipo === 'nivel') document.body.style.setProperty('--nivel', m.valor);
 }
-async function ligar() { if (par.has('solo') || 'breve' in document.documentElement.dataset) return; try { ws = new WebSocket(await ligacao()); } catch (e) { reg('motor_longe', e); aviso('O Papai Noel já vem. Estou chamando de novo.'); return void setTimeout(ligar, 4000); } ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (microfone?.ok || microfone?.erro) microfone.contar(); if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); if (e.code === 4401) return location.reload(); if (e.code === 4409) return aviso('O Papai Noel foi aberto em outra aba.'); if (e.code === 4503) aviso('A oficina está cheia agora. Já já abre uma vaga.'); setTimeout(ligar, e.code === 4503 ? 8000 : 1500); }; }
+async function ligar() { if (par.has('solo') || 'breve' in document.documentElement.dataset) return; try { ws = LOCAL ? new MotorLocal(microfone) : new WebSocket(await ligacao()); } catch (e) { reg('motor_longe', e); aviso('O Papai Noel já vem. Estou chamando de novo.'); return void setTimeout(ligar, 4000); } ws.onmessage = e => receber(JSON.parse(e.data)); ws.onopen = () => { if (microfone?.ok || microfone?.erro) microfone.contar(); if (iniciado && saidaAtual) enviar({ tipo: 'iniciar' }); }; ws.onclose = e => { reg('motor_desconectou', { codigo: e.code }); if (e.code === 4401) return location.reload(); if (e.code === 4409) return aviso('O Papai Noel foi aberto em outra aba.'); if (e.code === 4503) aviso('A oficina está cheia agora. Já já abre uma vaga.'); setTimeout(ligar, e.code === 4503 ? 8000 : 1500); }; }
 let iniciado = false; async function iniciar() { if (iniciado) return; iniciado = true; reg('entrou_na_oficina'); if (!par.has('janela') && !par.has('solo') && innerHeight < screen.height - 2) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(e => reg('sem_tela_cheia', e)); document.body.classList.add('ativo'); ctx.resume(); plano('medio', 6); acordado(); if (microfone && !await microfone.ligar()) aviso(microfone.erro + '. Sem ele o Papai Noel não ouve você.'); await escolherSaida(); enviar({ tipo: 'iniciar' }); if (!par.has('semcamera')) prepararEspelho(); }
 async function acordado() { try { if (LONGE && !document.hidden) await navigator.wakeLock?.request('screen'); } catch { /* o celular pode apagar a tela sozinho */ } } document.addEventListener('visibilitychange', () => { if (iniciado) acordado(); });
 let pausado = false; function pausar(sim) { // responde na hora, sem esperar o motor
@@ -223,14 +225,14 @@ let saindo = false; async function voltarAoMenu() { // salva o que estiver grava
   } finally { saindo = false; }
 }
 $('#menu').onclick = e => { e.currentTarget.blur(); voltarAoMenu(); };
-const entrada = new Entrada(iniciar, microfone), dispensaCam = () => { if (!iniciado && !entrada.aberta && camPerm) { camPerm = false; espelho.desligar(); delete document.body.dataset.espelho; } }, chegar = () => { if (iniciado || entrada.aberta) return; par.has('solo') || par.has('direto') ? iniciar() : entrada.abrir(); };
+const entrada = new Entrada(iniciar, microfone), dispensaCam = () => { if (!iniciado && !entrada.aberta && camPerm) { camPerm = false; espelho.desligar(); delete document.body.dataset.espelho; } }, chegar = () => { if (iniciado || entrada.aberta) return; LOCAL || par.has('solo') || par.has('direto') ? iniciar() : entrada.abrir(); };
 // botões sempre inteiros: sobe o que a barra do navegador ou do celular estiver cobrindo embaixo
 { const v = window.visualViewport, mede = () => { if (!v) return; const falta = v.scale < 1.02 ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0; document.documentElement.style.setProperty('--sobra', Math.min(160, falta) + 'px'); };
   let espera_ = 0; const muda = () => { mede(); clearTimeout(espera_); espera_ = setTimeout(() => { const q = k => { const b = $(k)?.getBoundingClientRect(); return b?.width ? [b.left, b.top, b.right, b.bottom].map(Math.round) : null; }; reg('enquadre', { janela: [innerWidth, innerHeight], visivel: v && [v.width, v.height, v.offsetLeft, v.offsetTop, v.scale].map(x => +x.toFixed(2)), monitor: [screen.width, screen.height], cheia: !!document.fullscreenElement, gravar: q('#gravar'), menu: q('#menu'), tv: q('#tv') }); }, 900); };
   v?.addEventListener('resize', muda); v?.addEventListener('scroll', mede); addEventListener('fullscreenchange', muda); new MutationObserver(() => { if (document.body.classList.contains('ativo') !== muda.on) { muda.on = !muda.on; muda(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); muda(); }
 // a webcam liga já na janela de entrada, para não pesar na hora de conversar; quem desiste de entrar fica com ela desligada
 entrada.aoAbrir = () => { if (!par.has('semcamera')) prepararEspelho().then(dispensaCam); }; entrada.aoFechar = () => setTimeout(dispensaCam);
-$('#comecar').onclick = chegar; if (LONGE) botaoTv(); $('#na-tv-parar').onclick = () => vitrola.parar();
+$('#comecar').onclick = chegar; if (LONGE && !LOCAL) botaoTv(); $('#na-tv-parar').onclick = () => vitrola.parar();
 addEventListener('keydown', e => { if (entrada.aberta) return; if (e.key === 'Enter' && !iniciado) chegar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && !e.repeat) pausar(!pausado); else if (e.key.toLowerCase() === 'r') voltarAoMenu(); else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'm') voltarAoMenu(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
 document.querySelectorAll('[data-tecla]').forEach(b => b.onclick = () => dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.tecla })));

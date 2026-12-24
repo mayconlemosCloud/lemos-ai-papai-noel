@@ -1,5 +1,5 @@
-"""Voz do Noel na Vercel: /api/falar?t=texto devolve o som (WAV). Mesma voz e mesmo código do motor (noel3d/motor/voz.py)."""
-import sys, time
+"""Voz do Noel na Vercel: /api/falar?t=texto devolve o som (WAV) e, no cabeçalho x-boca, os movimentos da boca. Mesma voz e mesmo código do motor (noel3d/motor/voz.py)."""
+import json, sys, time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -18,12 +18,12 @@ class handler(BaseHTTPRequestHandler):
             return self.responder(400, "text/plain; charset=utf-8", f"Escreva de 1 a {MAXIMO} letras.".encode())
         acordou = NOEL._k is None
         a = time.perf_counter(); NOEL.carregar()
-        b = time.perf_counter(); som, sr, _ = NOEL.sintetizar(texto)
+        b = time.perf_counter(); som, sr, boca = NOEL.sintetizar(texto)
         c = time.perf_counter()
         # frase igual não gasta processamento de novo: a Vercel guarda a resposta
         self.responder(200, "audio/wav", voz.para_wav(som, sr), {
             "cache-control": "public, max-age=0, s-maxage=2592000",
-            "x-ligar": f"{b - a:.2f}" if acordou else "0", "x-falar": f"{c - b:.2f}", "x-duracao": f"{len(som) / sr:.2f}"})
+            "x-boca": json.dumps(boca, separators=(",", ":")), "x-ligar": f"{b - a:.2f}" if acordou else "0", "x-falar": f"{c - b:.2f}", "x-duracao": f"{len(som) / sr:.2f}"})
 
     def responder(self, codigo, tipo, corpo, mais={}):
         self.send_response(codigo)

@@ -1,5 +1,5 @@
 """Roda na Vercel antes de publicar: traz o modelo da voz (baixado do projeto kokoro-onnx, conferido) e o código de voz do motor."""
-import hashlib, shutil, sys, urllib.request
+import hashlib, json, os, shutil, sys, urllib.request
 from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent.parent
@@ -9,6 +9,40 @@ CERTO = "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5"
 FUNCAO.mkdir(exist_ok=True); MODELO.mkdir(exist_ok=True)
 shutil.copy(RAIZ / "noel3d/motor/voz.py", FUNCAO / "voz.py")
 shutil.copy(AQUI / "santa.npz", MODELO / "voices-v1.0.bin")          # só a voz pm_santa, tirada do arquivo original
+
+# ---- regras da conversa: os mesmos arquivos da festa
+MOTOR = FUNCAO / "motor"
+MOTOR.mkdir(exist_ok=True); (FUNCAO / "web/js").mkdir(parents=True, exist_ok=True)
+for f in "cerebro.py acoes.py passeio.py codex.py registro.py musica.py cidades.json musicas.json".split():
+    shutil.copy(RAIZ / "noel3d/motor" / f, MOTOR / f)
+shutil.copy(RAIZ / "noel3d/web/js/catalogo.json", FUNCAO / "web/js/catalogo.json")
+gravadas = {json.loads(j.read_text(encoding="utf-8"))["texto"]: j for j in sorted((RAIZ / "noel3d/motor/cache").glob("*.json")) if j.with_suffix(".wav").exists()}
+(MOTOR / "fixas.json").write_text(json.dumps({t: j.stem for t, j in gravadas.items()}, ensure_ascii=False), encoding="utf-8")
+
+# ---- a página: o mesmo palco da festa, com o motor dentro do navegador
+SITE = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else AQUI / "public"
+if len(sys.argv) > 1 or os.environ.get("VERCEL"):                      # no computador só monta numa pasta que você disser
+    if SITE != AQUI / "public":
+        shutil.copytree(AQUI / "public", SITE, dirs_exist_ok=True)
+    shutil.copytree(RAIZ / "noel3d/web", SITE, dirs_exist_ok=True)
+    for f in ("tela.html", "tv.html"):
+        (SITE / f).unlink(missing_ok=True)
+    falas = SITE / "falas"; falas.mkdir(exist_ok=True)
+    for j in gravadas.values():
+        shutil.copy(j, falas); shutil.copy(j.with_suffix(".wav"), falas)
+    shutil.copy(RAIZ / "voz/riso.wav", falas / "riso.wav"); shutil.copy(AQUI / "riso.json", falas / "riso.json")
+    (falas / "espera.json").write_text(json.dumps([[t, gravadas[t].stem] for t in ("Deixa eu pensar...", "Olha, veja só...", "Boa! Um instantinho...") if t in gravadas], ensure_ascii=False), encoding="utf-8")
+    h = (SITE / "index.html").read_text(encoding="utf-8")
+    for de, para in (("<html ", '<html data-servidor data-local '), ("A imagem da câmera não sai deste aparelho.</p>", "A imagem da câmera não sai deste aparelho.<br>Versão de teste, ainda sem a IA.</p>"), ("</head>", "<style>#tv{display:none!important}</style></head>")):
+        if h.count(de) != 1:
+            raise SystemExit("index.html mudou: " + de)
+        h = h.replace(de, para)
+    (SITE / "index.html").write_text(h, encoding="utf-8")
+    print("página pronta:", SITE)
+if "--sem-voz" in sys.argv:
+    raise SystemExit
+
+# ---- modelo da voz
 original = MODELO / "kokoro-v1.0.onnx"
 local = RAIZ / "voz/kokoro-v1.0.onnx"
 if local.exists():

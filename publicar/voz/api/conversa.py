@@ -1,0 +1,133 @@
+"""As regras da conversa do Noel na Vercel, com o mesmo código da festa (cerebro.py, acoes.py, passeio.py). Ainda sem IA.
+Nada fica guardado aqui: a memória da visita vai e volta com o navegador da pessoa.
+POST {"pedido": {"tipo", ...}, "estado"} -> {"falas": [{"texto", "emocao", "acoes", "som"}], "estado", "tchau"}"""
+import json, re, sys
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+from urllib.parse import quote
+MOTOR = Path(__file__).resolve().parent.parent / "funcao/motor"
+sys.path.insert(0, str(MOTOR))
+import cerebro as cb
+from acoes import Cena, LUGARES, mandou_parar, plano
+from passeio import ONDE, PERGUNTA, Viagem, quer_passear
+FIXAS = json.loads((MOTOR / "fixas.json").read_text(encoding="utf-8"))      # texto -> arquivo já gravado
+TETO = 60_000
+
+
+class Visita:
+    def __init__(self, e):
+        self.sorteio, self.cena, self.viagem = cb.Sorteio(), Cena(), Viagem()
+        self.roteiro = cb.Roteiro(self.sorteio)
+        r = e.get("roteiro") or {}
+        for k, padrao in vars(self.roteiro).items():
+            if k in ("sorteio", "adiantar", "tem_foto") or k not in r:
+                continue
+            v = r[k]
+            if isinstance(padrao, set):
+                setattr(self.roteiro, k, {str(x) for x in v})
+            elif k == "assunto":
+                self.roteiro.assunto = v and {"tipo": str(v["tipo"]), "faltam": [str(x) for x in v["faltam"]], "trocas": int(v["trocas"]), "duendes": bool(v["duendes"]), "mais": bool(v["mais"])}
+            elif isinstance(v, type(padrao)):
+                setattr(self.roteiro, k, v)
+        self.sorteio.restam = {str(k): [int(x) for x in v] for k, v in (e.get("sorteio") or {}).items()}
+        c = e.get("cena") or {}
+        self.cena.lugar = c["lugar"] if c.get("lugar") in LUGARES else "poltrona"
+        self.cena.espelho, self.cena.neve = bool(c.get("espelho")), bool(c.get("neve"))
+        v = e.get("viagem") or {}
+        self.viagem.tentou, self.viagem.opcoes, self.viagem.pergunta = int(v.get("tentou", 0)), list(v.get("opcoes", [])), str(v.get("pergunta", ""))
+        self.ultima = str(e.get("ultima", ""))[:500]
+        self.abriu = bool(e.get("abriu"))
+
+    def estado(self):
+        r = {k: sorted(v) if isinstance(v, set) else v for k, v in vars(self.roteiro).items() if k not in ("sorteio", "adiantar", "tem_foto", "porque")}
+        return {"roteiro": r, "sorteio": self.sorteio.restam, "cena": vars(self.cena), "viagem": vars(self.viagem), "ultima": self.ultima, "abriu": self.abriu}
+
+    # ---------------------------------------------------------- o que responder (mesma ordem de servidor.Motor)
+    def atender(self, p):
+        tipo, texto = p.get("tipo"), str(p.get("texto") or "")[:450]
+        if tipo == "abrir":
+            nova, self.abriu = not self.abriu, True
+            if nova:
+                t = cb.ABERTURAS[0]                          # a já aprovada pela família
+            else:
+                t = self.sorteio("voltas", cb.VOLTAS)
+            return [(t, "alegre", ["gesto:acenar"])], False
+        if tipo == "fala":
+            if p.get("musica") and mandou_parar(texto):
+                return [("Pronto, desliguei a vitrola!", "alegre", ["musica:parar"])], False
+            if self.viagem.espera(self.ultima) and (r := self.viajar(texto)):
+                return r, False
+            if quer_passear(texto, self.ultima):
+                self.viagem = Viagem()
+                return [(PERGUNTA, "curioso", [])], False
+        if tipo in ("fala", "silencio", "gesto"):
+            self.roteiro.tocando = bool(p.get("musica"))
+            falas, _, tchau = self.roteiro.responder({"evento": tipo, "texto": texto, "gesto": p.get("gesto")}, self.ultima)
+            return falas, tchau
+        if tipo == "puxar":
+            return [self.sorteio("silencio", cb.SILENCIO)], False
+        if tipo == "recolher":
+            return [(self.sorteio("recolher", cb.RECOLHER), "carinhoso", ["espelho:off", "ir:poltrona"])], False
+        if tipo == "repetir":
+            return [(self.sorteio("repetir", cb.REPETIR), "curioso", [])], False
+        if tipo == "voo_falhou":
+            return [("Ih, as renas ficaram com preguiça! Outra hora a gente voa.", "riso", []), self.roteiro.convite()], False
+        if tipo == "voltou":
+            return [("Pronto, voltamos para o Polo Norte! O que você achou de voar comigo?", "alegre", [])], False
+        if tipo == "sem_musica":
+            return [("Essa a minha vitrola não achou! Quer pedir outra?", "surpreso", [])], False
+        raise ValueError("pedido desconhecido")
+
+    def viajar(self, texto):
+        try:
+            que, x = self.viagem.ouvir(texto[:200])
+        except Exception as e:
+            print("[passeio]", repr(e)[:200], flush=True)
+            que, x = "desistir", "Ih, uma nuvem tampou o meu mapa! Daqui a pouco a gente tenta de novo."
+        if que == "perguntar":
+            return [(x, "curioso", [])]
+        self.viagem = Viagem()
+        if que == "outro":
+            return None
+        self.roteiro.feitos.add("passeio")
+        self.roteiro.assunto = None
+        if que == "desistir":
+            return [(x, "carinhoso", []), self.roteiro.convite()]
+        fim = f"Chegamos! Olha {x['nome']} lá embaixo! É aqui que você mora. Agora eu já sei o caminho!"
+        voo = {"nome": "passeio", "lugar": x["nome"], "regiao": x["regiao"], "lat": x["lat"], "lon": x["lon"], "osm": bool(x.get("osm")), "chegada": {"t": fim, "som": som(fim)}}
+        return [(f"{x['nome']}! Deixa eu ver aqui na minha agenda... Achei! Dá tempo de um passeio antes da noite de Natal!", "alegre", [voo])]
+
+    def responder(self, p):
+        falas, tchau = self.atender(p)
+        saida = []
+        for texto, emocao, brutas in falas:
+            acoes = self.cena.filtrar(brutas)
+            m = None if texto in FIXAS else re.search(r"[.!?…]+\s+", texto)      # a primeira frase sai antes, como na festa
+            partes = [texto[:m.end()].strip(), texto[m.end():].strip()] if m and m.end() >= 6 else [texto]
+            for j, t in enumerate(partes):
+                saida.append({"texto": t, "emocao": emocao, "acoes": acoes if j == 0 else [], "som": som(t), **({"prepara": True} if ONDE.search(plano(t)) else {})})
+                self.ultima = t
+        return {"falas": saida, "tchau": tchau, "estado": self.estado()}
+
+
+def som(t):
+    return f"/falas/{FIXAS[t]}.wav" if t in FIXAS else "/api/falar?t=" + quote(t[:220])
+
+
+class handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        try:
+            n = int(self.headers.get("content-length") or 0)
+            if not 0 < n <= TETO:
+                raise ValueError("tamanho")
+            d = json.loads(self.rfile.read(n))
+            codigo, r = 200, Visita(d.get("estado") or {}).responder(d["pedido"])
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            print("[conversa] recusou", repr(e)[:200], flush=True)
+            codigo, r = 400, {"erro": "pedido inválido"}
+        corpo = json.dumps(r, ensure_ascii=False).encode()
+        self.send_response(codigo)
+        for k, v in (("content-type", "application/json; charset=utf-8"), ("content-length", str(len(corpo))), ("cache-control", "no-store")):
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(corpo)

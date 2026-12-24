@@ -3,8 +3,47 @@
   "framework": null,
   "installCommand": "echo as bibliotecas entram na montagem",
   "buildCommand": "python3 preparar.py",
-  "build": { "env": { "VERCEL_SUPPORT_LARGE_FUNCTIONS": "1" } },
-  "regions": ["gru1"],
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../../noel3d/motor/voz.py",
-  "functions": { "api/falar.py": { "maxDuration": 60, "includeFiles": "{funcao,modelo}/**", "excludeFiles": "{.venv/**,public/**,santa.npz,preparar.py}" } }
+  "build": {
+    "env": {
+      "VERCEL_SUPPORT_LARGE_FUNCTIONS": "1"
+    }
+  },
+  "regions": [
+    "gru1"
+  ],
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../../noel3d",
+  "functions": {
+    "api/falar.py": {
+      "maxDuration": 60,
+      "includeFiles": "{funcao,modelo}/**",
+      "excludeFiles": "{.venv/**,public/**,santa.npz,preparar.py}"
+    },
+    "api/conversa.py": {
+      "maxDuration": 30,
+      "includeFiles": "funcao/**",
+      "excludeFiles": "{.venv/**,public/**,modelo/**,santa.npz,preparar.py}"
+    },
+    "api/musica.py": {
+      "maxDuration": 30,
+      "includeFiles": "funcao/**",
+      "excludeFiles": "{.venv/**,public/**,modelo/**,santa.npz,preparar.py}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/musica",
+      "destination": "/api/musica"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(assets|vendor|falas)/(.*)",
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    }
+  ]
 }
