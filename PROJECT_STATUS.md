@@ -228,4 +228,4 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - As 152 falas fixas já gravadas saem prontas, sem gastar processamento. Só frases com nome, presente ou cidade são criadas na hora.
 - Escuta do navegador testada pelo usuário no Chrome do computador: 3 de 3. O resto foi testado com escuta simulada: conversa, presente, música (tocar e parar por voz) e decolagem do trenó.
 - Falta: Android e iPhone reais; foto de presente sem modelo 3D (aqui cai no plano B); frase nova demora de 2 a 7 s; proteger `/api/falar` antes de divulgar; IA (depende da OpenAI).
-- Botão da TV no link: por enquanto só ensina a espelhar a tela do aparelho. A lista de TVs e o código dependem de um servidor que apresente os dois aparelhos. Na festa nada mudou.
+- Botão da TV no link: abre a lista de TVs (Google Cast, como na festa) e a pessoa escolhe, sem código. `apresenta.js` usa o PeerJS (serviço público e grátis) só para apresentar a TV ao aparelho; imagem e voz vão direto de um ao outro. iPhone não tem a lista: mostra como espelhar. Testado com TV simulada no mesmo computador; falta uma TV real.

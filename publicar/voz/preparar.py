@@ -25,8 +25,11 @@ if len(sys.argv) > 1 or os.environ.get("VERCEL"):                      # no comp
     if SITE != AQUI / "public":
         shutil.copytree(AQUI / "public", SITE, dirs_exist_ok=True)
     shutil.copytree(RAIZ / "noel3d/web", SITE, dirs_exist_ok=True)
-    for f in ("tela.html", "tv.html"):
-        (SITE / f).unlink(missing_ok=True)
+    (SITE / "tv.html").unlink(missing_ok=True)                         # aqui não há código para digitar: a TV é escolhida na lista
+    t = (SITE / "tela.html").read_text(encoding="utf-8")
+    if t.count("data-servidor") != 1:
+        raise SystemExit("tela.html mudou")
+    (SITE / "tela.html").write_text(t.replace("data-servidor", "data-servidor data-local"), encoding="utf-8")
     falas = SITE / "falas"; falas.mkdir(exist_ok=True)
     for j in gravadas.values():
         shutil.copy(j, falas); shutil.copy(j.with_suffix(".wav"), falas)

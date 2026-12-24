@@ -2,6 +2,7 @@
 import { reg, ligarRegistro } from './registro.js';
 import { Vitrola } from './musica.js';
 import { ligacao } from './motor.js';
+import { LigacaoTV } from './apresenta.js';
 const $ = s => document.querySelector(s), eu = Math.random().toString(36).slice(2), LISTA = !!navigator.presentation?.receiver, CAST = location.hash === '#cast', video = $('#video');
 let ws, pc = null, canal = null, ligada = false, relogio;
 const enviar = m => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; }, sinal = m => enviar({ tipo: 'rtc', tv: eu, ...m });
@@ -28,8 +29,8 @@ async function receber(m) {
   else if (m.saiu) { vitrola.parar(true); pedir(); }
 }
 async function conectar() {
-  try { ws = new WebSocket(await ligacao(true)); } catch { return void setTimeout(conectar, 4000); } ws.onmessage = e => { const m = JSON.parse(e.data); if (m.tipo === 'rtc') receber(m).catch(x => reg('tv_falhou', x)); };
-  ws.onopen = () => { if (ligada) { enviar({ tipo: 'tv_pronta', tv: eu }); pedir(); } }; ws.onclose = e => { if (e.code === 4401) return location.reload(); setTimeout(conectar, 1500); };
+  try { ws = 'local' in document.documentElement.dataset ? new LigacaoTV(eu) : new WebSocket(await ligacao(true)); } catch { return void setTimeout(conectar, 4000); } ws.onmessage = e => { const m = JSON.parse(e.data); if (m.tipo === 'rtc') receber(m).catch(x => reg('tv_falhou', x)); };
+  ws.onopen = () => { if (ligada) { enviar({ tipo: 'tv_pronta', tv: eu }); pedir(); } }; ws.onclose = e => { if (e.code === 4401) return location.reload(); if (e.code === 4404) { return diz('A ligação venceu. Toque de novo no botão da TV, no aparelho.'); } setTimeout(conectar, 1500); };
 }
 function ligar() { if (ligada) return; ligada = true; $('#ligar').hidden = true; reg('tv_ligou', { lista: LISTA, tela: [innerWidth, innerHeight], navegador: navigator.userAgent }); if (enviar({ tipo: 'tv_pronta', tv: eu })) pedir(); }
 $('#ligar').onclick = ligar; $('#ligar').focus(); conectar(); if (LISTA || CAST) ligar();

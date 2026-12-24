@@ -11,6 +11,7 @@ import { Microfone } from './microfone.js';
 import { ParaTV, botaoTv } from './tv.js';
 import { ligacao } from './motor.js';
 import { MotorLocal, Escuta } from './motor-local.js';
+import { Recepcao } from './apresenta.js';
 import { Entrada } from './entrada.js';
 import { Vitrola } from './musica.js';
 import { Gravador } from './gravador.js';
@@ -193,7 +194,8 @@ function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 
 // ---------- motor ----------
 const LONGE = 'servidor' in document.documentElement.dataset; // modo servidor: a pessoa acessa de outro aparelho
 const LOCAL = 'local' in document.documentElement.dataset; // site sem servidor de conversa: o motor roda no próprio navegador
-let somTV; const paraTV = LONGE && !LOCAL ? new ParaTV({ canvas: r.domElement, tipo: par.get('video'), som: () => (somTV ||= ctx.createMediaStreamDestination()).stream.getAudioTracks()[0], sinal: m => enviar({ tipo: 'rtc', ...m }), chegou: m => vitrola.daTV(m), mudou: l => {
+const recepcao = LOCAL ? new Recepcao(m => paraTV.receber(m)?.catch(e => reg('tv_falhou', e))) : null;
+let somTV; const paraTV = LONGE ? new ParaTV({ canvas: r.domElement, tipo: par.get('video'), som: () => (somTV ||= ctx.createMediaStreamDestination()).stream.getAudioTracks()[0], sinal: m => recepcao ? recepcao.manda(m) : enviar({ tipo: 'rtc', ...m }), chegou: m => vitrola.daTV(m), mudou: l => {
   const tocava = vitrola.ativa; if (tocava) vitrola.parar(); naTv = l; reg('na_tv', l); document.body.classList.toggle('na-tv', l); if (l) $('#d-tv').close(); vitrola.longe = l ? m => paraTV.diz(m) : null;
   saida.disconnect(l ? ctx.destination : somTV); saida.connect(l ? somTV : ctx.destination); mudaNivel(nivel); // a voz sai em um lugar só; a nitidez começa no que o aparelho já aguenta e sobe sozinha
 } }) : null; if (paraTV) setInterval(async () => { if (naTv) reg('tv_envio', await paraTV.medida().catch(() => null)); }, 5000);
@@ -232,7 +234,7 @@ const entrada = new Entrada(iniciar, microfone), dispensaCam = () => { if (!inic
   v?.addEventListener('resize', muda); v?.addEventListener('scroll', mede); addEventListener('fullscreenchange', muda); new MutationObserver(() => { if (document.body.classList.contains('ativo') !== muda.on) { muda.on = !muda.on; muda(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); muda(); }
 // a webcam liga já na janela de entrada, para não pesar na hora de conversar; quem desiste de entrar fica com ela desligada
 entrada.aoAbrir = () => { if (!par.has('semcamera')) prepararEspelho().then(dispensaCam); }; entrada.aoFechar = () => setTimeout(dispensaCam);
-$('#comecar').onclick = chegar; if (LONGE) botaoTv(LOCAL); $('#na-tv-parar').onclick = () => vitrola.parar();
+$('#comecar').onclick = chegar; if (LONGE) botaoTv(recepcao && (() => recepcao.codigo())); $('#na-tv-parar').onclick = () => vitrola.parar();
 addEventListener('keydown', e => { if (entrada.aberta) return; if (e.key === 'Enter' && !iniciado) chegar(); else if (e.key === 'F11') return; else if (e.key.toLowerCase() === 'p' && !e.repeat) pausar(!pausado); else if (e.key.toLowerCase() === 'r') voltarAoMenu(); else if (e.key.toLowerCase() === 'g' && !e.repeat) gravar(); else if (e.key.toLowerCase() === 'm') voltarAoMenu(); else if (e.key.toLowerCase() === 'e') modoEspelho(document.body.dataset.espelho !== 'grande'); });
 let mouse; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouse); mouse = setTimeout(() => document.body.classList.remove('mouse'), 2500); });
 document.querySelectorAll('[data-tecla]').forEach(b => b.onclick = () => dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.tecla })));
