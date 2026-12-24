@@ -134,6 +134,22 @@ async def _vai():
         m.receber({"tipo": "comentario", "uid": u, "apelido": "Ana", "texto": t})
     return [v["lugar"]["nome"] for v in m.viajantes.lista], [c["texto"] for c in m.fila.itens.values()]
 r = asyncio.run(_vai()); ve("um voo por pessoa, dois na espera, o resto vira conversa", r == (["Recife", "Niterói"], ["Curitiba", "Manaus", "adorei"]), r)
+# sem público, não repete causo antes de contar os outros (a live de 24/12 repetiu 5 frases em 8 minutos)
+async def _calada():
+    import servidor_live as sl
+    m, ditas, h = sl.MotorLive(), [], 1000.
+    m.dizer, m.atender, m._so_agir = lambda f: ditas.append((h, f[0][0])), lambda q: None, lambda a: asyncio.sleep(0)
+    m.ultimo_publico = m.ultimo_fim = h
+    for _ in range(6000):                                    # 50 minutos, com 6 s por fala
+        h += .5; n = len(ditas); m.sozinho(h)
+        if len(ditas) > n:
+            h += 6; m.ultimo_fim = h
+    return ditas
+d = asyncio.run(_calada()); ult, volta = {}, []
+for h, t in d:
+    volta += [h - ult[t]] if t in ult else []; ult[t] = h
+ve("sem público, nenhum causo volta antes de 12 minutos", len(d) > 90 and min(volta, default=9e9) > 720, (len(d), len(ult), min(volta, default=0)))
+ve("e não fica mudo", max(b[0] - a[0] for a, b in zip(d, d[1:]) if a[0] < 2500) < 60, max(b[0] - a[0] for a, b in zip(d, d[1:])))
 # quem entra é recebido logo, pelo nome, sem repetir nem falar com quem já saiu
 fc = [t.format(n="Ana Beatriz") for t, _, _ in sac.CHEGOU] + [t.format(ns="Ana Beatriz, Tio Carlos e Dona Neide") for t, _, _ in sac.CHEGARAM] + [t for t, _, _ in sac.CHEGOU_ALGUEM]
 ve("falas de chegada passam no filtro", not [t for t in fc if fi.fala_ok(t) or "{" in t or len(t) > 170], [(t, fi.fala_ok(t)) for t in fc if fi.fala_ok(t) or len(t) > 170])

@@ -46,6 +46,7 @@ CUMPRIMENTA = 12.                                            # s no mínimo entr
 ALGUEM = 45.                                                 # idem para quem tem apelido que não dá para ler: a frase não tem nome e cansa
 CHEGADA = 40.                                                # quem entrou há mais tempo que isso já ouviu outra coisa ou saiu
 REVISITA = 900.                                              # entrou de novo antes disso: não cumprimenta outra vez
+SEM_PUBLICO = (8., 15.)                                      # idem sem ninguém há um tempo: mais devagar, para os causos durarem
 PASSEIA = 150.                                               # sem ninguém por tanto tempo: pode sair do balcão (renas, bancada, árvore)
 DESCANSA = 1800.                                             # sem ninguém por tanto tempo: quase só cuida da oficina
 TURNOS_IA = 15                                               # recomeça a conversa da IA para o contexto não crescer
@@ -87,6 +88,7 @@ class MotorLive(sv.Motor):
         self.ultimo_publico = self.ultimo_fim = relogio()
         self.ultima_vinda = self.ultimo_alguem = -1e9        # últimos cumprimentos
         self.sozinho_n, self.tipo_antes, self.pausa = 0, "", 2.
+        self.contados = {}                                   # causo -> quando foi contado: só repete depois de contar os outros
         self.sortear_min = 1.                                # de quantos em quantos minutos pega um comentário qualquer; 0 = nunca
         self.ultimo_sorteio = relogio()
         self.musica_fundo = {"ligada": True, "volume": 50}   # toca no palco, sempre abaixo da voz
@@ -338,10 +340,10 @@ class MotorLive(sv.Motor):
         quieto = agora - self.ultimo_publico
         if agora - self.ultimo_fim < (25. if quieto > DESCANSA else self.pausa):
             return
-        self.pausa = random.uniform(*PAUSA)
         self.atender(None)
         self.sozinho_n += 1
         longe = quieto > PASSEIA
+        self.pausa = random.uniform(*(SEM_PUBLICO if longe else PAUSA))
         self.passeios = self.passeios + 1 if longe else 0
         if self.cena.lugar == "renas" and not longe and not self.mostrou_renas:
             self.mostrou_renas = True                        # alguém pediu para vê-las: um causo ali antes de voltar
@@ -352,16 +354,10 @@ class MotorLive(sv.Motor):
             self.ultimo_fim = agora
             asyncio.create_task(self._so_agir(self.sorteio("mudo_longe", sac.MUDO_PASSEIO) if longe else self.sorteio("mudo", sac.MUDO)))
             return
-        chave = "sozinho_longe" if longe else "sozinho"
-        lista = [x for x in sac.SOZINHO if (x[0] in sac.PASSEIO) == longe]
+        lista = [x for x in sac.SOZINHO if longe or x[0] not in sac.PASSEIO]
         if self.passeios == 1:                               # a primeira saída é sempre para as renas ou o trenó
-            chave, lista = "renas_primeiro", [x for x in lista if x[0] == "renas"]
-        tipo, falas = self.sorteio(chave, lista)
-        if tipo == self.tipo_antes and self.sorteio.restam.get(chave):
-            outro = self.sorteio(chave, lista)
-            self.sorteio.restam[chave].append(next(i for i, x in enumerate(lista) if x[1] is falas))
-            tipo, falas = outro
-        self.tipo_antes = tipo
+            lista = [x for x in lista if x[0] == "renas"]
+        tipo, falas = self.causo(lista, agora)
         if not longe and self.cena.lugar != "centro":
             falas = [(falas[0][0], falas[0][1], ["ir:centro", *falas[0][2]]), *falas[1:]]
         # Causo novo da IA só com público e quando ela está sobrando: a vez dela é de quem mandou presente.
@@ -370,6 +366,15 @@ class MotorLive(sv.Motor):
             self.responder({"evento": "sozinho", "assunto": self.tema or self.sorteio("assunto", sac.ASSUNTOS), "ja_contou": list(self.ditas)[:6], "_ia": True, "_prontas": falas})
             return
         self.dizer(falas)
+
+    def causo(self, lista, agora):
+        """Um que ainda não contou; se já contou todos, um dos mais antigos. Evita dois seguidos do mesmo estilo."""
+        novos = [x for x in lista if x[1][0][0] not in self.contados]
+        if not novos:
+            novos = sorted(lista, key=lambda x: self.contados[x[1][0][0]])[:max(1, len(lista) // 4)]
+        x = random.choice([x for x in novos if x[0] != self.tipo_antes] or novos)
+        self.tipo_antes, self.contados[x[1][0][0]] = x[0], agora
+        return x
 
     async def _so_agir(self, brutas):
         for a in self.cena.filtrar(brutas):
