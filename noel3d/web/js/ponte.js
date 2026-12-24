@@ -9,7 +9,7 @@ function ligar(x) { const m = FORMA.exec(x || ''); if (!m) return; ligada = { ur
 if (LOCAL) {
   const pedido = /^#ia=(.+)$/.exec(location.hash)?.[1]; if (pedido) history.replaceState(null, '', location.pathname + location.search); // a senha não fica na barra
   if (pedido && FORMA.test(pedido) && pedido !== guarda.ler('ia')) { // pergunta antes: um link de outra pessoa mandaria a conversa para o computador dela
-    const b = document.createElement('button'); b.id = 'liga-ia'; b.textContent = 'Ligar a minha IA'; b.onclick = () => { ligar(pedido); b.remove(); };
+    const b = document.createElement('button'); b.id = 'liga-ia'; b.textContent = 'Ligar a minha IA'; b.style.cssText = 'display:block;margin-top:14px;font:inherit;font-size:20px;min-height:48px;padding:.5em 1.2em;border:2px solid var(--ouro);border-radius:6px;background:#0008;color:#ffdf9f;cursor:pointer'; b.onclick = () => { ligar(pedido); b.remove(); };
     texto('Este link manda a conversa para o computador de quem o criou. Só ligue se ele for seu.'); document.querySelector('#capa')?.append(b);
   } else ligar(guarda.ler('ia'));
 }
