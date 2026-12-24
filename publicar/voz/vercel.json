@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "python3 preparar.py",
+  "regions": ["gru1"],
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../../noel3d/motor/voz.py",
+  "functions": { "api/falar.py": { "maxDuration": 60, "includeFiles": "{funcao,modelo}/**", "excludeFiles": "{public/**,santa.npz,preparar.py}" } }
+}

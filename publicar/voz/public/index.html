@@ -1,0 +1,14 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Teste da voz do Papai Noel</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#7a1018;color:#fff8ea;font:18px/1.45 system-ui,sans-serif;padding:20px}main{width:100%;max-width:520px}h1{font-size:28px;margin:0 0 6px}p{margin:0 0 18px}button,textarea{width:100%;font:inherit;border:0;border-radius:12px;padding:14px 16px;margin:0 0 10px;text-align:left}button{background:#fff8ea;color:#5a0b11;font-weight:600;cursor:pointer;min-height:52px}button:disabled{opacity:.6}button:focus-visible,textarea:focus-visible{outline:3px solid #ffd166;outline-offset:2px}textarea{background:#5a0b11;color:#fff8ea;min-height:84px;margin-top:14px}#r{min-height:56px;font-weight:600}</style>
+<main><h1>Teste da voz do Papai Noel</h1><p>Toque numa frase e escute. Ligue o som do aparelho.</p>
+<button data-t="Que alegria ter você aqui na minha oficina! Como você se chama?">Boas-vindas</button><button data-t="Hoje as renas acordaram animadas. Quer ir lá ver cada uma delas comigo?">Convite para ver as renas</button>
+<textarea id="t" maxlength="220" aria-label="Sua frase" placeholder="Ou escreva uma frase sua"></textarea><button id="meu">Falar a minha frase</button><div id="r" role="status"></div></main>
+<script>
+const r=document.getElementById('r'),bs=[...document.querySelectorAll('button')],som=new Audio();
+async function falar(t){if(!t.trim()){r.textContent='Escreva uma frase primeiro.';return}
+ bs.forEach(b=>b.disabled=true);r.textContent='Preparando a voz...';const i=performance.now();
+ try{const q=await fetch('/api/falar?t='+encodeURIComponent(t.trim()));if(!q.ok)throw 0;const b=await q.blob(),s=((performance.now()-i)/1000).toFixed(1).replace('.',',');
+  som.src=URL.createObjectURL(b);r.textContent='A voz ficou pronta em '+s+' segundos.';await som.play().catch(()=>{r.textContent+=' Toque de novo para ouvir.'})}
+ catch{r.textContent='Não deu certo. Tente de novo.'}bs.forEach(b=>b.disabled=false)}
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>falar(b.dataset.t));document.getElementById('meu').onclick=()=>falar(document.getElementById('t').value);
+</script></html>
