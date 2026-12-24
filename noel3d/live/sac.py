@@ -263,7 +263,27 @@ SOZINHO = [
 ]
 MUDO = [["gesto:pensar"], ["gesto:acenar"], ["neve:on"], ["neve:off"], ["gesto:rir"], ["gesto:chamar"]]
 MUDO_PASSEIO = [["ir:lareira"], ["ir:poltrona"], ["ir:centro"], ["ir:arvore"], ["ir:bancada"], ["ir:renas"], ["gesto:pensar"]]
-CHEGOU = [("{ns}, sejam bem-vindos! Peguem uma senha e uma cadeira.", "alegre", ["gesto:acenar"]), ("Chegou gente! {ns}, o balcão de reclamações é aqui mesmo.", "alegre", ["gesto:chamar"])]
+# Quem entra na live. Brinca com a pessoa, sem pedir comentário, curtida nem seguidor (aviso do TikTok).
+CHEGOU = [
+    ("Opa, {n} chegou! Disfarça, gente, finge que eu tava trabalhando!", "riso", ["gesto:acenar"]),
+    ("Olha quem apareceu: {n}! Eu conheço esse nome. Tá na minha lista, só não digo em qual das duas.", "riso", ["gesto:pensar"]),
+    ("{n}, pode entrar! Só limpa o pé, que a Mamãe Noel acabou de passar pano.", "alegre", ["gesto:chamar"]),
+    ("Rô, rô, rô! {n} entrou pela porta! Eu, com essa barriga, só entro pela chaminé, e olhe lá.", "riso", ["gesto:acenar"]),
+    ("{n} chegou! Duende, traz uma cadeira! Não essa, essa é a que quebrou comigo.", "alegre", ["gesto:chamar"]),
+    ("Atenção, oficina, {n} na área! Escondam os biscoitos!", "riso", ["gesto:acenar"]),
+    ("{n}, que bom te ver! Quer dizer, eu te vejo o ano inteiro. Faz parte do serviço.", "carinhoso", ["gesto:acenar"]),
+    ("Chegou {n}! A sua senha é a nove mil e doze. Tamo na quatro.", "riso", ["gesto:chamar"]),
+    ("{n}, seja lá o que te contaram de mim, foi a rena que inventou!", "riso", ["gesto:acenar"]),
+    ("Eita, {n}! Tu se comportou esse ano? Nem precisa responder, eu tenho o relatório.", "riso", ["gesto:pensar"])]
+CHEGARAM = [
+    ("{ns}, vão entrando! Tem cadeira pra todo mundo, menos pra mim, que a minha quebrou.", "alegre", ["gesto:chamar"]),
+    ("Chegou gente! {ns}, o balcão de reclamações é aqui mesmo!", "alegre", ["gesto:chamar"]),
+    ("Olha a turma chegando: {ns}! Duende, bota mais água no chocolate quente!", "riso", ["gesto:acenar"]),
+    ("{ns}, tudo junto assim? Isso é visita ou é cobrança?", "riso", ["gesto:acenar"])]
+CHEGOU_ALGUEM = [                                            # apelido que não dá para ler em voz alta
+    ("Opa, entrou gente nova! Pode chegar, o velho não morde. Nem tem dente pra isso.", "riso", ["gesto:acenar"]),
+    ("Ouvi a porta! Pode entrar, que o frio do Polo Norte entra junto!", "alegre", ["gesto:chamar"]),
+    ("Chegou mais um! Eu vi, hein. Eu vejo tudo, é o meu trabalho.", "riso", ["gesto:pensar"])]
 
 
 def tema_de(texto, fora=()):
@@ -392,11 +412,11 @@ class RoteiroSAC:
         return o[0].lower() + o[1:]
 
 
-ABERTURAS, VOLTA, REGRAS, LISTA, SEM3D, COR, QUE_COR, FECHA, IGUAIS, PESCA, COM_RENAS, SOZINHO, CHEGOU = map(soltar, (ABERTURAS, VOLTA, REGRAS, LISTA, SEM3D, COR, QUE_COR, FECHA, IGUAIS, PESCA, COM_RENAS, SOZINHO, CHEGOU))
+ABERTURAS, VOLTA, REGRAS, LISTA, SEM3D, COR, QUE_COR, FECHA, IGUAIS, PESCA, COM_RENAS, SOZINHO, CHEGOU, CHEGARAM, CHEGOU_ALGUEM = map(soltar, (ABERTURAS, VOLTA, REGRAS, LISTA, SEM3D, COR, QUE_COR, FECHA, IGUAIS, PESCA, COM_RENAS, SOZINHO, CHEGOU, CHEGARAM, CHEGOU_ALGUEM))
 SEGUE = {k: soltar(v) for k, v in SEGUE.items()}
 ESPERA, FALHA = [[filtro.soltar(t) for t in l] for l in (ESPERA, FALHA)]
 
 
 def fixas():
     """Falas sem nome dentro: ficam gravadas e saem sem espera."""
-    return ([f[0] for f in ABERTURAS] + ESPERA + FALHA + [f[0] for f in VOLTA + PESCA + COM_RENAS] + [f[0] for _, fs in SOZINHO for f in fs])
+    return ([f[0] for f in ABERTURAS] + ESPERA + FALHA + [f[0] for f in VOLTA + PESCA + COM_RENAS + CHEGOU_ALGUEM] + [f[0] for _, fs in SOZINHO for f in fs])

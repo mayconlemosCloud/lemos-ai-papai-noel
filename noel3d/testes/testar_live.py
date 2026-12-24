@@ -134,7 +134,36 @@ async def _vai():
         m.receber({"tipo": "comentario", "uid": u, "apelido": "Ana", "texto": t})
     return [v["lugar"]["nome"] for v in m.viajantes.lista], [c["texto"] for c in m.fila.itens.values()]
 r = asyncio.run(_vai()); ve("um voo por pessoa, dois na espera, o resto vira conversa", r == (["Recife", "Niterói"], ["Curitiba", "Manaus", "adorei"]), r)
-juntas = " ".join(f[0] for _, l in sac.SOZINHO for f in l) + " ".join(f[0] for f in sac.ABERTURAS + sac.VOLTA + sac.CHEGOU) + (Path(__file__).parents[1] / "web/js/live.js").read_text(encoding="utf-8")
+# quem entra é recebido logo, pelo nome, sem repetir nem falar com quem já saiu
+fc = [t.format(n="Ana Beatriz") for t, _, _ in sac.CHEGOU] + [t.format(ns="Ana Beatriz, Tio Carlos e Dona Neide") for t, _, _ in sac.CHEGARAM] + [t for t, _, _ in sac.CHEGOU_ALGUEM]
+ve("falas de chegada passam no filtro", not [t for t in fc if fi.fala_ok(t) or "{" in t or len(t) > 170], [(t, fi.fala_ok(t)) for t in fc if fi.fala_ok(t) or len(t) > 170])
+async def _chega():
+    import servidor_live as sl
+    m, ditas, h = sl.MotorLive(), [], [1000.]
+    m.dizer, m.atender, antes = lambda f: ditas.append(f[0][0]), lambda q: None, sl.relogio
+    sl.relogio = lambda: h[0]
+    def entra(u, ap): m.receber({"tipo": "entrou", "uid": u, "apelido": ap})
+    def fala(passa): h[0] += passa; n = len(ditas); m.cumprimentar(h[0]); return ditas[n:]
+    try:
+        entra("a", "Ana"); r = [fala(1)]                      # na hora
+        entra("a", "Ana"); r.append(fala(20))                 # voltou: não repete
+        entra("b", "Carlos"); entra("c", "Neide"); r.append(fala(1))   # dois juntos numa frase só
+        entra("d", "Duda"); r += [fala(5), fala(8)]           # espera o intervalo
+        entra("e", "user8374650"); r += [fala(15)]            # nome ilegível
+        entra("f", "user111"); r += [fala(15)]                # outro logo depois: não repete a frase sem nome
+        entra("g", "Rita"); r += [fala(60)]                   # demorou demais: já passou
+        m.fila.bloquear("x"); entra("x", "Pedro"); r += [fala(1)]
+    finally:
+        sl.relogio = antes
+    return r
+r = asyncio.run(_chega())
+ve("cumprimenta na hora, pelo nome", len(r[0]) == 1 and "Ana" in r[0][0], r)
+ve("não cumprimenta duas vezes", r[1] == [], r)
+ve("quem entra junto é recebido junto", len(r[2]) == 1 and "Carlos e Neide" in r[2][0], r)
+ve("respeita o intervalo entre cumprimentos", r[3] == [] and len(r[4]) == 1 and "Duda" in r[4][0], r)
+ve("apelido ilegível: recebe sem nome, sem insistir", len(r[5]) == 1 and "isitante" not in r[5][0] and r[6] == [], r)
+ve("não fala com quem entrou há muito tempo nem com bloqueado", r[7] == [] and r[8] == [], r)
+juntas = " ".join(f[0] for _, l in sac.SOZINHO for f in l) + " ".join(f[0] for f in sac.ABERTURAS + sac.VOLTA + sac.CHEGOU + sac.CHEGARAM + sac.CHEGOU_ALGUEM) + (Path(__file__).parents[1] / "web/js/live.js").read_text(encoding="utf-8")
 ve("ninguém pede comentário, curtida ou seguidor (aviso do TikTok)", not re.search(r"\b(escrev[ae] (?:ai|aqui|a sua|o que)|coment[ae] |comentem|curt[ae]|sig[ao]m?|segue a|compartilh)", fi.plano(juntas)), re.findall(r".{25}\b(?:escrev[ae] (?:ai|aqui|a sua|o que)|coment[ae] |comentem|curt[ae]|sig[ao]m?|segue a|compartilh).{15}", fi.plano(juntas)))
 for t, q in (("queria um violão", True), ("bicicleta", True), ("quero uma casa na praia", True), ("adorei a live", False), ("boa noite", False)):
     ve(f"pedido de presente: '{t}'", brinde.pediu(t) == q)

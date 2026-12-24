@@ -42,6 +42,10 @@ RISADA = "Rô, rô, rô!"                                       # na voz do Noel
 RESPIRO = 1.1                                                # s entre uma fala e outra
 PAUSA = (3.5, 7.5)                                           # s entre um causo e outro enquanto ele fala sozinho
 PEDIDO = 20.                                                 # s no mínimo entre dois pedidos de presente de Natal feitos por comentário
+CUMPRIMENTA = 12.                                            # s no mínimo entre dois cumprimentos: quem entra junto é recebido junto
+ALGUEM = 45.                                                 # idem para quem tem apelido que não dá para ler: a frase não tem nome e cansa
+CHEGADA = 40.                                                # quem entrou há mais tempo que isso já ouviu outra coisa ou saiu
+REVISITA = 900.                                              # entrou de novo antes disso: não cumprimenta outra vez
 PASSEIA = 150.                                               # sem ninguém por tanto tempo: pode sair do balcão (renas, bancada, árvore)
 DESCANSA = 1800.                                             # sem ninguém por tanto tempo: quase só cuida da oficina
 TURNOS_IA = 15                                               # recomeça a conversa da IA para o contexto não crescer
@@ -77,9 +81,11 @@ class MotorLive(sv.Motor):
         self.a_dizer = deque()                               # escrito no painel
         self.paineis = set()
         self.atual = None                                    # quem está sendo atendido
-        self.novos = []
+        self.novos = []                                      # quem entrou e ainda não foi recebido: (nome, quando)
+        self.recebidos = {}                                  # uid -> quando entrou pela última vez
         self.agradeceu = 0                                   # agradecimentos seguidos
-        self.ultimo_publico = self.ultimo_fim = self.ultima_vinda = relogio()
+        self.ultimo_publico = self.ultimo_fim = relogio()
+        self.ultima_vinda = self.ultimo_alguem = -1e9        # últimos cumprimentos
         self.sozinho_n, self.tipo_antes, self.pausa = 0, "", 2.
         self.sortear_min = 1.                                # de quantos em quantos minutos pega um comentário qualquer; 0 = nunca
         self.ultimo_sorteio = relogio()
@@ -169,9 +175,13 @@ class MotorLive(sv.Motor):
                     reg("publico", "presente", apelido=ap, presente=e.get("presente"), quantidade=q, moedas=r["moedas"])
                     self._evento("presente", ap, f"{e.get('presente')} x{q}", "ok", "")
             elif t == "entrou":
-                n = filtro.nome_falado(ap)
-                if n != filtro.ANONIMO and n not in self.novos:
-                    self.novos = (self.novos + [n])[-6:]
+                agora, n = relogio(), filtro.nome_falado(ap)
+                visto, self.recebidos[uid] = self.recebidos.pop(uid, -1e9), agora
+                if len(self.recebidos) > 2000:
+                    self.recebidos.pop(next(iter(self.recebidos)))
+                if uid not in self.fila.bloqueados and agora - visto > REVISITA:
+                    self.novos = (self.novos + [(n, agora)])[-12:]
+                    reg("publico", "entrou", apelido=ap, nome=n)
         except Exception as x:
             falha("evento do público", x, evento=e)
 
@@ -234,6 +244,8 @@ class MotorLive(sv.Motor):
             self.dizer(r["falas"])
             return
         self.agradeceu = 0
+        if not self.fila.espera_presente() and self.cumprimentar(agora):
+            return
         vendo_renas = self.cena.lugar == "renas" and not self.mostrou_renas       # pediram para vê-las: o sorteio espera
         hora = not vendo_renas and self.sortear_min > 0 and agora - self.ultimo_sorteio >= self.sortear_min * 60
         # A placa diz que ele atende pedidos de Natal: eles não esperam o minuto inteiro.
@@ -244,14 +256,30 @@ class MotorLive(sv.Motor):
                 self.ultimo_sorteio = agora
             self.responder_comentario(c, agora)
             return
-        if self.novos and agora - self.ultima_vinda > 60:
-            ns, self.novos, self.ultima_vinda = self.novos[:3], [], agora
-            nomes = ns[0] if len(ns) == 1 else ", ".join(ns[:-1]) + " e " + ns[-1]
-            f = self.sorteio("chegou", sac.CHEGOU)
-            self.atender(None)
-            self.dizer([(f[0].format(ns=nomes), f[1], f[2])])
-            return
         self.sozinho(agora)
+
+    def cumprimentar(self, agora):
+        """Fala logo com quem acabou de entrar, pelo nome. -> True se falou."""
+        self.novos = [x for x in self.novos if agora - x[1] < CHEGADA]
+        if not self.novos or agora - self.ultima_vinda < CUMPRIMENTA:
+            return False
+        ns = list(dict.fromkeys(n for n, _ in self.novos if n != filtro.ANONIMO))[-3:]
+        if not ns and agora - self.ultimo_alguem < ALGUEM:
+            return False
+        if len(ns) > 1:
+            t, emocao, a = self.sorteio("chegaram", sac.CHEGARAM)
+            t = t.format(ns=", ".join(ns[:-1]) + " e " + ns[-1])
+        elif ns:
+            t, emocao, a = self.sorteio("chegou", sac.CHEGOU)
+            t = t.format(n=ns[0])
+        else:
+            t, emocao, a = self.sorteio("chegou_alguem", sac.CHEGOU_ALGUEM)
+            self.ultimo_alguem = agora
+        self.novos, self.ultima_vinda = [], agora
+        reg("live", "cumprimentou", nomes=ns)
+        self.atender(None)
+        self.dizer([(t, emocao, a if self.cena.lugar == "centro" else ["ir:centro", *a])])
+        return True
 
     def embarcar(self, g, agora):
         """Coração com o dedo: carona de trenó. -> True se já disse alguma coisa; senão vale a reação comum (derrete)."""
