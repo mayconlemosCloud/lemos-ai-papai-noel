@@ -31,6 +31,7 @@ import sac                                                                # noqa
 import simulador as sim                                                   # noqa: E402
 import tiktok                                                             # noqa: E402
 import brinde                                                            # noqa: E402
+import cenas                                                             # noqa: E402
 import dupla                                                             # noqa: E402
 import voo                                                               # noqa: E402
 from fila import Fila                                                     # noqa: E402
@@ -58,7 +59,7 @@ BLOQUEADOS = AQUI / "bloqueados.json"
 class CenaLive(acoes.Cena):
     def filtrar(self, brutas):
         saida = []
-        for x in list(brutas)[:4]:
+        for x in [x for x in brutas if isinstance(x, dict)] + [x for x in brutas if not isinstance(x, dict)][:4]:
             if isinstance(x, dict):
                 saida.append(x)                              # ação da própria live, já pronta
             elif str(x).lower().startswith("cor:"):
@@ -75,6 +76,10 @@ class MotorLive(sv.Motor):
         super().__init__(simulado=False, microfone=False, onde_voz=onde_voz)
         self.voz = dupla.VozDupla(4, onde_voz)
         self.mamae_ate = -1e9                                # o palco avisa de tempos em tempos que ela está em cena
+        self.cenas_pedidas = deque(maxlen=3)                 # (cena, nome de quem pediu, quando)
+        self.cenas_feitas = {}                               # cena -> quando
+        self.pediu_cena = {}                                 # pessoa -> quando: uma não domina a live
+        self.fim_cena, self.intervalo_cena = relogio(), 25.
         self._ela = False                                    # de quem é a fala que está saindo
         self.roteiro = sac.RoteiroSAC(self.sorteio, self.fila.pessoa)
         self.intervalo_ia = 60. / ia_por_minuto if ia_por_minuto > 0 else float("inf")
@@ -120,7 +125,7 @@ class MotorLive(sv.Motor):
         await self.estado("carregando", "Abrindo o SAC do Polo Norte")
         ligar = asyncio.create_task(self._ligar_codex())
         try:
-            fixas = sac.fixas() + dupla.fixas()
+            fixas = sac.fixas() + dupla.fixas() + cenas.fixas()
             await laco.run_in_executor(self._ex_voz, self._cache_do_disco, [*fixas, RISADA])
             await laco.run_in_executor(self._ex_voz, self.voz.carregar)
             self.riso = await self.som(RISADA, guardar=True)
@@ -168,7 +173,8 @@ class MotorLive(sv.Motor):
                         if vai := self.viajantes.convidar(uid, p.nome, lugar, relogio()):
                             reg("live", "embarcou", quem=p.nome, situacao="comentou a cidade")
                             asyncio.create_task(self.mandar(tipo="live", preparar=1))
-                    if vai:                                  # era a cidade do passeio: não vira outra conversa
+                    vai = vai or self.modo == "conversa" and self.pedir_cena(uid, p, str(e["texto"])[:500])
+                    if vai:                                  # era a cidade do passeio ou um pedido de cena: não vira outra conversa
                         self.fila.itens = type(self.fila.itens)((n, c) for n, c in self.fila.itens.items() if c["uid"] != uid)
                         p.guardado = None
                 self._evento("comentario", ap, e.get("texto", ""), sit, motivo)
@@ -254,6 +260,10 @@ class MotorLive(sv.Motor):
             self.dizer(r["falas"])
             return
         self.agradeceu = 0
+        while self.cenas_pedidas and self.mamae:
+            chave, nome, quando = self.cenas_pedidas.popleft()
+            if agora - quando < 150 and self.fazer_cena(chave, agora, nome):
+                return
         if not self.fila.espera_presente() and self.cumprimentar(agora):
             return
         vendo_renas = self.cena.lugar == "renas" and not self.mostrou_renas       # pediram para vê-las: o sorteio espera
@@ -285,6 +295,102 @@ class MotorLive(sv.Motor):
         if m["tipo"] == "fala" and self._ela:
             m["quem"] = "mamae"
         await super().mandar(**m)
+
+    # ------------------------------------------------------ ceninhas
+    def pedir_cena(self, uid, p, texto):
+        """Comentário que pede trenó ou uma cena. -> True se vai acontecer; senão ele vira conversa normal."""
+        agora = relogio()
+        if not self.mamae or agora - self.pediu_cena.get(uid, -1e9) < 240:
+            return False
+        if cenas.quer_treno(texto):
+            if len(self.viajantes.lista) >= 2 or any(v["uid"] == uid for v in self.viajantes.lista):
+                return False
+            # Sem cidade conhecida, as renas sorteiam: ninguém precisa escrever de novo.
+            self.viajantes.lista.append({"uid": uid, "nome": p.nome, "lugar": p.cidade, "prazo": agora})
+            asyncio.create_task(self.mandar(tipo="live", preparar=1))
+            chave = "treno"
+        else:
+            chave = cenas.pedida(texto)
+            if not chave or len(self.cenas_pedidas) >= 3 or any(c == chave for c, *_ in self.cenas_pedidas) or agora - self.cenas_feitas.get(chave, -1e9) < 180:
+                return False
+            self.cenas_pedidas.append((chave, p.nome, agora))
+        self.pediu_cena[uid] = agora
+        if len(self.pediu_cena) > 2000:
+            self.pediu_cena.pop(next(iter(self.pediu_cena)))
+        reg("live", "pediu_cena", quem=p.nome, cena=chave)
+        return True
+
+    def proxima_cena(self):
+        """Uma que ainda não fez; se já fez todas, uma das quatro mais antigas."""
+        todas = [k for k, _ in cenas.NOMES if k != "treno" or self.viajantes.livre(relogio()) and not self.viajantes.lista]
+        novas = [k for k in todas if k not in self.cenas_feitas]
+        return random.choice(novas or sorted(todas, key=self.cenas_feitas.get)[:4])
+
+    def fazer_cena(self, chave, agora, nome=None):
+        if chave == "treno" and not self.viajantes.livre(agora):
+            return False
+        self.atender(None)
+        self.cenas_feitas[chave] = agora
+        reg("live", "cena", cena=chave, pedida=nome)
+        self.cancelar()
+        self.gerando = True
+        self.tarefa = asyncio.create_task(self._voar_dois(self.vez) if chave == "treno" else self._encenar(self.vez, chave, nome))
+        return True
+
+    async def _encenar(self, vez, chave, nome):
+        itens, falas = cenas.monta(chave)
+        if nome:
+            falas.insert(0, (filtro.frase(self.sorteio("cena_chama", cenas.CHAMA), nome), "alegre", ["gesto:apontar"]))
+        if self.cena.lugar != "centro":
+            falas[0] = (falas[0][0], falas[0][1], ["ir:centro", {"nome": "cena", "faz": "pausa", "seg": 3.5}, *falas[0][2]])
+        try:
+            await self.mandar(tipo="live", acao={"nome": "cena", "faz": "comeca", "itens": itens, "fora": chave == "neve"})
+            for i, (t, e, a) in enumerate(falas):
+                som = await self.som(t)
+                while len(self.pendentes) > 1 and vez == self.vez:
+                    await asyncio.sleep(.05)
+                if vez != self.vez:
+                    return
+                if 0 < i < len(falas) - 1 and self.presentes.prontas:       # chegou presente: agradecer vem antes
+                    reg("live", "cena_cortada", cena=chave, fala=i)
+                    break
+                await self.enviar_fala(vez, t, e, self.cena.filtrar(a), som)
+                espera = sum(x["seg"] for x in a if isinstance(x, dict) and x["faz"] in ("pausa", "respiro"))
+                if espera and (k := next((k for k in self.pendentes if k.startswith(f"f{self.n}-")), None)):
+                    self.pendentes[k] += espera
+            while self.pendentes and vez == self.vez:
+                await asyncio.sleep(.05)
+        finally:
+            self.cena.neve = False
+            asyncio.create_task(self._fim_da_cena(vez))
+
+    async def _fim_da_cena(self, vez):
+        self.fim_cena, self.intervalo_cena = relogio(), random.uniform(35., 65.)
+        await self.mandar(tipo="live", acao={"nome": "cena", "faz": "fim"})
+        await self.mandar(tipo="live", fazer={"nome": "neve", "ligado": False})
+        if vez == self.vez:
+            self.gerando = False
+            await self.talvez_ouvir()
+
+    async def _voar_dois(self, vez):
+        """O voo de verdade, com ela no banco do carona: a voz da chegada é a dela."""
+        x, chegada = random.choice(voo.CAPITAIS), None
+        await self.mandar(tipo="live", preparar=1)
+        falas = [(random.choice(t).replace("{c}", x["nome"]), e, a) for t, e, a in cenas.VOO]
+        fim = dupla.MARCA + self.sorteio("voo_dois", cenas.VOO_CHEGA).replace("{c}", x["nome"])
+        try:
+            wav, dur, _ = await self.som(fim)
+            self.n += 1
+            i = f"p{self.n}-{int(time.time()) % 100000}"
+            self.sons[i] = wav
+            chegada = {"t": dupla.limpa(fim), "audio": f"/audio/{i}.wav", "dur": dur, "v": []}
+        except Exception as e:
+            reg("live", "voz_falhou", texto=fim, erro=type(e).__name__)
+        if vez != self.vez:
+            return
+        self.fim_cena, self.intervalo_cena = relogio() + 45, random.uniform(35., 65.)
+        falas[-1] = (falas[-1][0], falas[-1][1], [{"nome": "passeio", "lugar": x["nome"], "regiao": x["regiao"], "lat": x["lat"], "lon": x["lon"], "dela": False, "chegada": chegada}])
+        self.dizer(self.no_centro(falas))
 
     def cumprimentar(self, agora):
         """Fala logo com quem acabou de entrar, pelo nome. -> True se falou."""
@@ -380,6 +486,8 @@ class MotorLive(sv.Motor):
         longe = quieto > PASSEIA
         self.pausa = random.uniform(*(SEM_PUBLICO if longe else PAUSA))
         self.passeios = self.passeios + 1 if longe else 0
+        if self.mamae and agora - self.fim_cena >= self.intervalo_cena and self.fazer_cena(self.proxima_cena(), agora):
+            return
         if self.cena.lugar == "renas" and not longe and not self.mostrou_renas:
             self.mostrou_renas = True                        # alguém pediu para vê-las: um causo ali antes de voltar
             self.dizer([self.sorteio("com_renas", sac.COM_RENAS)])
@@ -396,7 +504,10 @@ class MotorLive(sv.Motor):
         if self.passeios == 1:                               # a primeira saída é sempre para as renas ou o trenó
             lista = [x for x in lista if x[0] == "renas"]
         tipo, falas = self.causo(lista, agora)
-        if (a_dois or not longe) and self.cena.lugar != "centro":
+        if a_dois and random.random() < .5:                  # conversam andando pela oficina
+            onde = random.choice([x for x in ("arvore", "lareira", "bancada", "poltrona", "renas") if x != self.cena.lugar])
+            falas = [(falas[0][0], falas[0][1], [f"ir:{onde}", *falas[0][2]]), *falas[1:]]
+        elif (a_dois or not longe) and self.cena.lugar != "centro":
             falas = [(falas[0][0], falas[0][1], ["ir:centro", *falas[0][2]]), *falas[1:]]
         # Causo novo da IA só com público e quando ela está sobrando: a vez dela é de quem mandou presente.
         if self.usar_ia and self.conectada and quieto < PASSEIA and (not self.ia_em or agora - self.ia_em[-1] >= self.intervalo_ia * 2):
@@ -617,6 +728,8 @@ class MotorLive(sv.Motor):
                 self.a_dizer.append((t, []))
         elif f == "acao":
             self.a_dizer.append(("", [str(m.get("acao"))]))
+        elif f == "cena" and m.get("cena") in dict(cenas.NOMES):
+            self.cenas_pedidas.appendleft((m["cena"], None, relogio()))
         elif f == "tema":
             self.tema = " ".join(str(m.get("texto", "")).split())[:160]
         elif f == "sortear":

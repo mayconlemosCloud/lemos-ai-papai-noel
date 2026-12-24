@@ -13,7 +13,7 @@ MAXIMO = 4           # além disso o coração só derrete o Noel: ninguém fica
 _DIZ = re.compile(r"\b(?:sou|moro|moramos|falo|falando|vivo|aqui)\s+(?:(?:aqui|la|em|de|do|da|no|na|e|direto|cidade)\s+)+(.+)")
 CAPITAIS = [c for c in CIDADES if c["capital"]]
 
-CHAMA = ["{n}, coração aceito! Sobe no trenó! De que cidade você é? Escreve aí!", "Ai, meu coração! {n}, hoje tem carona de trenó. Qual é a sua cidade?"]
+CHAMA = ["{n}, coração aceito! Sobe no trenó! De que cidade você é?", "Ai, meu coração! {n}, hoje tem carona de trenó. Qual é a sua cidade?"]
 PROXIMO = ["{n}, derreti! As renas tão bebendo água, você vai no próximo voo! Qual é a sua cidade?"]
 PARTE = ["Passageiro: {n}. Destino: {c}. Lanche: não tem. Bora!", "{n}, aperta o cinto! {c}, aí vamos nós! Se eu errar o caminho, a culpa é da rena."]
 SORTEIA = ["{n}, sem endereço vai no susto! As renas escolheram {c}!", "{n}, as renas jogaram a moeda. Deu {c}! Segura!"]

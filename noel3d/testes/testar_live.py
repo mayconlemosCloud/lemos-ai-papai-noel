@@ -138,6 +138,7 @@ r = asyncio.run(_vai()); ve("um voo por pessoa, dois na espera, o resto vira con
 async def _calada():
     import servidor_live as sl
     m, ditas, h = sl.MotorLive(), [], 1000.
+    m.fazer_cena = lambda *a: False
     m.dizer, m.atender, m._so_agir = lambda f: ditas.append((h, f[0][0])), lambda q: None, lambda a: asyncio.sleep(0)
     m.ultimo_publico = m.ultimo_fim = h
     for _ in range(6000):                                    # 50 minutos, com 6 s por fala
@@ -196,6 +197,7 @@ async def _dois():
     import servidor_live as sl
     m, ditas, h, env = sl.MotorLive(), [], [1000.], []
     antes = sl.relogio; sl.relogio = lambda: h[0]
+    m.fazer_cena = lambda *a: False
     m.dizer, m.atender, m._so_agir = lambda f: ditas.append((h[0], [x[0] for x in f])), lambda q: None, lambda a: asyncio.sleep(0)
     try:
         await m.do_palco({"tipo": "mamae"}); ela = m.mamae; m.receber({"tipo": "entrou", "uid": "a", "apelido": "Ana"}); m.cumprimentar(h[0]); oi = ditas[-1][1]
@@ -220,7 +222,45 @@ ve("conversa a dois não volta antes de 12 minutos", sum(len(f) > 2 for _, f in 
 ve("a tela sabe quem fala e não mostra a marca", [(x.get("quem"), x["texto"]) for x in env if x["tipo"] == "fala"] == [("mamae", "Boas-vindas!"), (None, "Olá!")], env)
 ve("frase dela partida continua dela", part == ["Mamãe: Que alegria!", "Mamãe: Entra logo."], part)
 ve("a IA recebe o papel dela antes do formato de saída", ins.count("MAMÃE NOEL\n") == 1 and ins.index("MAMÃE NOEL\n") < ins.index("\nSAÍDA\n"))
-juntas = " ".join(f[0] for _, l in sac.SOZINHO for f in l) + " ".join(f[0] for f in sac.ABERTURAS + sac.VOLTA + sac.CHEGOU + sac.CHEGARAM + sac.CHEGOU_ALGUEM) + " ".join(td) + (Path(__file__).parents[1] / "web/js/live.js").read_text(encoding="utf-8")
+# ---------- ceninhas ----------
+import cenas
+tc = cenas.fixas() + [t.replace("{c}", "Recife") for f in cenas.VOO for t in f[0]] + [t.replace("{c}", "Recife") for t in cenas.VOO_CHEGA] + [fi.frase(t, n) for t in cenas.CHAMA for n in ("Ana Beatriz", fi.ANONIMO)]
+ruins = [(t, fi.fala_ok(dupla.limpa(t))) for t in tc if fi.fala_ok(dupla.limpa(t)) or len(t) > 120 or "{" in t]
+ve("falas das ceninhas passam no filtro", not ruins, ruins)
+ve("mais de dez ceninhas, todas com versões", len(cenas.NOMES) >= 15 and all(all(len(f[0]) >= 2 for f in c[4]) for c in cenas.CENAS), len(cenas.NOMES))
+_js = (Path(__file__).parents[1] / "web/js/cenas.js").read_text(encoding="utf-8"); _faz = {a["faz"] for c in cenas.CENAS for f in c[4] for a in f[2] if isinstance(a, dict)} - {"pausa", "respiro", "som"}
+ve("todo efeito das cenas existe no palco", all(re.search(rf"^    (async )?{x}\(|; {x}\(|^    {x}\(|\b{x}\((a)?\) \{{", _js, re.M) for x in _faz), _faz)
+ve("todo objeto das cenas existe no computador", all(i in ("neve", "mesa") or any((Path(__file__).parents[1] / f"web/assets/{p}/{i}.glb").exists() for p in ("itens", "moveis")) for c in cenas.CENAS for i in c[2]))
+ve("todo objeto usado é carregado antes", all({a["item"] for f in c[4] for a in f[2] if isinstance(a, dict) and "item" in a} == set(c[2]) for c in cenas.CENAS), [c[0] for c in cenas.CENAS if {a["item"] for f in c[4] for a in f[2] if isinstance(a, dict) and "item" in a} != set(c[2])])
+ve("pedido de trenó é entendido", all(map(cenas.quer_treno, ("quero fazer um passeio de trenó", "Quero passear de treno", "passeio de trenó", "me leva pra dar uma volta no trenó", "bora fazer um passeio"))) and not any(map(cenas.quer_treno, ("não quero passeio de trenó", "o trenó é bonito", "oi noel", "quero um trenó de brinquedo"))))
+pc = {"duelo de dança": "duelo", "façam uma guerra de neve": "neve", "bora jogar bolinha de neve": "neve", "prepara a ceia": "ceia", "canta uma música": "show", "faz uma mágica": "magica", "faz um boneco de neve": "nevasca", "quero ganhar um gato": "", "quero um gato": "", "que frio aqui em Curitiba": "", "comi muito bolo hoje": "", "não quero dança": "", "oi noel tudo bem": ""}
+ve("pedido de cena é entendido, e pedido de presente não vira cena", {k: cenas.pedida(k) for k in pc} == pc, {k: cenas.pedida(k) for k in pc if cenas.pedida(k) != pc[k]})
+async def _cenas():
+    import servidor_live as sl
+    m, env = sl.MotorLive(), []; m.modo, m.pronto = "conversa", True; m.mamae_ate = sl.relogio() + 999
+    async def som(t, guardar=False): return (b"", .05, [])
+    class Ws:
+        async def send_str(self, t):
+            d = json.loads(t); env.append(d)
+            if d["tipo"] == "fala": asyncio.get_running_loop().call_later(.01, m.pendentes.pop, d["id"], None)
+    m.som = som; m.clientes.add(Ws()); r = {}
+    m.receber({"tipo": "comentario", "uid": "a", "apelido": "Ana", "texto": "duelo de dança"}); r["fila"] = [c[:2] for c in m.cenas_pedidas], len(m.fila.itens)
+    m.receber({"tipo": "comentario", "uid": "a", "apelido": "Ana", "texto": "guerra de neve"}); r["uma por pessoa"] = len(m.cenas_pedidas)
+    m.proxima_fala(sl.relogio()); await asyncio.wait_for(m.tarefa, 9); await asyncio.sleep(.05); r["env"] = list(env); r["livre"] = not m.gerando
+    for k in [c[0] for c in cenas.CENAS]:
+        env.clear(); m.fazer_cena(k, sl.relogio()); await asyncio.wait_for(m.tarefa, 9); await asyncio.sleep(.03); r[k] = [e["tipo"] for e in env].count("fala") == len(next(c for c in cenas.CENAS if c[0] == k)[4]) and env[-2].get("acao", {}).get("faz") == "fim"
+    env.clear(); m.fazer_cena("ceia", sl.relogio()); await asyncio.sleep(.02); m.presentes.entrar("b", "Beto", "Rose", 1, 1, True); await asyncio.wait_for(m.tarefa, 9); await asyncio.sleep(.03); r["corta"] = sum(e["tipo"] == "fala" for e in env); m.presentes.prontas.clear()
+    m.receber({"tipo": "comentario", "uid": "c", "apelido": "Caio", "texto": "quero fazer um passeio de trenó"}); v = m.viajantes.proximo(sl.relogio() + .1); r["treno"] = bool(v and v["nome"] == "Caio" and not v["dela"] and v["lugar"])
+    m.cenas_feitas = {}; vistas = []
+    for i in range(len(cenas.NOMES)): k = m.proxima_cena(); m.cenas_feitas[k] = i; vistas.append(k)
+    r["todas"] = len(set(vistas)) == len(cenas.NOMES); m.cancelar(); return r
+rc = asyncio.run(_cenas())
+ve("comentário vira cena, uma por pessoa a cada quatro minutos", rc["fila"] == ([("duelo", "Ana")], 0) and rc["uma por pessoa"] == 1, rc["fila"])
+ve("a cena começa dizendo quem pediu e termina arrumando tudo", any("Ana" in e.get("texto", "") for e in rc["env"]) and rc["env"][-2]["acao"]["faz"] == "fim" and rc["livre"], rc["env"][-2:])
+ve("todas as ceninhas vão até o fim", all(rc[c[0]] for c in cenas.CENAS), [c[0] for c in cenas.CENAS if not rc[c[0]]])
+ve("presente no meio da cena passa na frente", rc["corta"] < len(next(c for c in cenas.CENAS if c[0] == "ceia")[4]), rc["corta"])
+ve("quem pede o trenó voa, mesmo sem dizer a cidade", rc["treno"]); ve("só repete depois de fazer todas", rc["todas"])
+juntas = " ".join(f[0] for _, l in sac.SOZINHO for f in l) + " ".join(f[0] for f in sac.ABERTURAS + sac.VOLTA + sac.CHEGOU + sac.CHEGARAM + sac.CHEGOU_ALGUEM) + " ".join(td) + " ".join(tc) + (Path(__file__).parents[1] / "web/js/live.js").read_text(encoding="utf-8")
 ve("ninguém pede comentário, curtida ou seguidor (aviso do TikTok)", not re.search(r"\b(escrev[ae] (?:ai|aqui|a sua|o que)|coment[ae] |comentem|curt[ae]|sig[ao]m?|segue a|compartilh)", fi.plano(juntas)), re.findall(r".{25}\b(?:escrev[ae] (?:ai|aqui|a sua|o que)|coment[ae] |comentem|curt[ae]|sig[ao]m?|segue a|compartilh).{15}", fi.plano(juntas)))
 for t, q in (("queria um violão", True), ("bicicleta", True), ("quero uma casa na praia", True), ("adorei a live", False), ("boa noite", False)):
     ve(f"pedido de presente: '{t}'", brinde.pediu(t) == q)
