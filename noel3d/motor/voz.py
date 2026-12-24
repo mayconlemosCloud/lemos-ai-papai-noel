@@ -204,15 +204,16 @@ class Voz:
             k.has_timings = len(sess.get_outputs()) > 1
             self._k = k
 
-    def sintetizar(self, texto):
+    def sintetizar(self, texto, voz=None, velocidade=None):
         """-> (audio float32, sr, visemas). Mesmo caminho de Kokoro.create."""
         self.carregar()
+        estilo, vel = VOZ_NOME if voz is None else voz, velocidade or VELOCIDADE
         texto = limpar(texto) or "Feliz Natal!"
         with self._trava:
             k = self._k
-            voz, _, lotes = k._prepare(texto, VOZ_NOME, VELOCIDADE, IDIOMA, False, .25, .1)
+            voz_, _, lotes = k._prepare(texto, estilo, vel, IDIOMA, False, .25, .1)
             try:
-                audio, tempos = k._create_batches(lotes, voz, VELOCIDADE, True)
+                audio, tempos = k._create_batches(lotes, voz_, vel, True)
             except Exception as e:
                 if self.onde != "cuda" or self.querer:
                     raise
@@ -223,7 +224,7 @@ class Voz:
         if audio is None:
             k = None
             gc.collect()                       # solta a memória da placa antes de carregar na CPU
-            return self.sintetizar(texto)
+            return Voz.sintetizar(self, texto, voz, velocidade)
         sr = 24000
         if tempos:
             vis = visemas([(t.phoneme, t.start, t.end) for t in tempos], audio, sr)

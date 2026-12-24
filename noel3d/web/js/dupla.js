@@ -30,6 +30,9 @@ export async function chamarMamae(palco) {
     } finally { oculos.forEach(o => o.por(false)); d.dancando = false; d.proximo = t + sorteio(...INTERVALO); }
     return true;
   };
+  // ela está falando: a câmera mostra os dois ou chega perto dela, e ele olha para ela
+  d.falou = dur => { if (palco.lugar === 'centro' && !d.dancando) palco.plano(Math.random() < .5 ? 'mamae' : 'dupla', dur + .8); noel.olhe(m.o.Head.getWorldPosition(new T.Vector3()), dur); };
+  const avisa = () => palco.enviar({ tipo: 'mamae' }); avisa(); setInterval(avisa, 5000); // sem isto o motor não escreve fala para ela
   let t = 0, antes = performance.now(), olhar = 0; d.proximo = 20;
   palco.tempo.push(() => {
     const agora = performance.now(), dt = palco.passoFixo || Math.min(.05, (agora - antes) / 1000); antes = agora; t += dt;
@@ -38,7 +41,7 @@ export async function chamarMamae(palco) {
     const vai = palco.lugar === 'poltrona' ? OUTRO : LADO; if (!m.andando && Math.hypot(g.position.x - vai[0], g.position.z - vai[1]) > .3 && (vai === OUTRO || !noel.andando)) m.irPara([vai], vai === LADO ? .16 : -.2);
     m.update(dt); for (const o of oculos) o.update(dt);
     if (d.dancando && m.acao.Dance && noel.acao.Dance) m.acao.Dance.time = noel.acao.Dance.time; // no mesmo passo
-    if (t > d.proximo) { d.proximo = t + 5; d.show(); }
+    if (t > d.proximo) { const papo = document.body.dataset.estado === 'falando'; d.proximo = t + (papo ? 3 : 5); if (!papo) d.show(); } // não dança no meio da conversa
   });
   addEventListener('live', e => { if (e.detail?.acao?.nome === 'dupla') d.show(); });
   reg('mamae_pronta', { s: performance.now() / 1000 }); return d;

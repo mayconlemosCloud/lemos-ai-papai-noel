@@ -179,7 +179,48 @@ ve("quem entra junto é recebido junto", len(r[2]) == 1 and "Carlos e Neide" in 
 ve("respeita o intervalo entre cumprimentos", r[3] == [] and len(r[4]) == 1 and "Duda" in r[4][0], r)
 ve("apelido ilegível: recebe sem nome, sem insistir", len(r[5]) == 1 and "isitante" not in r[5][0] and r[6] == [], r)
 ve("não fala com quem entrou há muito tempo nem com bloqueado", r[7] == [] and r[8] == [], r)
-juntas = " ".join(f[0] for _, l in sac.SOZINHO for f in l) + " ".join(f[0] for f in sac.ABERTURAS + sac.VOLTA + sac.CHEGOU + sac.CHEGARAM + sac.CHEGOU_ALGUEM) + (Path(__file__).parents[1] / "web/js/live.js").read_text(encoding="utf-8")
+# ---------- Mamãe Noel: conversa a dois ----------
+import dupla
+td = [t for _, fs in dupla.CONVERSAS for t, _, _ in fs] + [f[0] for f in dupla.EMENDA] + [f[0].format(n="Ana Beatriz") for l in (dupla.ELE_ABRE, dupla.ELA_RESPONDE, dupla.ELA_ABRE, dupla.ELE_RESPONDE) for f in l] + [f[0].format(ns="Ana Beatriz, Tio Carlos e Dona Neide") for fs in dupla.CHEGARAM + dupla.ALGUEM for f in fs]
+ruins = [t for t in td if fi.fala_ok(dupla.limpa(t)) or "{" in t or len(t) > 170 or re.search(r"bem-vind[oa]", t)]
+ve("falas dos dois passam no filtro e servem para qualquer pessoa", not ruins, [(t, fi.fala_ok(dupla.limpa(t))) for t in ruins])
+ve("em toda conversa os dois falam, sem dois turnos seguidos", all(len(fs) >= 3 and all(dupla.dela(x[0]) != dupla.dela(y[0]) for x, y in zip(fs, fs[1:])) for _, fs in dupla.CONVERSAS), len(dupla.CONVERSAS))
+ve("nenhuma conversa começa igual", len({fs[0][0] for _, fs in dupla.CONVERSAS}) == len(dupla.CONVERSAS))
+f1 = _F(); sv_ = dupla.SeparaVozes(f1, True)
+for x in (("Noel: Eu tô em forma!", "alegre", []), ("Mamãe: Forma de pudim. ", "riso", []), ("Só se for.", "riso", []), ("Papai Noel: Magoei!", "riso", []), ("", False), None): sv_.put_nowait(x)
+ve("a fala da IA sai na voz certa, mesmo partida", [x[0] for x in f1[:4]] == ["Eu tô em forma!", "Mamãe: Forma de pudim.", "Mamãe: Só se for.", "Magoei!"] and f1[4:] == [("", False), None], f1)
+f2 = _F(); sv_ = dupla.SeparaVozes(f2, False); sv_.put_nowait(("Mamãe: Oi!", "alegre", [])); sv_.put_nowait(("Noel: Olá!", "alegre", []))
+ve("o riso dele não sai antes da piada dela", [x[1] for x in f1[1:3]] == ["alegre", "alegre"] and all(f[1] != "riso" for f in dupla.EMENDA), f1)
+ve("sem ela em cena, a fala dela não sai na voz dele", [x[0] for x in f2] == ["Olá!"], f2)
+async def _dois():
+    import servidor_live as sl
+    m, ditas, h, env = sl.MotorLive(), [], [1000.], []
+    antes = sl.relogio; sl.relogio = lambda: h[0]
+    m.dizer, m.atender, m._so_agir = lambda f: ditas.append((h[0], [x[0] for x in f])), lambda q: None, lambda a: asyncio.sleep(0)
+    try:
+        await m.do_palco({"tipo": "mamae"}); ela = m.mamae; m.receber({"tipo": "entrou", "uid": "a", "apelido": "Ana"}); m.cumprimentar(h[0]); oi = ditas[-1][1]
+        h[0] += 30; sem = m.mamae; m.receber({"tipo": "entrou", "uid": "b", "apelido": "Carlos"}); m.cumprimentar(h[0]); so = ditas[-1][1]
+        ditas.clear(); m.ultimo_publico = m.ultimo_fim = h[0]; fim = h[0] + 3000
+        while h[0] < fim:                                    # 50 minutos com ela em cena
+            h[0] += .5; m.mamae_ate = h[0] + 15; n = len(ditas); m.sozinho(h[0])
+            if len(ditas) > n: h[0] += 4 * len(ditas[-1][1]); m.ultimo_fim = h[0]
+        async def som(t, guardar=False): return (b"", 1., [])
+        class Ws:
+            async def send_str(self, t): env.append(json.loads(t))
+        m.som = som; m.clientes.add(Ws()); await m.enviar_fala(m.vez, "Mamãe: Boas-vindas!", "alegre", []); await m.enviar_fala(m.vez, "Olá!", "alegre", [])
+    finally: sl.relogio = antes
+    return ela, oi, sem, so, ditas, env, m.partir("Mamãe: Que alegria! Entra logo."), sl.cb.INSTRUCOES
+import json
+ela, oi, sem, so, d2, env, part, ins = asyncio.run(_dois())
+ve("quem entra ouve os dois, pelo nome", ela and len(oi) == 2 and all("Ana" in t for t in oi[:1]) and sum(map(dupla.dela, oi)) == 1, oi)
+ve("sem ela na tela, ele cumprimenta sozinho", not sem and len(so) == 1 and not dupla.dela(so[0]), so)
+ult, volta = {}, []
+for h, f in d2: volta += [h - ult[f[0]]] if f[0] in ult else []; ult[f[0]] = h
+ve("conversa a dois não volta antes de 12 minutos", sum(len(f) > 2 for _, f in d2) > 30 and min(volta, default=9e9) > 720, (len(d2), min(volta, default=0)))
+ve("a tela sabe quem fala e não mostra a marca", [(x.get("quem"), x["texto"]) for x in env if x["tipo"] == "fala"] == [("mamae", "Boas-vindas!"), (None, "Olá!")], env)
+ve("frase dela partida continua dela", part == ["Mamãe: Que alegria!", "Mamãe: Entra logo."], part)
+ve("a IA recebe o papel dela antes do formato de saída", ins.count("MAMÃE NOEL\n") == 1 and ins.index("MAMÃE NOEL\n") < ins.index("\nSAÍDA\n"))
+juntas = " ".join(f[0] for _, l in sac.SOZINHO for f in l) + " ".join(f[0] for f in sac.ABERTURAS + sac.VOLTA + sac.CHEGOU + sac.CHEGARAM + sac.CHEGOU_ALGUEM) + " ".join(td) + (Path(__file__).parents[1] / "web/js/live.js").read_text(encoding="utf-8")
 ve("ninguém pede comentário, curtida ou seguidor (aviso do TikTok)", not re.search(r"\b(escrev[ae] (?:ai|aqui|a sua|o que)|coment[ae] |comentem|curt[ae]|sig[ao]m?|segue a|compartilh)", fi.plano(juntas)), re.findall(r".{25}\b(?:escrev[ae] (?:ai|aqui|a sua|o que)|coment[ae] |comentem|curt[ae]|sig[ao]m?|segue a|compartilh).{15}", fi.plano(juntas)))
 for t, q in (("queria um violão", True), ("bicicleta", True), ("quero uma casa na praia", True), ("adorei a live", False), ("boa noite", False)):
     ve(f"pedido de presente: '{t}'", brinde.pediu(t) == q)

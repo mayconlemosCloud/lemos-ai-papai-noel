@@ -31,17 +31,19 @@ import sac                                                                # noqa
 import simulador as sim                                                   # noqa: E402
 import tiktok                                                             # noqa: E402
 import brinde                                                            # noqa: E402
+import dupla                                                             # noqa: E402
 import voo                                                               # noqa: E402
 from fila import Fila                                                     # noqa: E402
 
 relogio = sv.relogio
 vz.CACHE = AQUI / "cache"                                    # falas da live separadas das da festa
-cb.INSTRUCOES, cb.ESPERA, cb.FALHA = sac.INSTRUCOES, sac.ESPERA, sac.FALHA
+cb.INSTRUCOES, cb.ESPERA, cb.FALHA = sac.INSTRUCOES.replace("\n\nSAÍDA\n", dupla.INSTRUCOES + "\n\nSAÍDA\n"), sac.ESPERA, sac.FALHA
 FORA = {"vestir", "espelho", "foto", "musica"}               # não existem na live
 RISADA = "Rô, rô, rô!"                                       # na voz do Noel: a gravação da festa não permite uso comercial
 RESPIRO = 1.1                                                # s entre uma fala e outra
 PAUSA = (3.5, 7.5)                                           # s entre um causo e outro enquanto ele fala sozinho
 PEDIDO = 20.                                                 # s no mínimo entre dois pedidos de presente de Natal feitos por comentário
+CUMPRIMENTA_DUPLA = 22.                                      # a dois demora mais: sobra tempo para conversa e respostas
 CUMPRIMENTA = 12.                                            # s no mínimo entre dois cumprimentos: quem entra junto é recebido junto
 ALGUEM = 45.                                                 # idem para quem tem apelido que não dá para ler: a frase não tem nome e cansa
 CHEGADA = 40.                                                # quem entrou há mais tempo que isso já ouviu outra coisa ou saiu
@@ -71,6 +73,9 @@ class MotorLive(sv.Motor):
     def __init__(self, onde_voz=None, ia_por_minuto=1.):
         self.fila, self.presentes = Fila(), pr.Presentes()
         super().__init__(simulado=False, microfone=False, onde_voz=onde_voz)
+        self.voz = dupla.VozDupla(4, onde_voz)
+        self.mamae_ate = -1e9                                # o palco avisa de tempos em tempos que ela está em cena
+        self._ela = False                                    # de quem é a fala que está saindo
         self.roteiro = sac.RoteiroSAC(self.sorteio, self.fila.pessoa)
         self.intervalo_ia = 60. / ia_por_minuto if ia_por_minuto > 0 else float("inf")
         self.ia_em = deque(maxlen=400)                       # quando cada resposta da IA aconteceu
@@ -83,6 +88,7 @@ class MotorLive(sv.Motor):
         self.paineis = set()
         self.atual = None                                    # quem está sendo atendido
         self.novos = []                                      # quem entrou e ainda não foi recebido: (nome, quando)
+        self.presentes_agora = deque(maxlen=12)              # nomes de quem entrou ou comentou por último
         self.recebidos = {}                                  # uid -> quando entrou pela última vez
         self.agradeceu = 0                                   # agradecimentos seguidos
         self.ultimo_publico = self.ultimo_fim = relogio()
@@ -114,7 +120,7 @@ class MotorLive(sv.Motor):
         await self.estado("carregando", "Abrindo o SAC do Polo Norte")
         ligar = asyncio.create_task(self._ligar_codex())
         try:
-            fixas = sac.fixas()
+            fixas = sac.fixas() + dupla.fixas()
             await laco.run_in_executor(self._ex_voz, self._cache_do_disco, [*fixas, RISADA])
             await laco.run_in_executor(self._ex_voz, self.voz.carregar)
             self.riso = await self.som(RISADA, guardar=True)
@@ -178,6 +184,8 @@ class MotorLive(sv.Motor):
                     self._evento("presente", ap, f"{e.get('presente')} x{q}", "ok", "")
             elif t == "entrou":
                 agora, n = relogio(), filtro.nome_falado(ap)
+                if n != filtro.ANONIMO and n not in self.presentes_agora and uid not in self.fila.bloqueados:
+                    self.presentes_agora.append(n)
                 visto, self.recebidos[uid] = self.recebidos.pop(uid, -1e9), agora
                 if len(self.recebidos) > 2000:
                     self.recebidos.pop(next(iter(self.recebidos)))
@@ -260,14 +268,41 @@ class MotorLive(sv.Motor):
             return
         self.sozinho(agora)
 
+    @property
+    def mamae(self):
+        return relogio() < self.mamae_ate
+
+    @staticmethod
+    def partir(texto):
+        p = sv.Motor.partir(dupla.limpa(texto))
+        return [dupla.MARCA + x for x in p] if dupla.dela(texto) else p
+
+    def no_centro(self, falas):
+        """Ela fica no centro: se ele estiver passeando, volta para conversar."""
+        return falas if self.cena.lugar == "centro" else [(falas[0][0], falas[0][1], ["ir:centro", *falas[0][2]]), *falas[1:]]
+
+    async def mandar(self, **m):
+        if m["tipo"] == "fala" and self._ela:
+            m["quem"] = "mamae"
+        await super().mandar(**m)
+
     def cumprimentar(self, agora):
         """Fala logo com quem acabou de entrar, pelo nome. -> True se falou."""
         self.novos = [x for x in self.novos if agora - x[1] < CHEGADA]
-        if not self.novos or agora - self.ultima_vinda < CUMPRIMENTA:
+        if not self.novos or agora - self.ultima_vinda < (CUMPRIMENTA_DUPLA if self.mamae else CUMPRIMENTA):
             return False
         ns = list(dict.fromkeys(n for n, _ in self.novos if n != filtro.ANONIMO))[-3:]
         if not ns and agora - self.ultimo_alguem < ALGUEM:
             return False
+        if self.mamae:
+            falas = dupla.cumprimento(ns, self.sorteio)
+            if not ns:
+                self.ultimo_alguem = agora
+            self.novos, self.ultima_vinda = [], agora
+            reg("live", "cumprimentou", nomes=ns, dupla=True)
+            self.atender(None)
+            self.dizer(self.no_centro(falas))
+            return True
         if len(ns) > 1:
             t, emocao, a = self.sorteio("chegaram", sac.CHEGARAM)
             t = t.format(ns=", ".join(ns[:-1]) + " e " + ns[-1])
@@ -355,17 +390,24 @@ class MotorLive(sv.Motor):
             asyncio.create_task(self._so_agir(self.sorteio("mudo_longe", sac.MUDO_PASSEIO) if longe else self.sorteio("mudo", sac.MUDO)))
             return
         lista = [x for x in sac.SOZINHO if longe or x[0] not in sac.PASSEIO]
+        a_dois = self.mamae and self.passeios != 1 and self.tipo_antes != "dupla"      # um papo a dois, um causo dele
+        if a_dois:
+            lista = dupla.CONVERSAS
         if self.passeios == 1:                               # a primeira saída é sempre para as renas ou o trenó
             lista = [x for x in lista if x[0] == "renas"]
         tipo, falas = self.causo(lista, agora)
-        if not longe and self.cena.lugar != "centro":
+        if (a_dois or not longe) and self.cena.lugar != "centro":
             falas = [(falas[0][0], falas[0][1], ["ir:centro", *falas[0][2]]), *falas[1:]]
         # Causo novo da IA só com público e quando ela está sobrando: a vez dela é de quem mandou presente.
         if self.usar_ia and self.conectada and quieto < PASSEIA and (not self.ia_em or agora - self.ia_em[-1] >= self.intervalo_ia * 2):
             self.no_balcao = True
-            self.responder({"evento": "sozinho", "assunto": self.tema or self.sorteio("assunto", sac.ASSUNTOS), "ja_contou": list(self.ditas)[:6], "_ia": True, "_prontas": falas})
+            self.responder({"evento": "conversa" if self.mamae else "sozinho", **({"na_live": self.na_live()} if self.mamae else {}), "assunto": self.tema or (self.sorteio("assunto_dupla", dupla.ASSUNTOS) if self.mamae else self.sorteio("assunto", sac.ASSUNTOS)), "ja_contou": list(self.ditas)[:18 if self.mamae else 6], "_ia": True, "_prontas": falas})
             return
         self.dizer(falas)
+
+    def na_live(self):
+        """Até três nomes de quem entrou ou comentou há pouco, para a conversa ter gente de verdade."""
+        return random.sample(self.presentes_agora, min(3, len(self.presentes_agora)))
 
     def causo(self, lista, agora):
         """Um que ainda não contou; se já contou todos, um dos mais antigos. Evita dois seguidos do mesmo estilo."""
@@ -406,12 +448,15 @@ class MotorLive(sv.Motor):
             t, emocao, a = self.sorteio("pesca", sac.PESCA)
             fila.put_nowait((t, emocao, a))
         evento = {**evento, "_voltou": False, "_sorteado": False}
+        mamae = self.mamae and self.cena.lugar in ("centro", "bancada") or self.mamae and evento["evento"] == "conversa"
         if not evento.get("_ia"):
             try:
                 falas, nome, tchau = (evento["_prontas"], "", False) if "_prontas" in evento else self.roteiro.responder(evento, self.ultima_fala)
                 for texto, emocao, a in falas:
                     for j, x in enumerate([texto] if vz.chave(texto) in self.cache else self.partir(texto)):
                         fila.put_nowait((x, emocao, a if j == 0 else []))
+                if mamae and evento.get("texto") and random.random() < .45 and sac.tema_de(evento["texto"]) not in dupla.SEM_EMENDA:
+                    fila.put_nowait(self.sorteio("emenda", dupla.EMENDA))
                 fila.put_nowait((nome, tchau))
             except Exception as e:
                 falha("frase pronta", e, evento=evento)
@@ -435,7 +480,9 @@ class MotorLive(sv.Motor):
             self.luna.esquecer()
         uso = self.codex.uso
         # O motor da festa só entende o evento limpo; a consulta de cota acima fica em cache e não repete.
-        await super()._produzir(limpo, fila, med)
+        if mamae:
+            limpo["mamae_noel"] = True
+        await super()._produzir(limpo, dupla.SeparaVozes(fila, mamae), med)
         await asyncio.sleep(0)
         if (u := self.codex.uso) and u is not uso:
             self.tokens["entrada"] += u.get("inputTokens") or 0
@@ -452,6 +499,7 @@ class MotorLive(sv.Motor):
 
     async def enviar_fala(self, vez, texto, emocao, acoes_, som=None):
         """Última porta antes da voz: nada passa sem conferir, nem o que a IA escreveu."""
+        ela, marcado, texto = dupla.dela(texto), texto, dupla.limpa(texto)
         if m := filtro.fala_ok(texto, self._politica):
             reg("live", "fala_barrada", texto=texto, motivo=m)
             self._evento("barrada", "Noel", texto, "bloqueado", m)
@@ -462,7 +510,7 @@ class MotorLive(sv.Motor):
         if any(isinstance(a, dict) and a["nome"] == "passeio" for a in acoes_):
             self.pendentes["passeio"] = relogio() + 90          # em voo não puxa assunto; o palco renova e avisa o fim
         try:
-            som = som or await self.som(texto)
+            som = som or await self.som(marcado)
         except Exception as e:                               # sem memória para a voz: a graça do presente acontece mesmo assim
             reg("live", "voz_falhou", texto=texto, erro=type(e).__name__)
             self._evento("aviso", "Noel", texto, "sem voz", "faltou memória no computador")
@@ -470,11 +518,15 @@ class MotorLive(sv.Motor):
                 await self._so_agir(acoes_)
                 await asyncio.sleep(max(3, len(texto) / 14))  # o tempo que a fala levaria: não queima os causos nem força a voz
             return True
-        ok = await super().enviar_fala(vez, texto, emocao, acoes_, som)
+        self._ela = ela
+        try:
+            ok = await super().enviar_fala(vez, texto, emocao, acoes_, som)
+        finally:
+            self._ela = False
         if ok:
-            self.ditas.appendleft(texto)
+            self.ditas.appendleft(marcado)
             if isinstance(self._disse, list):
-                self._disse.append(texto)
+                self._disse.append(marcado)
         return ok
 
     async def foto_presente(self, req):
@@ -496,6 +548,9 @@ class MotorLive(sv.Motor):
                 self.dizer([(self.sorteio("voo_preguica", voo.PREGUICA) if m.get("falhou") else self.sorteio("voo_volta", voo.VOLTA), "riso", [])])
             return
         t = m.get("tipo")
+        if t == "mamae":
+            self.mamae_ate = relogio() + 15
+            return
         if t in ("texto", "presenca", "gesto_convidado", "musica"):
             return                                           # caminhos da festa que não existem aqui
         if t == "iniciar":
