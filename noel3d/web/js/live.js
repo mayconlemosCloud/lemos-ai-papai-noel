@@ -5,7 +5,7 @@ import { PALAVRAS } from './palco-presentes.js';
 Object.assign(PALAVRAS, { 'realistic-christmas-stocking': 'meia meias', 'realistic-santa-sleigh': 'treno', 'realistic-gingerbread-house': 'panetone biscoito' });
 const $ = s => document.querySelector(s), espera = s => new Promise(r => setTimeout(r, s * 1000));
 $('#capa h1').innerHTML = 'SAC do<br>Papai Noel'; $('#capa p').textContent = 'Ele está de férias, mas atende.'; $('#comecar').textContent = 'Abrir o atendimento';
-document.body.insertAdjacentHTML('beforeend', '<canvas id="fx"></canvas><div id="sac"><div id="placa"><b>SAC do Papai Noel</b></div><div id="faz">🎁 Pedidos de Natal &nbsp;·&nbsp; 🛷 Passeios de trenó</div><div id="cartao"><b></b><span></span></div></div><div id="simula">SIMULAÇÃO</div>');
+document.body.insertAdjacentHTML('beforeend', '<canvas id="fx"></canvas><div id="sac"><div id="placa"><b>SAC do Papai Noel</b></div><div id="cartao"><b></b><span></span></div></div><div id="simula">SIMULAÇÃO</div>');
 const quedas = () => JSON.parse(sessionStorage.getItem('quedas') || '[]').filter(t => Date.now() - t < 6e5), voltar = sessionStorage.getItem('voltar') === '1'; sessionStorage.removeItem('voltar'); let caiu = false;
 function recarrega() { // faltou memória e o 3D caiu (tela branca): recarrega sozinho e volta ao ar
   if (caiu) return; const q = quedas(); if (q.length >= 4) return; caiu = true; // caindo sem parar: não fica piscando na frente do público
