@@ -17,6 +17,12 @@ TETO = 60_000
 # os globos de neve da tela: o que a pessoa escolheu -> a frase que ela diria
 OPCOES = {"presente": "quero ganhar um presente", "treno": "quero passear de trenó", "renas": "quero conhecer as renas", "musica": "toca uma música de natal",
           "gorro": "quero um gorro", "luvas": "quero luvas mágicas", "foto": "quero tirar uma foto", "neve": "faz nevar"}
+# escolheu um globo e o Noel fez uma pergunta: como se reconhece a pergunta, e como ele a repete
+COR = re.compile(r"\bcor\b")
+ESPERA = {"presente": (re.compile(r"\bpresentes?\b|\bo (segundo|terceiro|quarto)\b|\bno ultimo\b|\blista\b|\bo que mais voce quer\b"), "Que presente você quer?"),
+          "gorro": (COR, "Que cor você quer?"), "luvas": (COR, "Que cor você quer?"), "treno": (ONDE, "Onde você mora?"),
+          "renas": (re.compile(r"\b(qual|que) nome\b"), "Que nome você daria para ela?")}
+VAGO = re.compile(r"^(sim|oba|ta|ok|legal|quero|(eu )?(quero )?(ganhar )?(um |o |meu )?presentes?)$")
 E_AGORA = ["O que você quer fazer agora?", "E agora, o que você quer fazer?"]
 
 
@@ -46,11 +52,12 @@ class Visita:
         self.viagem.tentou, self.viagem.opcoes, self.viagem.pergunta = int(v.get("tentou", 0)), list(v.get("opcoes", [])), str(v.get("pergunta", ""))
         self.ultima = str(e.get("ultima", ""))[:500]
         self.abriu = bool(e.get("abriu"))
+        self.escolha = e.get("escolha") if e.get("escolha") in ESPERA else ""      # globo escolhido que ainda espera a resposta da pessoa
         self.roda, self.chamou_roda = roda.Roda(e.get("roda")), bool(e.get("chamou_roda"))
 
     def estado(self):
         r = {k: sorted(v) if isinstance(v, set) else v for k, v in vars(self.roteiro).items() if k not in ("sorteio", "adiantar", "tem_foto", "porque")}
-        return {"roteiro": r, "sorteio": self.sorteio.restam, "cena": vars(self.cena), "viagem": vars(self.viagem), "ultima": self.ultima, "abriu": self.abriu, "roda": self.roda.estado(), "chamou_roda": self.chamou_roda}
+        return {"roteiro": r, "sorteio": self.sorteio.restam, "cena": vars(self.cena), "viagem": vars(self.viagem), "ultima": self.ultima, "abriu": self.abriu, "escolha": self.escolha, "roda": self.roda.estado(), "chamou_roda": self.chamou_roda}
 
     # ---------------------------------------------------------- o que responder (mesma ordem de servidor.Motor)
     def atender(self, p, so_regras=False):
@@ -66,9 +73,27 @@ class Visita:
         escolheu = tipo == "opcao"
         if escolheu:                                         # tocou num globo, ou disse o nome dele
             tipo, texto = "fala", texto or OPCOES[p["qual"]]
+            # começa do zero: a pergunta de antes não vale mais
+            self.escolha, self.ultima, self.viagem = p["qual"] if p["qual"] in ESPERA else "", "", Viagem()
+            self.roteiro.assunto, self.roteiro.cor_de = None, ""
+            if p["qual"] == "presente":
+                self.roteiro.lista, self.roteiro.revelou = [], False
         r = self.rodar(p, tipo, texto)
         if r:
             return r, False
+        if self.escolha and self.roteiro.assunto and tipo == "fala" and (len(texto.split()) > 8 or "?" in texto or re.match(r"(quem|que|o que|como|por ?que|quant[oa]s?|onde|quando|qual|voce)\b", plano(texto))):
+            self.escolha = ""                                # quis conversar de verdade: volta para a IA
+        if self.escolha and not escolheu and not self.roteiro.assunto:      # vai até o fim do que a pessoa escolheu, sem passar pela IA, que não viu a escolha
+            lembra = (ESPERA[self.escolha][1], "curioso", [])
+            if tipo == "gesto" or tipo == "fala" and self.escolha == "presente" and VAGO.search(plano(texto)):
+                return [lembra], False
+            if tipo == "silencio" and not self.roteiro.lista:
+                return [("Pode falar, estou ouvindo!", "carinhoso", []), lembra], False
+            if self.escolha == "presente":
+                if re.search(r"\bqualquer\b", plano(texto)):
+                    texto = "surpresa"
+                if "o que mais" in plano(self.ultima):        # o roteiro reconhece a lista por esta frase
+                    self.ultima = "Que presente você quer?"
         if tipo == "fala":
             if p.get("musica") and mandou_parar(texto):
                 return [("Pronto, desliguei a vitrola!", "alegre", ["musica:parar"])], False
@@ -81,7 +106,7 @@ class Visita:
             if tipo == "fala" and not escolheu and (r := self.apresentou(texto)):
                 return r, False
             # a resposta da cor do gorro ou das luvas é regra daqui; o resto é conversa
-            escolheu = escolheu or tipo == "fala" and bool(self.roteiro.cor_de and cb.achar_cor(texto))
+            escolheu = escolheu or bool(self.escolha) or tipo == "fala" and bool(self.roteiro.cor_de and cb.achar_cor(texto))
             if so_regras and not escolheu:
                 return None
             if not escolheu and self.ia and (r := self.ia({"evento": tipo, "texto": texto, "gesto": p.get("gesto")})):
@@ -182,6 +207,8 @@ class Visita:
             for j, t in enumerate(partes):
                 saida.append({"texto": t, "emocao": emocao, "acoes": acoes if j == 0 else [], "som": som(t), **({"prepara": True} if ONDE.search(plano(t)) else {})})
                 self.ultima = t
+        if self.escolha and (self.opcoes or not self.roteiro.assunto and not (ESPERA[self.escolha][0].search(plano(self.ultima)) or self.escolha == "treno" and self.viagem.espera(self.ultima))):
+            self.escolha = ""                                 # respondida, ou mudou de assunto
         proxima = self.roda.proxima()                         # a voz de quem vem depois já vai sendo buscada
         return {"falas": saida, "tchau": tchau, "estado": self.estado(), "opcoes": self.opcoes, "adianta": [som(x) for x in re.split(r"(?<=[!?])\s+", proxima, maxsplit=1)] if proxima else []}
 
@@ -228,14 +255,17 @@ class handler(BaseHTTPRequestHandler):
             corpo = self.rfile.read(n)
             d = json.loads(corpo)
             pedido = d["pedido"]
-            r = None
+            r, quem = None, "regras"
             if pedido.get("tipo") in ("fala", "silencio", "gesto"):      # roda, trenó e vitrola são regras daqui, com ou sem IA
                 r = Visita(d.get("estado") or {}).responder(pedido, so_regras=True)
             if r is None and pedido.get("tipo") in ("abrir", "fala", "silencio", "gesto"):
-                r = consultar_ponte(corpo, self.headers.get("x-aparelho", ""))
+                r, quem = consultar_ponte(corpo, self.headers.get("x-aparelho", "")), "ia"
             if r is None:
+                quem = "pronta"
                 r = Visita(d.get("estado") or {}).responder(pedido)
             codigo = 200
+            # para achar defeitos nos registros da Vercel: só o caminho, nunca o que a pessoa disse
+            print("[conversa]", json.dumps({"tipo": str(pedido.get("tipo"))[:12], "qual": pedido.get("qual") if pedido.get("qual") in OPCOES else "", "respondeu": quem, "falas": len(r["falas"]), "globos": bool(r.get("opcoes")), "espera": str(r["estado"].get("escolha") or "")[:12]}), flush=True)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             print("[conversa] recusou", repr(e)[:200], flush=True)
             codigo, r = 400, {"erro": "pedido inválido"}
