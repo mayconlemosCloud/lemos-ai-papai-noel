@@ -54,7 +54,8 @@ export class MotorLocal {
   cancelar() { this.vez++; this.gerando = false; this.pendentes.clear(); }
 
   // ---------- falar
-  async som(url) { // -> endereço do áudio, duração e movimentos da boca
+  async som(url) { try { return await this.pegaSom(url); } catch { await dorme(700); return this.pegaSom(url); } } // uma falha de rede não derruba a resposta inteira
+  async pegaSom(url) { // -> endereço do áudio, duração e movimentos da boca
     const gravada = url.startsWith('/falas/'), [q, j] = await Promise.all([fetch(url), gravada ? fetch(url.replace(/\.\w+$/, '.json')).then(x => x.json()) : null]); if (!q.ok) throw new Error('voz ' + q.status);
     const b = await q.blob(), u = URL.createObjectURL(b); setTimeout(() => URL.revokeObjectURL(u), 180000); return { audio: u, dur: j?.dur ?? (b.size - 44) / 48000, visemas: j?.visemas ?? JSON.parse(q.headers.get('x-boca') || '[]') };
   }

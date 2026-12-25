@@ -25,7 +25,7 @@ def confere(nome, certo, mais=""):
 Q = teatro.OUTRA[0]
 for texto, ultima, quer in [
         ("chama a Mamãe Noel", "", True), ("cadê a Mamãe Noel?", "", True), ("Mamãe Noel!", "", True), ("quero ver a Mamãe Noel", "", True), ("chama sua esposa", "", True), ("sim", teatro.CONVITE[0], True),
-        ("quero", Q, True), ("mais uma", Q, True), ("faz o bolo com a Mamãe Noel", "", "bolo"), ("não", Q, "nao"), ("não quero", Q, "nao"), ("chega", Q, "nao"),
+        ("quero", Q, True), ("mais uma", Q, True), ("faz o bolo com a Mamãe Noel", "", "bolo"), ("não", Q, "nao"), ("dança com a Mamãe Noel", "", "danca"), ("duelo de dança", "", "duelo"), ("não quero", Q, "nao"), ("chega", Q, "nao"),
         ("como se chama a Mamãe Noel?", "", ""), ("quantos anos tem a Mamãe Noel?", "", ""), ("quero um bolo", "", ""), ("quero um karaokê", "", ""), ("faz nevar", "", ""), ("quero tirar uma foto", "", ""),
         ("quero ver as renas", "", ""), ("sim", "Que tal um passeio de trenó?", ""), ("minha mãe chama Maria", "", ""), ("quero dançar", "", ""), ("quero um presente da Mamãe Noel", "", ""), ("toca uma música", "", ""),
         ("quero passear de trenó", Q, ""), ("me conta uma piada", Q, "")]:
@@ -57,6 +57,17 @@ for f in cb.CAUSOS + cb.ADIVINHAS:
     confere("causo longo para a voz do link: " + f[0][0], all(len(t) <= 210 for t, _, _ in f))
 r = cb.Roteiro(cb.Sorteio())
 confere("conta um causo", list(r.responder({"evento": "fala", "texto": "me conta uma história"}, "")[0]) in [list(c) for c in cb.CAUSOS])
+
+t = teatro.Teatro()
+confere("conversa dos dois", t.pedido("quero ver você e a Mamãe Noel conversando", "").startswith("papo"))
+for i in range(len(tc.PAPOS)):
+    f = teatro.Teatro().falas(f"papo{i}", cb.Sorteio())
+    confere(f"papo {i}", all(teatro.e_teatro(a) for _, _, a in f) and not any(isinstance(a, dict) and a.get("faz") == "comeca" for _, _, ac in f for a in ac))
+vistas, t = [], teatro.Teatro()
+for _ in range(40):
+    vistas.append(t.proxima())
+    t.falas(vistas[-1], cb.Sorteio())
+confere("não repete em seguida", all(a != b for a, b in zip(vistas, vistas[1:])), vistas)
 
 # a visita inteira: chama, vê, quer outra, dispensa
 s, t = cb.Sorteio(), teatro.Teatro()

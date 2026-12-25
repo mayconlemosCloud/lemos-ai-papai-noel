@@ -25,7 +25,7 @@ _SOBRE = re.compile(r"\b(como|qual|quais|quem|quant[oa]s?|por ?que|quando|ganhar
 _VEM = re.compile(r"\b(cham\w+|cade|onde|ver|traz\w*|traga|vem|venha|vir|mostr\w+|conhecer|conversar|falar|aparec\w+|quero|queria|entra|busca)\b")
 _NOVE = re.compile(r"\bnao (quer\w*|gost\w*|faz|faca|precisa|cham\w+)\b")
 # Sem falar da Mamãe Noel, só vale o que não se confunde com presente, foto, música ou neve.
-_DIRETO = {"duelo": r"\b(duelo|batalha) de danca\b", "neve": r"\bguerra de (bolas?|bolinhas?|neve)\b", "ceia": r"\bceia de natal\b", "show": r"\bkaraoke\b", "magica": r"\b(show|truque) de magica\b|\b(faz|faca) (uma )?magica\b",
+_DIRETO = {"duelo": r"\b(duelo|batalha) de danca\b", "danca": r"\bdanca de oculos\b", "neve": r"\bguerra de (bolas?|bolinhas?|neve)\b", "ceia": r"\bceia de natal\b", "show": r"\bkaraoke\b", "magica": r"\b(show|truque) de magica\b|\b(faz|faca) (uma )?magica\b",
            "academia": r"\baula de ginastica\b"}
 _FAZ = re.compile(r"\b(faz|faca|facam|fazer|fazem|quero ver|mostra\w*|bora|vamos|podem?|prepara\w*|encena\w*|brinca\w*)\b|^(um |uma |o |a )?(duelo|batalha|guerra|ceia|karaoke|show|truque|aula)\b")
 
@@ -40,7 +40,7 @@ class Teatro:
 
     def __init__(self, e=None):
         e = e or {}
-        self.feitas = [str(x) for x in e.get("feitas") or []][-30:]
+        self.feitas = [str(x) for x in e.get("feitas") or []][-60:]
         self.chamou, self.aqui = bool(e.get("chamou")), bool(e.get("aqui"))
 
     def estado(self):
@@ -60,6 +60,8 @@ class Teatro:
                 return self.proxima()
         if re.search(r"\b(quer(o|ia)|ganhar|me da) (um|uma)\b|\bde presente\b", t) and not (ela or re.search(r"\bquero (um|uma) (duelo|batalha|guerra|show|aula)\b", t)):
             return ""                                        # "quero um karaokê" é presente
+        if (ela or self.aqui and re.search(r"\b(voces|casal)\b", t)) and re.search(r"\b(convers(em|a|ar|ando|inha)|papo|brig(a|uem|ar)|discut\w+|fofoca\w*)\b", t) and not re.search(r"\bconversar? com\b", t):
+            return self.papo()
         for k, r in _DIRETO.items():
             if k in tc.PRONTAS and re.search(r, t) and (_FAZ.search(t) or ela):
                 return k
@@ -83,12 +85,18 @@ class Teatro:
         return [*falas[:-1], CONVITE]
 
     def proxima(self):
-        """A primeira é a do bolo; depois, uma que ainda não fez."""
+        """A primeira é a do bolo; depois, uma que ainda não fez. De vez em quando, só uma conversinha dos dois."""
         if not self.feitas:
             return "bolo"
+        if len(self.feitas) > 1 and not any(k.startswith("papo") for k in self.feitas[-2:]) and random.random() < .5:
+            return self.papo()
         todas = sorted(tc.PRONTAS)
         novas = [k for k in todas if k not in self.feitas]
         return random.choice(novas or [k for k in todas if k != self.feitas[-1]] or todas)
+
+    def papo(self):
+        todos = [f"papo{i}" for i in range(len(tc.PAPOS))]
+        return random.choice([k for k in todos if k not in self.feitas] or todos)
 
     # ---------------------------------------------------------- as falas
     def falas(self, que, sorteio):
@@ -102,9 +110,9 @@ class Teatro:
         if not self.aqui:
             saida = [(sorteio("mamae_chama", CHAMA), "alegre", [aqui, "gesto:chamar"]), (MARCA + sorteio("mamae_chega", CHEGA), "alegre", [aqui, "gesto:acenar"])]
         self.chamou = self.aqui = True
-        self.feitas = (self.feitas + [que])[-30:]
+        self.feitas = (self.feitas + [que])[-60:]
         for i, (t, e, a) in enumerate(falas):
-            comeca = [{"nome": "cena", "faz": "comeca", "itens": itens, "fora": que == "neve"}] if i == 0 else []
+            comeca = [{"nome": "cena", "faz": "comeca", "itens": itens, "fora": que == "neve"}] if i == 0 and itens is not None else []
             saida.append((t, e, [aqui, *comeca, *a]))
         return [*saida, (sorteio("mamae_outra", OUTRA), "curioso", [aqui, {"nome": "cena", "faz": "fim"}])]
 

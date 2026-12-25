@@ -88,7 +88,7 @@ CENAS = [
         M(["Ela tá mastigando a minha cortina!", "Ela tá olhando pro meu bolo, meu velho!"], jeito("rena", "balanca"), olha("mamae", "rena", 4), e="surpreso"),
         N(["Vai, menina! Tem capim fresquinho lá fora!", "Bora, bora! Lá fora tem cenoura!"], jeito("rena", ""), leva("rena", (3.2, 0, 1.2), 3.), gesto("noel", "apontar"), pausa(.6)),
         M(["Come mais que você e reclama menos. Vou trocar.", "Educada! Limpou as patas. Você nunca limpou."], olha("mamae", "noel"), PIADA, respiro(1.3))]),
-    ("duelo", "Duelo de dança", [], r"\b(duelo|batalha|danc\w+|discoteca|balada)\b", [
+    ("duelo", "Duelo de dança", [], r"\b(duelo|batalha|discoteca|balada)\b", [
         N(["Velha, eu te desafio! Duelo de dança!", "Hoje tem duelo! Quero ver me acompanhar!"], gesto("noel", "apontar"), OCULOS, som("tcharam")),
         M(["Segura a dentadura, meu velho!", "Afasta a poltrona, que eu vou precisar de espaço!"], DISCO, pausa(.6), e="riso"),
         N(["Olha o passo da rena manca!", "Esse é o passo do trenó sem freio!"], PERTO_ELE, clipe("noel", "Dance", 5.5), pausa(3.6), e="riso"),
@@ -189,17 +189,66 @@ VOO = [N(["Velha, vamos dar uma volta de trenó? Destino: {c}!", "Hoje eu te lev
        M(["Vamos! Mas quem lê o mapa sou eu.", "Vamos! E sem correr, que eu acabei de arrumar o cabelo."], e="riso")]
 VOO_CHEGA = ["Olha {c}, que beleza! Viu? Era só virar na outra nuvem.", "Chegamos em {c}! Você passou da entrada duas vezes, meu velho."]
 
-PRONTAS = {"bolo"}                                           # as que já rodaram com voz aqui
+# Conversinhas de casal, sem objeto nem truque: uma por linha, "M" é ela.
+_PAPOS = """
+Velha, cadê o bolo que tava aqui? | M Que bolo? | O de chocolate, com cobertura. | M Se você não comeu, como é que sabe da cobertura? | Eu vou ali ver as renas.
+M Meu velho, você tomou o remédio? | Tomei! | M Qual? | O redondo. | M Aquilo era um botão do seu casaco.
+Hoje eu acordei me sentindo com vinte anos! | M Vinte anos de quê? | De garantia vencida.
+M O médico mandou você caminhar. | Eu caminhei! | M Até onde? | Até a geladeira. Ida e volta. Três vezes.
+Eu tô em plena forma! | M Forma de pudim, só se for. | Pudim é uma forma. Eu não menti.
+M Quem deixou a toalha molhada em cima da cama? | Foi um duende! | M Do seu tamanho? | Tem duende que cresce muito.
+Velha, eu sonhei que a gente tava de férias na praia. | M Que lindo! E o que você fazia? | Dormia. | M Então nem no sonho você mudou.
+M A minha mãe vem passar uns dias aqui. | Que notícia boa! Quantos? | M Até a Páscoa. | Acho que eu ouvi o trenó me chamando.
+Eu comprei uma esteira pra fazer exercício! | M E já usou? | Uso todo dia. Tá segurando as minhas roupas.
+M Você roncou a noite toda. | Eu não ronco, eu aqueço o motor do trenó. | M Então desliga, que a vizinha mora a noventa quilômetros e reclamou.
+Velha, você ainda me acha bonito? | M Eu acho você muito engraçado. | Não foi isso que eu perguntei. | M Foi por isso que eu respondi assim.
+M Os duendes pediram aumento. | E o que você disse? | M Que o chefe ia decidir. | E o que é que eu decidi? | M Você deu quinze por cento.
+Hoje quem vai fazer o jantar sou eu! | M Que maravilha! O que vai ser? | Torrada. | M E o cheiro de queimado? | É o tempero.
+M Lembra do nosso primeiro encontro? | Claro que lembro! Você tava de vermelho! | M Quem tava de vermelho era você. | Então eu tava lindo.
+Eu perdi os meus óculos. | M Tão na sua cabeça. | Ah! E a minha cabeça, onde tá? | M Essa a gente procura faz tempo.
+M Meu velho, você conversou com a rena sobre a grama? | Conversei. Ela tem argumentos muito bons. | M E a grama? | Já era.
+Eu aprendi uma dança nova! | M Mostra! | Esse barulho foi o joelho. A dança era só isso.
+M Adivinha quem quebrou a cadeira de balanço? | Ela já tava cansada. | M Ela tem três meses! | Três meses comigo é muita coisa.
+Velha, quem você salvava primeiro: eu ou o bolo? | M O bolo tá no forno ou já saiu? | Isso faz diferença? | M Muita.
+M Hoje é a sua vez de lavar a louça. | Mas as minhas mãos são delicadas! | M Você entra em chaminé! | Mas com carinho.
+Eu li que quem ri vive mais. | M Então casada com você eu sou eterna. | Isso foi um elogio? | M Dorme com essa dúvida.
+M Você falou pros duendes que é você quem manda em casa? | Falei. | M E eles? | Riram até a hora do almoço.
+Tô pensando em pintar o trenó de azul. | M E o gorro? | Azul também! | M E quando perguntarem do Papai Noel? | Digo que ele saiu.
+M Achei uma meia sua dentro do piano. | Então era por isso que ele tava desafinado! | M Não, meu velho. Isso é porque você toca.
+Minha velha, qual é o segredo de um casamento tão longo? | M Paciência. | A minha? | M Rô, rô, rô! Essa foi a melhor do ano.
+M Eu te pedi pra comprar uma dúzia de ovos. | E eu trouxe! | M Trouxe uma galinha. | Eu trouxe a fábrica!
+Velha, os meus botões tão encolhendo. | M Os botões? | Todos! E ao mesmo tempo! | M Deve ser o clima. Larga essa rabanada.
+M Seu celular tocou a manhã inteira. | Quem era? | M O despertador. | Não conheço. Deixa tocar.
+Ontem eu corri dois quilômetros! | M Atrás de quê? | Do carrinho de sorvete. | M E alcançou? | Ele teve pena e parou.
+M Vamos fazer uma arrumação na oficina? | Vamos! Você começa. | M E você? | Eu termino. Ano que vem.
+"""
+
+
+def _papo(linha):
+    falas = []
+    for i, t in enumerate(linha.split(" | ")):
+        ela = t.startswith("M ")
+        t = soltar(t[2:] if ela else t)
+        falas.append(((MARCA if ela else "") + t, "curioso" if t.endswith("?") else "alegre", ["gesto:pensar"] if i == 0 and not ela else []))
+    f = falas[-1]
+    falas[-1] = (f[0], "riso", ["gesto:rir", respiro(.8)])
+    return falas
+
+
+PAPOS = [_papo(x) for x in _PAPOS.strip().split("\n")]
+PRONTAS = {"bolo", "danca", "duelo"}                                           # as que já rodaram com voz aqui
 
 
 def monta(chave):
     """-> (objetos, falas) com uma versão sorteada de cada fala."""
+    if chave.startswith("papo"):
+        return None, [(t, e, [dict(a) if isinstance(a, dict) else a for a in ac]) for t, e, ac in PAPOS[int(chave[4:])]]
     c = next(x for x in CENAS if x[0] == chave)
     return c[2], [(random.choice(t), e, [dict(a) if isinstance(a, dict) else a for a in ac]) for t, e, ac in c[4]]
 
 
 def fixas():
-    return [t for c in CENAS if c[0] in PRONTAS for f in c[4] for t in f[0]]
+    return [t for c in CENAS if c[0] in PRONTAS for f in c[4] for t in f[0]] + [f[0] for p in PAPOS for f in p]
 
 
 for _c in CENAS:                                             # falado, não escrito
