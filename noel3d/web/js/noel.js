@@ -68,8 +68,8 @@ const VERT = /* glsl */`
   float barr=gss(p.y-1.1,.2)*(1.-smoothstep(.2,.3,abs(p.x)));
   transformed+=normalize(vec3(p.x,.0,p.z+.001))*barr*uResp*.007; transformed.y+=smoothstep(1.05,1.3,p.y)*uResp*.004;
 }`;
-const FRAG_TOPO = /* glsl */`
-uniform float uPiscaE,uPiscaD,uAperta,uJaw,uRound; uniform vec2 uOlhar;
+export const FRAG_TOPO = /* glsl */`
+uniform float uPiscaE,uPiscaD,uAperta,uJaw,uRound; uniform vec2 uOlhar; uniform vec4 uGorro,uLuvas; // cor e quanto dela aparece (0 = original)
 varying vec3 vBind; varying float vBoca; float gOlho=0.; float gBoca=0.;
 void olho(vec2 c,float lado,float pisca,inout vec3 cor){
   vec2 e=vBind.xy-c; e.x*=lado; float u=e.x/.0158;
@@ -108,6 +108,12 @@ const FRAG_COR = /* glsl */`
   diffuseColor.rgb=mix(diffuseColor.rgb,m,verm*smoothstep(1.5,2.4,l/max(lm,.004)));
   float fr=pow(1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.),2.5);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.25+vec3(.22,.012,.016)*fr,verm);
+  float topo=max(step(1.62,vBind.y)*(1.-step(.06,vBind.z)),step(.1,vBind.x)*step(1.5,vBind.y)); // pano do gorro, sem o rosto
+  float gor=max(verm*step(1.48,vBind.y)*(1.-step(vBind.y,1.65)*smoothstep(.02,.05,vBind.z)*step(abs(vBind.x),.12)),topo*(1.-smoothstep(.05,.11,l))); // dobras quase pretas também
+  diffuseColor.rgb=mix(diffuseColor.rgb,uGorro.rgb*clamp(max(min(l,lm*1.6),.04)/.055,.6,1.9),gor*uGorro.a);
+  float bra=dot(vBind-vec3(sign(vBind.x)*.466,1.,-.008),vec3(sign(vBind.x)*.295,-.93,.22));
+  float luv=smoothstep(.166,.176,bra)*step(.4,abs(vBind.x))*step(.5,vBind.y);
+  diffuseColor.rgb=mix(diffuseColor.rgb,uLuvas.rgb*clamp(l/.68,.2,1.2),luv*uLuvas.a);
   olho(vec2(.0405,1.5918),1.,uPiscaE,diffuseColor.rgb); olho(vec2(-.0405,1.5918),-1.,uPiscaD,diffuseColor.rgb);
   float b=smoothstep(.03,.10,vBoca)*(1.-smoothstep(.90,.97,vBoca))*smoothstep(.03,.12,uJaw)*step(1.490,vBind.y)*step(vBind.y,1.522)*(1.-smoothstep(.031,.035,abs(vBind.x)))*step(.05,vBind.z);
   if(b>0.){ float v=vBoca; vec3 dentro=mix(vec3(.10,.012,.012),vec3(.022,.003,.004),smoothstep(.1,.5,v));
@@ -129,7 +135,7 @@ export class Noel {
     this.grupo = new T.Group(); this.modelo = gltf.scene; this.grupo.add(this.modelo);
     this.u = { uJaw: 0, uRound: 0, uSorriso: .3, uSobE: 0, uSobD: 0, uFranze: 0, uBoch: 0, uResp: 0, uPiscaE: 0, uPiscaD: 0, uAperta: 0 };
     for (const k in this.u) this.u[k] = { value: this.u[k] };
-    Object.assign(this.u, { uOlhar: { value: new T.Vector2() }, uBarba: { value: V() }, uPompom: { value: V() } });
+    Object.assign(this.u, { uOlhar: { value: new T.Vector2() }, uBarba: { value: V() }, uPompom: { value: V() }, uGorro: { value: new T.Vector4(0, 0, 0, 0) }, uLuvas: { value: new T.Vector4(0, 0, 0, 0) } });
     this.o = {};
     this.modelo.traverse(o => { if (o.isBone) this.o[o.name] = o; if (o.isMesh) this._material(o); });
     this.clip = clipes(anima); this.mixer = new T.AnimationMixer(this.modelo); this.acao = {};

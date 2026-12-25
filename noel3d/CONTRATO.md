@@ -24,12 +24,16 @@ O PALCO toca o áudio (WebAudio) e devolve fala_fim. Assim a boca segue o relóg
 - {nome:"espelho", ligado:true|false}
 - {nome:"neve", ligado:true|false}
 - {nome:"foto"}
+- {nome:"mamae", vem?:true, sai?:true, prepara?:true}   ela entra (toda fala do teatrinho leva vem), sai depois da fala, ou só é baixada
+- {nome:"cena", faz:"comeca|poe|leva|vai|corpo|camera|pausa|respiro|fim|...", ...}   roteiro das ceninhas, só do motor (teatro_cenas.py)
+Fala da Mamãe Noel: a mensagem fala vem com quem:"mamae".
 
 ## Palco -> motor
 - iniciar {}, pausar {}, reiniciar {}
 - fala_inicio {id}, fala_fim {id}
 - presenca {pessoas:n}
 - gesto_convidado {qual:"maos_para_cima|acenou|joinha"}
+- cena_viva {}       a cada 3 s enquanto ela chega ou a ceninha anda; mamae_falhou {}
 - texto {texto}     entrada simulada para testes, equivale a fala transcrita
 
 ## camera.js / ar.js (módulos ES)

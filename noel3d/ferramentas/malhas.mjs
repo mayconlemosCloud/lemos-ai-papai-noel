@@ -21,11 +21,11 @@ const PESOS = [.25, .25, .25, .5, .5];
 // junta as duas tentativas: do mesmo peso, fica a de menor erro
 function melhor(a, b) { const t = [...a, ...b].sort((x, y) => y[0].length - x[0].length || x[1] - y[1]), r = []; for (const q of t) { while (r.length && r.at(-1)[1] >= q[1]) r.pop(); if (!r.length || q[0].length < r.at(-1)[0].length * .82) r.push(q); } return r; }
 async function modelo(arq) {
-  const doc = await io.read(arq), prims = [], blocos = []; let total = 0, deslocado = 0;
+  const rosto = /mamae/.test(arq) ? [1.24, 1.48] : [1.42, 1.67], doc = await io.read(arq), prims = [], blocos = []; let total = 0, deslocado = 0;
   doc.getRoot().listMeshes().forEach((m, im) => m.listPrimitives().forEach((p, ip) => {
     const P = p.getAttribute('POSITION'), I = p.getIndices(); if (!I || p.getMode() !== 4 || I.getCount() / 3 < MINIMO) return;
     const n = P.getCount(), N = p.getAttribute('NORMAL'), U = p.getAttribute('TEXCOORD_0'), pele = !!p.getAttribute('JOINTS_0'), pos = new Float32Array(n * 3), at = new Float32Array(n * 5), a = [], ix = Uint32Array.from(I.getArray()), trava = pele ? new Uint8Array(n) : null;
-    for (let i = 0; i < n; i++) { P.getElement(i, a); pos.set(a.slice(0, 3), i * 3); if (pele && a[1] > 1.42 && a[1] < 1.67 && a[2] > .03) trava[i] = 1; if (N) { N.getElement(i, a); at.set(a.slice(0, 3), i * 5); } if (U) { U.getElement(i, a); at.set(a.slice(0, 2), i * 5 + 3); } }
+    for (let i = 0; i < n; i++) { P.getElement(i, a); pos.set(a.slice(0, 3), i * 3); if (pele && a[1] > rosto[0] && a[1] < rosto[1] && a[2] > .03) trava[i] = 1; if (N) { N.getElement(i, a); at.set(a.slice(0, 3), i * 5); } if (U) { U.getElement(i, a); at.set(a.slice(0, 2), i * 5 + 3); } }
     const v = melhor(cadeia(ix, pos, at, PESOS, trava, ['Prune']), pele ? [] : cadeia(ix, pos, at, PESOS, trava, ['Prune', 'Permissive'])), s = cadeia(ix, pos, null, null, null, ['Prune', 'Permissive']);
     const guarda = L => L.map(([x, e]) => { const o = total; blocos.push(x); total += x.length; return [o, x.length, +e.toPrecision(4)]; });
     if (v.length || s.length) { const de = total, r = { m: im, p: ip, n: ix.length, v: guarda(v), s: guarda(s) }; const junto = new Uint32Array(total - de); let k = 0; for (const b of blocos) { junto.set(b, k); k += b.length; } blocos.length = 0;

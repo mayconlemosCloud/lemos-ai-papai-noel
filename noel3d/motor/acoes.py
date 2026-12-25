@@ -118,12 +118,18 @@ class Cena:
 
     def filtrar(self, brutas):
         saida = []
-        for x in list(brutas)[:4]:
+        prontas = [x for x in brutas if isinstance(x, dict)]
+        for x in brutas if len(prontas) > 4 else list(brutas)[:4]:      # o limite é para a IA; as ceninhas são roteiro nosso
             a = x if isinstance(x, dict) else interpretar(x)      # dict: o próprio motor montou
             if not a:
                 print("[acoes] descartada:", str(x)[:40], flush=True)
                 continue
             n = a["nome"]
+            if n == "mamae" and a.get("vem"):
+                self.lugar, self.espelho = "centro", False      # ela fica ao lado dele, e o espelho sai da frente dos dois
+            if n == "cena" and a["faz"] == "fim" and self.neve:
+                self.neve = False
+                saida.append({"nome": "neve", "ligado": False})
             if n == "passeio":
                 self.lugar = "renas"              # é onde o trenó pousa na volta
             if n == "ir":

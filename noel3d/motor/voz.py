@@ -7,6 +7,7 @@ mesmos e o áudio sai idêntico; o teste motor_voz.py confere amostra por amostr
 """
 import hashlib
 import io
+import json
 import os
 import re
 import sys
@@ -23,6 +24,9 @@ LIB = AQUI / "lib"
 CACHE = AQUI / "cache"
 SAIDA_DURACAO = "/encoder/Clip_output_0"
 VOZ_NOME, VELOCIDADE, IDIOMA = "pm_santa", 0.88, "pt-br"
+# Mamãe Noel: a fala dela é um texto que começa com DELA. "voz 3", escolhida pelo dono em 24/12/2026.
+DELA = "Mamãe: "
+MISTURA, VEL_DELA, TOM_DELA = {"pf_dora": .74, "pm_santa": .26}, .95, 1.14
 
 _HO = re.compile(r"(?i)\b(?:h[oóô]+[\s,.!?-]*){2,}")
 _EMOJI = re.compile(r"[\U0001F000-\U0001FFFF\u2600-\u27BF\uFE0F*_#`]")
@@ -31,6 +35,36 @@ _EMOJI = re.compile(r"[\U0001F000-\U0001FFFF\u2600-\u27BF\uFE0F*_#`]")
 def limpar(texto):
     texto = _EMOJI.sub("", _HO.sub("", texto))
     return re.sub(r"\s+", " ", texto).strip()
+
+
+def dela(texto):
+    return texto.startswith(DELA)
+
+
+def sem_marca(texto):
+    return texto[len(DELA):] if dela(texto) else texto
+
+
+def _idade(a, sr, hz=5.2, cents=19., amp=.084):
+    """Mais aguda, com um tremidinho irregular de vovó."""
+    n = int(len(a) / TOM_DELA)
+    a = np.interp(np.arange(n) * TOM_DELA, np.arange(len(a)), a)
+    t = np.arange(n) / sr
+    nos = np.arange(0, n / sr + 1, .35)
+    r = np.interp(t, nos, np.random.default_rng(3).uniform(.4, 1.3, len(nos)))
+    d = (2 ** (cents / 1200) - 1) / (2 * np.pi * hz)
+    a = np.interp(t + d * np.sin(2 * np.pi * hz * t) * r, t, a) * (1 - amp * .5 * r * (1 + np.sin(2 * np.pi * hz * t + .7)))
+    return (a / max(.01, float(np.abs(a).max())) * .85).astype("f4")
+
+
+def gravada(k):
+    """Fala que já está no disco (.wav ou .flac, que é o mesmo som em metade do tamanho) -> (som, duração, boca) ou None."""
+    j = CACHE / f"{k}.json"
+    som = next((x for x in (CACHE / f"{k}.flac", CACHE / f"{k}.wav") if x.exists()), None)
+    if not som or not j.exists():
+        return None
+    d = json.loads(j.read_text(encoding="utf-8"))
+    return som.read_bytes(), d["dur"], d["visemas"]
 
 
 # ---------------------------------------------------------------- modelo
@@ -206,12 +240,14 @@ class Voz:
     def sintetizar(self, texto):
         """-> (audio float32, sr, visemas). Mesmo caminho de Kokoro.create."""
         self.carregar()
-        texto = limpar(texto) or "Feliz Natal!"
+        inteiro, ela = texto, dela(texto)
+        texto = limpar(sem_marca(texto)) or "Feliz Natal!"
         with self._trava:
             k = self._k
-            voz, _, lotes = k._prepare(texto, VOZ_NOME, VELOCIDADE, IDIOMA, False, .25, .1)
+            quem, vel = (self._estilo_dela(), VEL_DELA / TOM_DELA) if ela else (VOZ_NOME, VELOCIDADE)
+            voz, _, lotes = k._prepare(texto, quem, vel, IDIOMA, False, .25, .1)
             try:
-                audio, tempos = k._create_batches(lotes, voz, VELOCIDADE, True)
+                audio, tempos = k._create_batches(lotes, voz, vel, True)
             except Exception as e:
                 if self.onde != "cuda" or self.querer:
                     raise
@@ -220,13 +256,21 @@ class Voz:
                 self.querer, self._k = "cpu", None
                 audio = None
         if audio is None:
-            return self.sintetizar(texto)
+            return self.sintetizar(inteiro)
         sr = 24000
         if tempos:
             vis = visemas([(t.phoneme, t.start, t.end) for t in tempos], audio, sr)
         else:
             vis = visemas_por_energia(audio, sr)
+        if ela:
+            return _idade(audio, sr), sr, [[round(t / TOM_DELA, 3), v, p] for t, v, p in vis]
         return audio, sr, vis
+
+    def _estilo_dela(self):
+        """No site a mistura já vem pronta no arquivo de vozes ("mamae"), para não levar a voz inteira que não se usa."""
+        if "mamae" in self._k.get_voices():
+            return self._k.get_voice_style("mamae")
+        return sum(self._k.get_voice_style(n) * p for n, p in MISTURA.items()).astype("f4")
 
 
 def chave(texto):

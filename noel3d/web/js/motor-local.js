@@ -36,7 +36,7 @@ export class Escuta {
 // Mesma forma de um WebSocket, para o palco não precisar saber a diferença.
 export class MotorLocal {
   constructor(escuta) {
-    this.aparelho = aparelho(); this.escuta = escuta; this.readyState = 0; this.bufferedAmount = 0; this.modo = 'parado'; this.vez = 0; this.n = 0; this.pendentes = new Map(); this.painel = new PainelRoda(que => { if (!['parado', 'pausado'].includes(this.modo) && !this.pendentes.has('passeio')) { this.silencios = 0; this.palco({ tipo: 'calar' }); this.modo = 'conversa'; this.pedir({ tipo: 'roda', que }); } }); this.opcoes = new Opcoes(qual => this.escolher(qual)); this.zerar();
+    this.aparelho = aparelho(); this.escuta = escuta; this.readyState = 0; this.bufferedAmount = 0; this.modo = 'parado'; this.vez = 0; this.n = 0; this.pendentes = new Map(); this.painel = new PainelRoda(que => { if (!['parado', 'pausado'].includes(this.modo) && !this.pendentes.has('passeio')) { this.silencios = 0; this.palco({ tipo: 'calar' }); this.modo = 'conversa'; this.pedir({ tipo: 'roda', que }); } }); this.opcoes = new Opcoes(qual => this.escolher(qual)); this.botaoMamae(); this.zerar();
     escuta.aoOuvir = t => this.ouviu(t); escuta.aoFalhar = (x, grave) => this.palco({ tipo: 'estado', valor: grave ? 'erro' : 'ouvindo', texto: x }); escuta.aoComecar = () => { if (this.musica) this.palco({ tipo: 'atencao' }); };
     addEventListener('pointerdown', e => { if (e.target.closest?.('button,a,dialog')) return; if (this.modo === 'ocioso' && !this.ocupado) this.pedir({ tipo: 'abrir' }); else escuta.toque(); });
     setInterval(() => this.ritmo(), 1000); setTimeout(() => { this.readyState = 1; this.onopen?.(); });
@@ -47,19 +47,23 @@ export class MotorLocal {
   escolher(qual, texto) { // um dos globos, tocado ou falado
     if (['parado', 'pausado'].includes(this.modo) || this.pendentes.has('passeio')) return; this.silencios = 0; this.palco({ tipo: 'calar' }); this.modo = 'conversa'; this.opcoes.escolhe(qual, texto ? 'voz' : 'toque'); this.pedir({ tipo: 'opcao', qual, ...(texto ? { texto } : {}) });
   }
+  botaoMamae() { // para quem não sabe que dá para pedir por voz
+    const b = document.createElement('button'); b.id = 'mamae-abre'; b.type = 'button'; b.textContent = 'Chamar a Mamãe Noel'; document.body.append(b);
+    b.onclick = () => { b.blur(); if (['parado', 'pausado'].includes(this.modo) || this.pendentes.has('passeio')) return; this.silencios = 0; this.palco({ tipo: 'calar' }); this.modo = 'conversa'; this.pedir({ tipo: 'cena', cena: 'outra' }); };
+  }
   cancelar() { this.vez++; this.gerando = false; this.pendentes.clear(); }
 
   // ---------- falar
   async som(url) { // -> endereço do áudio, duração e movimentos da boca
-    const gravada = url.startsWith('/falas/'), [q, j] = await Promise.all([fetch(url), gravada ? fetch(url.replace('.wav', '.json')).then(x => x.json()) : null]); if (!q.ok) throw new Error('voz ' + q.status);
+    const gravada = url.startsWith('/falas/'), [q, j] = await Promise.all([fetch(url), gravada ? fetch(url.replace(/\.\w+$/, '.json')).then(x => x.json()) : null]); if (!q.ok) throw new Error('voz ' + q.status);
     const b = await q.blob(), u = URL.createObjectURL(b); setTimeout(() => URL.revokeObjectURL(u), 180000); return { audio: u, dur: j?.dur ?? (b.size - 44) / 48000, visemas: j?.visemas ?? JSON.parse(q.headers.get('x-boca') || '[]') };
   }
   async completar(f) { for (const a of f.acoes) if (a.chegada) { const s = await this.som(a.chegada.som); a.chegada = { t: a.chegada.t, audio: s.audio, dur: s.dur, v: s.visemas }; } return this.som(f.som); }
   falar(f, s) {
     if (f.acoes.some(a => a.nome === 'foto')) this.fotoFeita = new Promise(ok => { this.fotoPronta = ok; });
-    const id = 'l' + ++this.n; this.pendentes.set(id, Math.max(agora(), ...this.pendentes.values()) + s.dur + 7);
+    const id = 'l' + ++this.n; this.pendentes.set(id, Math.max(agora(), ...this.pendentes.values()) + s.dur + 7 + f.acoes.reduce((t, a) => t + (/^(pausa|respiro)$/.test(a.faz) ? a.seg : 0), 0));
     if (f.acoes.some(a => a.nome === 'passeio')) this.pendentes.set('passeio', agora() + 120); if (f.prepara) this.palco({ tipo: 'passeio_prepara' });
-    this.palco({ tipo: 'fala', id, texto: f.texto, emocao: f.emocao, acoes: f.acoes, ...s });
+    this.palco({ tipo: 'fala', id, texto: f.texto, emocao: f.emocao, acoes: f.acoes, ...(f.quem ? { quem: f.quem } : {}), ...s });
   }
   async rir(vez) { const s = await this.som('/falas/riso.wav'); if (vez === this.vez) this.falar({ texto: 'Ho ho ho!', emocao: 'riso', acoes: [] }, s); }
   async enrolar(vez) { // demorou: um "deixa eu pensar", já gravado
@@ -75,7 +79,7 @@ export class MotorLocal {
       if (abrir) { await this.rir(vez).catch(e => reg('riso_falhou', e)); this.riso = 0; } if (vez !== this.vez) return; this.estado = r.estado; this.painel.mostra(r.estado.roda); if (!r.opcoes) this.opcoes.esconde(); if (pedido.tipo === 'opcao') await this.opcoes.fim; if (vez !== this.vez) return; for (const u of r.adianta || []) fetch(u).catch(() => { });
       for (const [i, f] of r.falas.entries()) {
         const s = await sons[i]; if (r.falas[i - 1]?.acoes.some(a => a.nome === 'foto')) await Promise.race([this.fotoFeita, dorme(18000)]); if (r.opcoes && i === r.falas.length - 1) for (let k = 0; k < 65 && document.querySelector('#foto.on'); k++) await dorme(200); /* a foto fica na tela até o fim; só depois vêm os globos */ if (fotos[i - 1]) { await Promise.race([fotos[i - 1], dorme(22000)]); await dorme(2500); } else if (f.acoes.some(a => a.nome === 'grupo' && a.pessoas)) await dorme(4500); /* a vez do próximo espera o presente aparecer */ if (vez !== this.vez) return; clearTimeout(espera); if (!i) reg('tempos', { conversa_ms: conversa, ate_a_voz_ms: performance.now() - t0 });
-        if (f.emocao === 'riso' && this.riso >= 3) { this.riso = 0; await this.rir(vez).catch(() => { }); if (vez !== this.vez) return; } if (r.opcoes && i === r.falas.length - 1) this.abreOpcoes = 'l' + (this.n + 1); this.falar(f, s); this.ultimaFala = f.texto;
+        if (f.emocao === 'riso' && this.riso >= 3 && !f.acoes.some(a => a.nome === 'mamae')) { this.riso = 0; await this.rir(vez).catch(() => { }); if (vez !== this.vez) return; } if (r.opcoes && i === r.falas.length - 1) this.abreOpcoes = 'l' + (this.n + 1); this.falar(f, s); this.ultimaFala = f.texto;
       }
       this.riso++; this.retomar = null;
     } catch (e) { reg('motor_local_falhou', e); if (vez === this.vez) this.palco({ tipo: 'estado', valor: 'ouvindo', texto: 'O Papai Noel não conseguiu responder. Confira a internet e fale de novo.' }); }
@@ -124,6 +128,8 @@ export class MotorLocal {
     else if (t === 'fala_inicio') { if (this.pendentes.has(m.id)) { this.palco({ tipo: 'estado', valor: 'falando' }); if (m.id === this.abreOpcoes && !this.musica) this.opcoes.mostra(); } }
     else if (t === 'fala_fim') { if (this.pendentes.delete(m.id)) { if (this.gerando && !this.pendentes.size) this.palco({ tipo: 'estado', valor: 'pensando' }); this.talvezOuvir(); } }
     else if (t === 'foto_fim') this.fotoPronta?.();
+    else if (t === 'cena_viva') { for (const [k, p] of this.pendentes) this.pendentes.set(k, Math.max(p, agora() + 30)); } // a Mamãe Noel está chegando ou a ceninha está andando
+    else if (t === 'mamae_falhou') { if (this.modo === 'conversa') this.pedir({ tipo: t }); }
     else if (t === 'passeio_vivo') { if (this.pendentes.has('passeio')) this.pendentes.set('passeio', agora() + 20); }
     else if (t === 'passeio_fim') { if (this.pendentes.delete('passeio') && this.modo === 'conversa') this.pedir({ tipo: m.falhou ? 'voo_falhou' : 'voltou' }); }
     else if (t === 'musica') { this.musica = m.tocando ? m.titulo || 'música' : null; this.calado = agora(); if (m.falhou && this.modo === 'conversa' && !this.gerando) this.pedir({ tipo: 'sem_musica' }); }

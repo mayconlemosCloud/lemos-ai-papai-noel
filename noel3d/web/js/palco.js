@@ -63,9 +63,14 @@ const camera = { plano: 'aberto', ate: 0, pos: V(.3, 1.5, 7), olho: V(0, 1.1, 0)
 function plano(n, seg = 5, corte = false) { camera.plano = n; camera.ate = t + seg; if (corte) camera.corte = true; }
 function alvoCamera() {
   const p = noel.grupo.position, s = noel.sentado ? -.36 : 0, fora = p.x > 5; let n = camera.plano; const globos = document.body.classList.contains('opcoes');
+  if (camera.fixa && !globos) { // ceninha: enquadrada para tela em pé (9:16). Deitada chega mais perto; celular mais fino abre o ângulo
+    const { p: de, o, f } = camera.fixa, k = cam.aspect / .5625, abre = Math.max(1, 1 / k); return { p: k > 1 ? o.clone().lerp(de, Math.max(.56, 1 / k)) : de, o, f: 2 * Math.atan(Math.tan(f * Math.PI / 360) * abre) * 180 / Math.PI };
+  }
   if (noel.andando) n = 'seguir'; else if (globos) n = 'americano'; /* o Noel inteiro no meio, com os globos em volta */ else if (magia.g.visible && magia.quer) n = 'presente'; else if (t > camera.ate) { // troca de enquadramento conforme o momento
     const e = noel.estado; n = camera.plano = e === 'pensando' ? 'close' : e === 'ouvindo' ? (Math.random() < .6 ? 'medio' : 'close') : e === 'falando' ? ['medio', 'medio', 'close', 'americano'][Math.random() * 4 | 0] : ['aberto', 'medio', 'americano', 'aberto'][Math.random() * 4 | 0]; camera.ate = t + 5 + Math.random() * 6;
   }
+  const ela = dupla?.aqui && dupla.m.grupo.position, dx = ela ? ela.x - p.x : 0, dz = ela ? ela.z - p.z : 0; if (ela && Math.abs(dx) < 2) { if (/^(aberto|americano|medio)$/.test(n) && !globos) n = 'dupla'; } else if (n === 'dupla' || n === 'mamae') n = 'medio'; // cabe a Mamãe Noel junto
+  if (n === 'dupla' || n === 'mamae') { const pe = cam.aspect < .8, E = n === 'mamae' ? [V(dx + .23, -.02, pe ? 4.6 + dz : 3.3 + dz), V(dx + .02, pe ? -.36 : -.18, dz), 29] : [V(dx * .45, .12, pe ? 6.9 : 4.6), V(dx * .45, pe ? -.52 : -.34, 0), 31], b = V(p.x, 1.38 + s, p.z), a = pe ? Math.max(1, .5625 / cam.aspect) : 1; return { p: b.clone().add(E[0]), o: b.clone().add(E[1]), f: 2 * Math.atan(Math.tan(E[2] * Math.PI / 360) * a) * 180 / Math.PI }; }
   const L = { aberto: [V(.5, .25, 6.1), V(.15, -.42, 0), 31], americano: [V(.7, .05, 4.4), V(.1, -.25, 0), 29], medio: [V(-.35, .08, 3.15), V(0, .02, 0), 27], close: [V(.42, .10, 2.15), V(0, .17, 0), 25], seguir: [V(noel.rota.length && noel.rota.at(-1).p.x > p.x ? 1.3 : -1.1, .15, 5.0), V(0, -.35, 0), 32], presente: [V(.75, .1, 4.5), V(.62, -.42, .1), 30], renas: [V(1.0, .1, 5.2), V(.75, -.25, -.4), 32] }[n === 'aberto' && fora ? 'renas' : n];
   const b = V(p.x, 1.38 + s, p.z), largo = { presente: 1.1, renas: 1.1, seguir: .95, aberto: .9, americano: .75, medio: .66, close: .56 }[n] || .7, pe = Math.max(1, largo / cam.aspect); // celular em pé: abre o ângulo para caber na largura
   return { p: b.clone().add(L[0]), o: b.clone().add(L[1]), f: pe > 1 ? 2 * Math.atan(Math.tan(L[2] * Math.PI / 360) * pe) * 180 / Math.PI : L[2] };
@@ -117,13 +122,18 @@ async function passear(a) {
   let v, vivo, chegada; const saiu = () => !iniciado && !par.has('solo');
   try {
     vivo = setInterval(() => enviar({ tipo: 'passeio_vivo' }), 3000); [v, chegada] = await Promise.all([prepararVoo(), a.chegada ? som(a.chegada.audio).catch(() => null) : null]); if (saiu() || v.ligado) return;
-    magia.guardar(); $('#rotulo').classList.remove('on'); if (document.body.dataset.espelho === 'grande') modoEspelho(false); lugar = 'renas'; v.ligado = true; document.body.classList.add('voando'); fim.uniforms.branco.value = 1; fa.solta(noel.grupo.position.x, 1.2, noel.grupo.position.z, 60, 1);
+    magia.guardar(); $('#rotulo').classList.remove('on'); if (document.body.dataset.espelho === 'grande') modoEspelho(false); dupla?.some(); lugar = 'renas'; v.ligado = true; document.body.classList.add('voando'); fim.uniforms.branco.value = 1; fa.solta(noel.grupo.position.x, 1.2, noel.grupo.position.z, 60, 1);
     await v.p.comecar({ nome: a.lugar, regiao: a.regiao, lat: a.lat, lon: a.lon, osm: a.osm }, f => { reg('passeio_etapa', f); if (f === 'casa') falaVoo(chegada, a.chegada); else if (f !== 'agenda') falaVoo(v.sons[f], v.falas[f]); });
     reg('passeio_acabou', { faltou: v.p.faltou });
   } catch (e) { reg('passeio_falhou', e); console.error('passeio', e); clearInterval(vivo); enviar({ tipo: 'passeio_fim', falhou: true }); return; }
   finally { clearInterval(vivo); if (v?.ligado) { v.ligado = false; document.body.classList.remove('voando'); fim.uniforms.branco.value = 1; const L = LUGARES[lugar]; noel.grupo.position.set(L.p[0], 0, L.p[1]); noel.grupo.rotation.y = L.g; noel.estado = 'ocioso'; legenda(''); camera.corte = true; plano('aberto', 6); } }
   if (!saiu()) enviar({ tipo: 'passeio_fim' });
 }
+// Mamãe Noel e palhaçadas: baixadas só quando alguém pede
+let dupla = null, trazendo = null, gracaP = null; const pegaGraca = () => gracaP ||= import('./graca.js').then(m => window.palco.graca = m.ligarGraca(window.palco)).catch(e => { gracaP = null; throw e; });
+const trazMamae = () => trazendo ||= Promise.all([import('./dupla.js'), pegaGraca()]).then(([m]) => m.chamarMamae(window.palco)).then(d => dupla = d).catch(e => { trazendo = null; throw e; });
+async function chamaMamae(g) { if (dupla?.aqui) return dupla.chegou; const d = await Promise.race([trazMamae(), espera(75).then(() => { throw new Error('demorou'); })]); if (g !== geracao) return; if (document.body.dataset.espelho === 'grande') modoEspelho(false); return d.chegou = d.chega(); }
+let esperandoEla = false; setInterval(() => { if (esperandoEla || dupla?.cena.ativa && !pausado) enviar({ tipo: 'cena_viva' }); }, 3000);
 async function executar(a) { const i = performance.now(); reg('acao_inicio', a); try { const x = await agir(a); reg('acao_fim', { nome: a?.nome, s: (performance.now() - i) / 1000, noel: [noel.grupo.position.x, noel.grupo.position.z] }); return x; } catch (e) { reg('acao_falhou', { a, erro: e }); console.error('ação', a?.nome, e); } }
 async function agir(a) {
   switch (a?.nome) {
@@ -135,6 +145,11 @@ async function agir(a) {
     case 'neve': amb.neveDentro.visible = !!a.ligado; espelho?.neve?.(!!a.ligado); return;
     case 'musica': return a.parar ? vitrola.parar() : void vitrola.tocar(a.busca);
     case 'passeio': return passear(a);
+    case 'mamae': return a.prepara ? void trazMamae().catch(e => reg('mamae_falhou', e)) : undefined; // chegar e sair: tocaFila
+    case 'cena': return a.faz === 'pausa' || a.faz === 'respiro' ? undefined : dupla?.cena.agir(a);
+    case 'corpo': return (await pegaGraca()).corpo(a.jeito, a.seg);
+    case 'cor': return (await pegaGraca()).cor(a.peca, a.tom);
+    case 'efeito': { const G = await pegaGraca(); return a.qual === 'universo' || a.qual === 'galaxia' ? G.ceu(a.qual) : G[a.qual]?.(a.q); }
     case 'foto': return foto(a.grupo).finally(() => LOCAL && enviar({ tipo: 'foto_fim' }));
     case 'grupo': return a.pessoas ? enquadraGrupo(a.pessoas) : enquadraGrupo(0);
   }
@@ -190,13 +205,20 @@ navigator.mediaDevices?.addEventListener('devicechange', () => { if (iniciado) e
 async function tocaFila() {
   if (tocando) return; const g = geracao; while (fila.length && g === geracao) {
     const m = tocando = fila.shift(); let buf = null; const ini = performance.now(); try { buf = await m.buf; } catch (e) { reg('fala_sem_audio', { id: m.id, erro: e }); console.error(e); } const esperou = performance.now() - ini; if (g !== geracao) break;
-    estado('falando'); noel.humor = m.emocao || 'alegre'; legenda(m.texto); for (const a of m.acoes || []) executar(a); if (m.emocao === 'riso') noel.rir(Math.min(3, m.dur || 2.5)); enviar({ tipo: 'fala_inicio', id: m.id });
-    if (buf) { const s = tocaFila.s = ctx.createBufferSource(); s.buffer = buf; s.connect(saida); const t0 = ctx.currentTime + .02; const lat = ctx.outputLatency || 0; s.start(t0); noel.falar(m.visemas || [], () => ctx.currentTime - t0 - lat); let pico = 0, leituras = 0, cedo = performance.now(); const olho = setInterval(() => { leituras++; pico = Math.max(pico, volume()); }, 60); reg('fala_tocando', { id: m.id, texto: m.texto, dur: buf.duration, esperou_audio_ms: esperou, na_fila_ms: cedo - (m.chegou || cedo), atraso_saida_ms: lat * 1000, som: ctx.state, saida: saidaAtual });
+    const acoes = m.acoes || [], cenica = acoes.find(a => a.nome === 'mamae' && a.vem), ela = m.quem === 'mamae', tempo = f => acoes.reduce((s, a) => s + (a.nome === 'cena' && a.faz === f ? a.seg : 0), 0);
+    if (cenica) { // ela entra em cena; a fala dela (ou a ceninha) espera ela chegar
+      const p = chamaMamae(g); p.catch(() => { }); if (ela || acoes.some(a => a.nome === 'cena')) {
+        esperandoEla = true; try { await p; } catch (e) { reg('mamae_falhou', e); if (g === geracao) { calar(); enviar({ tipo: 'mamae_falhou' }); } return; } finally { esperandoEla = false; } if (g !== geracao) break; }
+    } else if (dupla?.aqui) dupla.sai(); // o assunto mudou
+    let feito = false; if (tempo('pausa')) { for (const a of acoes) executar(a); feito = true; legenda(''); if (noel.estado === 'falando') noel.estado = 'ouvindo'; await espera(tempo('pausa')); if (g !== geracao) break; } // primeiro acontece, depois ele comenta
+    const quem = ela ? dupla.m : noel; estado('falando'); if (ela) { noel.estado = 'ouvindo'; quem.estado = 'falando'; dupla.falou(m.dur || 3); }
+    quem.humor = m.emocao || 'alegre'; legenda(m.texto); if (!feito) for (const a of acoes) if (ela && a.nome === 'gesto') quem.gesticula(a.qual, 2.6); else executar(a); if (m.emocao === 'riso') quem.rir(Math.min(3, m.dur || 2.5)); enviar({ tipo: 'fala_inicio', id: m.id });
+    if (buf) { const s = tocaFila.s = ctx.createBufferSource(); s.buffer = buf; if (ela) { const v = ctx.createGain(); v.gain.value = .64; s.connect(v).connect(saida); } else s.connect(saida); /* a voz dela é gravada mais alta */ const t0 = ctx.currentTime + .02; const lat = ctx.outputLatency || 0; s.start(t0); quem.falar(m.visemas || [], () => ctx.currentTime - t0 - lat); let pico = 0, leituras = 0, cedo = performance.now(); const olho = setInterval(() => { leituras++; pico = Math.max(pico, volume()); }, 60); reg('fala_tocando', { id: m.id, texto: m.texto, dur: buf.duration, esperou_audio_ms: esperou, na_fila_ms: cedo - (m.chegou || cedo), atraso_saida_ms: lat * 1000, som: ctx.state, saida: saidaAtual });
       const fimok = await Promise.race([new Promise(f => s.onended = () => f(true)), espera(buf.duration + 1).then(() => false)]); clearInterval(olho); reg('fala_tocou', { id: m.id, tocou_s: (performance.now() - cedo) / 1000, dur: buf.duration, volume_max: pico, terminou: fimok, cortada: g !== geracao }); if (leituras > 10 && pico < .01 && g === geracao) reg('PROBLEMA', { oque: 'a fala tocou sem volume', id: m.id, som: ctx.state }); }
-    noel.calar(); setTimeout(() => enviar({ tipo: 'fala_fim', id: m.id }), paraTV?.atraso || 0);
-  } if (g === geracao) { tocando = null; if (noel.estado === 'falando') estado('ouvindo'); }
+    if (g !== geracao) break; quem.calar(); if (ela) quem.estado = 'ocioso'; if (cenica?.sai) dupla.sai(); if (tempo('respiro')) { await espera(tempo('respiro')); if (g !== geracao) break; } setTimeout(() => enviar({ tipo: 'fala_fim', id: m.id }), paraTV?.atraso || 0);
+  } if (g === geracao) { tocando = null; if (document.body.dataset.estado === 'falando') estado('ouvindo'); }
 }
-function calar() { geracao++; fila.length = 0; try { tocaFila.s?.stop(); } catch { } tocando = null; noel.calar(); }
+function calar() { geracao++; fila.length = 0; try { tocaFila.s?.stop(); } catch { } tocando = null; noel.calar(); if (dupla) { if (dupla.cena.ativa) amb.neveDentro.visible = false; dupla.cena.fim(); dupla.m.calar(); dupla.m.estado = 'ocioso'; } }
 let sumir; function legenda(x) { const l = $('#legenda'); l.textContent = x || ''; l.classList.toggle('on', !!x); clearTimeout(sumir); sumir = setTimeout(() => l.classList.remove('on'), 9000); }
 let sumirA; function aviso(x) { const a = $('#aviso'); a.textContent = x; a.classList.add('on'); clearTimeout(sumirA); sumirA = setTimeout(() => a.classList.remove('on'), 9000); }
 function estado(e) { const m = { carregando: 'ocioso', pausado: 'ocioso', erro: 'ocioso' }; if (tocando && e !== 'falando' && e !== 'pausado') return; if (document.body.dataset.estado !== e) reg('estado_na_tela', e); if (voo?.ligado && e !== 'falando' && e !== 'pausado') e = 'ocioso'; noel.estado = m[e] || e; document.body.dataset.estado = e; $('#estado span').textContent = { ouvindo: 'Pode falar, estou ouvindo', pensando: 'Hmm, deixa eu ver…', falando: '', carregando: 'Acendendo a lareira…', pausado: 'Conversa pausada', erro: '', ocioso: '' }[e] || ''; if (e === 'ouvindo' && t > camera.ate - 3) camera.ate = t + .5; }
@@ -235,7 +257,7 @@ let saindo = false; async function voltarAoMenu() { // salva o que estiver grava
   try {
     if (voo?.ligado) { iniciado = false; ctx.resume(); voo.p.parar(); await espera(0); } calar(); pausado = false; $('[data-tecla=p]').textContent = 'Pausar'; document.body.classList.remove('pausado'); enquadraGrupo(0); enviar({ tipo: 'sair' }); vitrola.parar(); if (gravador.ativo) await gravar();
     iniciado = false; document.body.classList.remove('ativo', 'gente'); delete document.body.dataset.espelho; legenda(''); $('#ouvido').classList.remove('on'); $('#foto').classList.remove('on'); $('#rotulo').classList.remove('on');
-    espelho?.vestir('nenhuma'); espelho?.neve?.(false); amb.neveDentro.visible = false; if (camPerm) { camPerm = false; espelho.desligar(); } magia.guardar(); estado('ocioso'); ir('centro'); plano('medio', 6);
+    espelho?.vestir('nenhuma'); espelho?.neve?.(false); amb.neveDentro.visible = false; if (camPerm) { camPerm = false; espelho.desligar(); } magia.guardar(); dupla?.some(); window.palco.graca?.zera(); estado('ocioso'); ir('centro'); plano('medio', 6);
   } finally { saindo = false; }
 }
 $('#menu').onclick = e => { e.currentTarget.blur(); voltarAoMenu(); };
@@ -309,4 +331,4 @@ if (!par.has('semcamera') && !par.has('parado')) { const i = performance.now(), 
 carga(1); document.body.classList.add('pronto');
 { const g = r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); r.domElement.addEventListener('webglcontextlost', () => reg('PROBLEMA', { oque: 'a placa de vídeo reiniciou' })); r.domElement.addEventListener('webglcontextrestored', () => reg('placa_voltou')); reg('tela_pronta', { nivel, carregou_s: performance.now() / 1000, placa: x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), janela: [innerWidth, innerHeight], escala_windows: devicePixelRatio, desenho: [r.domElement.width, r.domElement.height], navegador: navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0], nucleos: navigator.hardwareConcurrency }); }
 ligar(); if (!par.has('parado')) r.setAnimationLoop(quadro);
-window.palco = { paraTV, trilha, get voo() { return voo; }, prepararVoo, get naTv() { return naTv; }, get nivel() { return nivel; }, mudaNivel, pausar, voltarAoMenu, vitrola, gravar, gravador, get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };
+window.palco = { get dupla() { return dupla; }, get lugar() { return lugar; }, tempo: amb.tempo, luzes: amb.luzes, enviar, ctx, mistura, paraTV, trilha, get voo() { return voo; }, prepararVoo, get naTv() { return naTv; }, get nivel() { return nivel; }, mudaNivel, pausar, voltarAoMenu, vitrola, gravar, gravador, get saida() { return saidaAtual + ' | ' + ctx.state; }, noel, executar, receber, estado, plano, passo, cena, cam, camera, magia, medidas, ir, desenha: () => comp.render(.016), avanca: (s, fps = 30) => { for (let i = 0; i < s * fps; i++) passo(1 / fps); comp.render(.016); }, vivo: async s => { const f = performance.now() + s * 1000; let u = performance.now(); while (performance.now() < f) { await espera(.03); const n = performance.now(); passo(Math.min(.05, (n - u) / 1000)); u = n; } comp.render(.016); }, info: () => ({ ...r.info.render, ...r.info.memory }) }; window.info = { ok: 1 };

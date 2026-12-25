@@ -15,11 +15,16 @@ shutil.copy(AQUI / "santa.npz", MODELO / "voices-v1.0.bin")          # só a voz
 # ---- regras da conversa: os mesmos arquivos da festa
 MOTOR = FUNCAO / "motor"
 MOTOR.mkdir(exist_ok=True); (FUNCAO / "web/js").mkdir(parents=True, exist_ok=True)
-for f in "cerebro.py acoes.py passeio.py roda.py codex.py registro.py musica.py imagens.py cidades.json musicas.json".split():
+for f in "cerebro.py acoes.py passeio.py roda.py teatro.py teatro_cenas.py codex.py registro.py musica.py imagens.py cidades.json musicas.json".split():
     shutil.copy(RAIZ / "noel3d/motor" / f, MOTOR / f)
 shutil.copy(RAIZ / "noel3d/web/js/catalogo.json", FUNCAO / "web/js/catalogo.json")
-gravadas = {json.loads(j.read_text(encoding="utf-8"))["texto"]: j for j in sorted((RAIZ / "noel3d/motor/cache").glob("*.json")) if j.with_suffix(".wav").exists()}
-(MOTOR / "fixas.json").write_text(json.dumps({t: j.stem for t, j in gravadas.items()}, ensure_ascii=False), encoding="utf-8")
+def som_de(j):                                             # as ceninhas são .flac: mesmo som, metade do tamanho
+    f = j.with_suffix(".flac")
+    return f if f.exists() else j.with_suffix(".wav")
+
+
+gravadas = {json.loads(j.read_text(encoding="utf-8"))["texto"]: j for j in sorted((RAIZ / "noel3d/motor/cache").glob("*.json")) if som_de(j).exists()}
+(MOTOR / "fixas.json").write_text(json.dumps({t: som_de(j).name for t, j in gravadas.items()}, ensure_ascii=False), encoding="utf-8")
 
 # ---- a página: o mesmo palco da festa, com o motor dentro do navegador
 pasta = [x for x in sys.argv[1:] if not x.startswith("--")]
@@ -35,7 +40,7 @@ if pasta or os.environ.get("VERCEL"):                      # no computador só m
     (SITE / "tela.html").write_text(t.replace("data-servidor", "data-servidor data-local"), encoding="utf-8")
     falas = SITE / "falas"; falas.mkdir(exist_ok=True)
     for j in gravadas.values():
-        shutil.copy(j, falas); shutil.copy(j.with_suffix(".wav"), falas)
+        shutil.copy(j, falas); shutil.copy(som_de(j), falas)
     shutil.copy(RAIZ / "voz/riso.wav", falas / "riso.wav"); shutil.copy(AQUI / "riso.json", falas / "riso.json")
     (falas / "espera.json").write_text(json.dumps([[t, gravadas[t].stem] for t in ("Deixa eu pensar...", "Olha, veja só...", "Boa! Um instantinho...") if t in gravadas], ensure_ascii=False), encoding="utf-8")
     h = (SITE / "index.html").read_text(encoding="utf-8")

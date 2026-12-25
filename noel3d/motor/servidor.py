@@ -31,6 +31,7 @@ import conversas                                                       # noqa: E
 import imagens                                                         # noqa: E402
 import musica                                                          # noqa: E402
 import registro                                                        # noqa: E402
+import teatro                                                          # noqa: E402
 import visitas                                                         # noqa: E402
 from acoes import Cena, mandou_parar, plano                                             # noqa: E402
 from passeio import ONDE, PERGUNTA, Viagem, quer_passear
@@ -108,6 +109,7 @@ class Motor:
         self.falhas_ouvir = 0
         self.ultima_fala = ""
         self.viagem = Viagem()
+        self.teatro = teatro.Teatro()             # ceninhas com a Mamãe Noel
         self.voou = ""                            # até onde já foi o passeio de trenó
         self.turnos, self.convidou = 0, None     # respostas da IA e em qual delas sugeriu o passeio
         self.ultimo_gesto = {}
@@ -353,6 +355,8 @@ class Motor:
         k = vz.chave(texto)
         if k in self.cache:
             return self.cache[k]
+        if r := vz.gravada(k):                               # ceninhas: ficam no disco até alguém pedir
+            return r
         t = relogio()
         r = await asyncio.get_running_loop().run_in_executor(self._ex_voz, self._sintetizar, texto, guardar)
         reg("voz", "criou", texto=texto, segundos=round(relogio() - t, 3), dur=r[1] if r else None)
@@ -378,7 +382,7 @@ class Motor:
             self.sons.popitem(last=False)
         antes = max(self.pendentes.values(), default=0)
         # Rede de segurança: se o palco nunca avisar o fim, a conversa não trava.
-        self.pendentes[i] = max(relogio(), antes) + dur + 7
+        self.pendentes[i] = max(relogio(), antes) + dur + 7 + teatro.espera(acoes)
         if self.escuta:
             self.escuta.abrir(False)
         extra = {"simulado": True} if self.simulado else {}
@@ -386,7 +390,9 @@ class Motor:
             self.pendentes["passeio"] = relogio() + 120
         elif ONDE.search(plano(texto)):
             await self.mandar(tipo="passeio_prepara")        # enquanto a pessoa responde, o palco deixa o trenó pronto
-        await self.mandar(tipo="fala", id=i, texto=("[SIMULADO] " if self.simulado else "") + texto, audio=f"/audio/{i}.wav",
+        if vz.dela(texto):
+            extra["quem"] = "mamae"
+        await self.mandar(tipo="fala", id=i, texto=("[SIMULADO] " if self.simulado else "") + vz.sem_marca(texto), audio=f"/audio/{i}.wav",
                           dur=dur, visemas=vis, emocao=emocao, acoes=acoes, **extra)
         self.ultima_fala = texto
         return True
@@ -404,7 +410,7 @@ class Motor:
                 self.riso_ha = 0
             for texto, emocao, acoes in frases:
                 acoes = self.cena.filtrar(acoes)
-                partes = [texto] if vz.chave(texto) in self.cache else self.partir(texto)
+                partes = [texto] if vz.chave(texto) in self.cache or teatro.e_teatro(acoes) else self.partir(texto)
                 for j, p in enumerate(partes):
                     await self.enviar_fala(vez, p, emocao, acoes if j == 0 else [])
             self.historia.append(("[noel]", " ".join(f[0] for f in frases)))
@@ -551,6 +557,7 @@ class Motor:
                 return
             self.roteiro.tocando = bool(self.musica)
             falas, nome, tchau = self.roteiro.responder(evento, self.ultima_fala)
+            falas = falas if tchau else self.teatro.convida(falas, self.roteiro.oferecidos)
             # O motivo (cota ou conexão) fica só no registro: na tela, quebraria a magia da festa.
             for f in falas:
                 partes = [f[0]] if vz.chave(f[0]) in self.cache else self.partir(f[0])
@@ -576,6 +583,8 @@ class Motor:
             c["nomes_conhecidos"] = self.nomes
         if self.musica:
             c["musica_tocando"] = self.musica
+        if self.turnos >= 6 and not self.teatro.chamou:
+            c["mamae_noel"] = f'ainda não apareceu; se couber, ofereça uma vez, com estas palavras: "{teatro.CONVITE[0]}"'
         if self.voou:
             c["passeio_de_treno"] = f"já aconteceu, até {self.voou}"
         elif "passeio" not in self.roteiro.feitos and not self.musica and (self.cena.lugar == "renas" or self.turnos >= 3) and (self.convidou is None or self.turnos - self.convidou >= 7):
@@ -667,6 +676,10 @@ class Motor:
         self.silencios = self.falhas_ouvir = 0
         self.ja_abriu = True
         await self.mandar(tipo="ouvido", texto=texto)
+        if que := self.teatro.pedido(texto, self.ultima_fala):      # roteiro pronto, sem gastar a IA
+            self.encenar(que)
+            return
+        self.teatro.aqui = False
         if self.viagem.espera(self.ultima_fala) and await self.viajar(texto[:200]):
             return
         if quer_passear(texto, self.ultima_fala):             # na hora e sem gastar a IA; o passeio é de verdade, então ela não improvisa
@@ -674,6 +687,13 @@ class Motor:
             self.dizer([(PERGUNTA, "curioso", [])])
             return
         self.responder({"evento": "fala", "texto": texto[:450]}, med)
+
+    def encenar(self, que):
+        """Uma ceninha com a Mamãe Noel, ou a despedida dela ("nao")."""
+        self.viagem = Viagem()
+        self.roteiro.assunto = None
+        reg("motor", "teatro", cena=que)
+        self.dizer(self.teatro.falas(que, self.sorteio) + ([self.roteiro.convite()] if que == "nao" else []))
 
     async def viajar(self, texto):
         """A pessoa respondeu onde mora. -> False se ela mudou de assunto. Não usa a IA."""
@@ -758,6 +778,9 @@ class Motor:
                     await self.estado("ocioso", self.aviso)
                 elif self.silencios == 0 and calado > SILENCIO_1:
                     self.silencios = 1
+                    if self.teatro.aqui:                     # perguntaram se quer outra e ninguém respondeu
+                        self.encenar("nao")
+                        continue
                     self.responder({"evento": "silencio", "segundos": round(calado)})
                 elif self.silencios == 1 and calado > SILENCIO_2:
                     self.silencios = 2
@@ -839,6 +862,8 @@ class Motor:
                     await self.talvez_ouvir()
         elif t == "pausar":
             self.retomar = (self.ultima_fala if self.pendentes else self.evento_atual) if self.gerando or self.pendentes else None
+            if self.teatro.aqui and self.retomar:            # no meio da ceninha: na volta ele pergunta, em vez de repetir uma fala solta
+                self.retomar, self.teatro.aqui = teatro.OUTRA[0], False
             self.cancelar()
             self.modo = "pausado"
             if self.escuta:
@@ -868,6 +893,12 @@ class Motor:
             if self.gerando and not self.pendentes and self.so_enrolou:
                 await self.estado("pensando")
             await self.talvez_ouvir()
+        elif t == "cena_viva":                               # ela está chegando ou a ceninha está andando
+            for k in self.pendentes:
+                self.pendentes[k] = max(self.pendentes[k], relogio() + 30)
+        elif t == "mamae_falhou" and self.teatro.aqui:
+            self.teatro.aqui = False
+            self.dizer([(teatro.FALHOU, "riso", []), self.roteiro.convite()])
         elif t == "passeio_vivo" and "passeio" in self.pendentes:
             self.pendentes["passeio"] = relogio() + 20
         elif t == "passeio_fim" and self.pendentes.pop("passeio", None):

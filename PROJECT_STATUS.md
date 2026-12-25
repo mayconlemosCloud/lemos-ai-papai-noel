@@ -246,3 +246,10 @@ Backup da versão antiga: `C:\Users\mayco\Documents\Codex\2026-12-23\me-ajude-a-
 - Só para o dono: link pessoal `#ia=endereço~senha`, novo a cada vez, até 3 aparelhos. O site público segue com falas prontas. Não abrir para o público: a conta do ChatGPT é pessoal.
 - `web/js/ponte.js` guarda o link só na aba e volta às falas prontas se o computador não responder. `Visita.ia` em `api/conversa.py` é o encaixe.
 - O `cloudflared.exe` fica em `noel3d/ferramentas/`, fora do git.
+
+## Teatrinho com a Mamãe Noel (25/12/2026)
+- "Chama a Mamãe Noel" (voz, ou botão no link): ela entra andando, faz uma ceninha com ele e ele pergunta "Quer ver outra da gente?". Qualquer outro assunto e ela vai embora. Sem IA. Vale na festa e no link.
+- `noel3d/motor/teatro.py` reconhece o pedido; `teatro_cenas.py` tem os roteiros. Só entra no ar a cena que está em `PRONTAS`. No palco: `web/js/dupla.js` (ela), `cenas.js` (objetos, luz, câmera), `graca.js` (palhaçadas), baixados só quando alguém pede.
+- Fala dela começa com "Mamãe: " e usa a voz 3 (74% pf_dora, 26% pm_santa), em `motor/voz.py`. No site a mistura vai pronta em `publicar/voz/santa.npz` ("mamae").
+- Texto novo ou mudado: rodar `noel3d/ferramentas/gravar_teatro.py`, que grava em FLAC no `motor/cache`. `testes/testar_teatro.py` acusa fala sem gravação.
+- Veio da versão da live (branch `tiktok-live`), que continua separada.

@@ -10,7 +10,7 @@ MOTOR = Path(__file__).resolve().parent.parent / "funcao/motor"
 sys.path.insert(0, str(MOTOR))
 import cerebro as cb
 from acoes import Cena, LUGARES, mandou_parar, plano
-import roda
+import roda, teatro
 from passeio import ONDE, PERGUNTA, Viagem, quer_passear
 FIXAS = json.loads((MOTOR / "fixas.json").read_text(encoding="utf-8"))      # texto -> arquivo já gravado
 TETO = 60_000
@@ -53,11 +53,12 @@ class Visita:
         self.ultima = str(e.get("ultima", ""))[:500]
         self.abriu = bool(e.get("abriu"))
         self.escolha = e.get("escolha") if e.get("escolha") in ESPERA else ""      # globo escolhido que ainda espera a resposta da pessoa
+        self.teatro = teatro.Teatro(e.get("teatro"))
         self.roda, self.chamou_roda = roda.Roda(e.get("roda")), bool(e.get("chamou_roda"))
 
     def estado(self):
         r = {k: sorted(v) if isinstance(v, set) else v for k, v in vars(self.roteiro).items() if k not in ("sorteio", "adiantar", "tem_foto", "porque")}
-        return {"roteiro": r, "sorteio": self.sorteio.restam, "cena": vars(self.cena), "viagem": vars(self.viagem), "ultima": self.ultima, "abriu": self.abriu, "escolha": self.escolha, "roda": self.roda.estado(), "chamou_roda": self.chamou_roda}
+        return {"roteiro": r, "sorteio": self.sorteio.restam, "cena": vars(self.cena), "viagem": vars(self.viagem), "ultima": self.ultima, "abriu": self.abriu, "escolha": self.escolha, "roda": self.roda.estado(), "chamou_roda": self.chamou_roda, "teatro": self.teatro.estado()}
 
     # ---------------------------------------------------------- o que responder (mesma ordem de servidor.Motor)
     def atender(self, p, so_regras=False):
@@ -80,7 +81,14 @@ class Visita:
                 self.roteiro.lista, self.roteiro.revelou = [], False
         r = self.rodar(p, tipo, texto)
         if r:
+            self.teatro.aqui = False
             return r, False
+        que = "" if escolheu else p.get("cena") if p.get("cena") == "outra" else self.teatro.pedido(texto, self.ultima) if tipo == "fala" else "nao" if tipo == "silencio" and self.teatro.aqui else ""
+        if que:
+            self.escolha, self.viagem, self.roteiro.assunto, self.roteiro.cor_de = "", Viagem(), None, ""
+            falas = self.teatro.falas(self.teatro.proxima() if que == "outra" else que, self.sorteio)
+            return ([*falas, self.pergunta()] if que == "nao" else falas), False
+        self.teatro.aqui = False
         if self.escolha and self.roteiro.assunto and tipo == "fala" and (len(texto.split()) > 8 or "?" in texto or re.match(r"(quem|que|o que|como|por ?que|quant[oa]s?|onde|quando|qual|voce)\b", plano(texto))):
             self.escolha = ""                                # quis conversar de verdade: volta para a IA
         if self.escolha and not escolheu and not self.roteiro.assunto:      # vai até o fim do que a pessoa escolheu, sem passar pela IA, que não viu a escolha
@@ -118,6 +126,8 @@ class Visita:
             if not self.chamou_roda and not tchau and falas and falas[-1] in convites and (gente or len(self.roteiro.oferecidos) >= 3):
                 self.chamou_roda = True                  # uma vez por visita, no lugar de um convite comum
                 falas = [*falas[:-1], roda.VI_GENTE if gente else roda.CONVITE]
+            elif not tchau and (c := self.teatro.convida(falas, self.roteiro.oferecidos)) is not falas:
+                falas = c
             elif not tchau and falas and falas[-1] in convites:
                 falas = [*falas[:-1], self.pergunta()]
             return falas, tchau
@@ -129,6 +139,8 @@ class Visita:
             return [(self.sorteio("repetir", cb.REPETIR), "curioso", [])], False
         if tipo == "voo_falhou":
             return [("Ih, as renas ficaram com preguiça! Outra hora a gente voa.", "riso", []), self.pergunta()], False
+        if tipo == "mamae_falhou":
+            return [(teatro.FALHOU, "riso", []), self.pergunta()], False
         if tipo == "voltou":
             return [("Pronto, voltamos para o Polo Norte! O que você achou de voar comigo?", "alegre", [])], False
         if tipo == "sem_musica":
@@ -202,10 +214,10 @@ class Visita:
         saida = []
         for texto, emocao, brutas in falas:
             acoes = self.cena.filtrar(brutas)
-            m = None if texto in FIXAS else re.search(r"[.!?…]+\s+", texto)      # a primeira frase sai antes, como na festa
+            m = None if texto in FIXAS or teatro.e_teatro(acoes) else re.search(r"[.!?…]+\s+", texto)      # a primeira frase sai antes, como na festa
             partes = [texto[:m.end()].strip(), texto[m.end():].strip()] if m and m.end() >= 6 else [texto]
             for j, t in enumerate(partes):
-                saida.append({"texto": t, "emocao": emocao, "acoes": acoes if j == 0 else [], "som": som(t), **({"prepara": True} if ONDE.search(plano(t)) else {})})
+                saida.append({"texto": t, "emocao": emocao, "acoes": acoes if j == 0 else [], "som": som(t), **({"quem": "mamae", "texto": t[len(teatro.MARCA):]} if t.startswith(teatro.MARCA) else {}), **({"prepara": True} if ONDE.search(plano(t)) else {})})
                 self.ultima = t
         if self.escolha and (self.opcoes or not self.roteiro.assunto and not (ESPERA[self.escolha][0].search(plano(self.ultima)) or self.escolha == "treno" and self.viagem.espera(self.ultima))):
             self.escolha = ""                                 # respondida, ou mudou de assunto
@@ -214,7 +226,7 @@ class Visita:
 
 
 def som(t):
-    return f"/falas/{FIXAS[t]}.wav" if t in FIXAS else "/api/falar?t=" + quote(t[:220])
+    return f"/falas/{FIXAS[t]}" if t in FIXAS else "/api/falar?t=" + quote(t[:220])
 
 
 def consultar_ponte(corpo, aparelho):
