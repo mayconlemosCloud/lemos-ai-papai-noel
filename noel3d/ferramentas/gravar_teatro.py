@@ -5,12 +5,13 @@ import subprocess
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "motor"))
+import graca                                                           # noqa: E402
 import teatro                                                          # noqa: E402
 import voz as vz                                                       # noqa: E402
 
 prontas = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 voz, feitas, copiadas = vz.Voz(threads=4, onde="cpu"), 0, 0
-for texto in dict.fromkeys(teatro.fixas()):
+for texto in dict.fromkeys(teatro.fixas() + graca.fixas()):
     k = vz.chave(texto)
     if vz.gravada(k):
         continue

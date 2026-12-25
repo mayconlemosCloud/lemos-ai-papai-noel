@@ -31,6 +31,7 @@ import conversas                                                       # noqa: E
 import imagens                                                         # noqa: E402
 import musica                                                          # noqa: E402
 import registro                                                        # noqa: E402
+import graca                                                           # noqa: E402
 import teatro                                                          # noqa: E402
 import visitas                                                         # noqa: E402
 from acoes import Cena, mandou_parar, plano                                             # noqa: E402
@@ -680,6 +681,9 @@ class Motor:
             self.encenar(que)
             return
         self.teatro.aqui = False
+        if self.roteiro.livre() and not self.viagem.espera(self.ultima_fala) and (r := graca.pedido(texto, self.ultima_fala, self.sorteio)):
+            self.dizer([("Tudo bem!", "carinhoso", []), self.roteiro.convite()] if r == "nao" else r)
+            return
         if self.viagem.espera(self.ultima_fala) and await self.viajar(texto[:200]):
             return
         if quer_passear(texto, self.ultima_fala):             # na hora e sem gastar a IA; o passeio é de verdade, então ela não improvisa

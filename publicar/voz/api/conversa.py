@@ -10,7 +10,7 @@ MOTOR = Path(__file__).resolve().parent.parent / "funcao/motor"
 sys.path.insert(0, str(MOTOR))
 import cerebro as cb
 from acoes import Cena, LUGARES, mandou_parar, plano
-import roda, teatro
+import graca, roda, teatro
 from passeio import ONDE, PERGUNTA, Viagem, quer_passear
 FIXAS = json.loads((MOTOR / "fixas.json").read_text(encoding="utf-8"))      # texto -> arquivo já gravado
 TETO = 60_000
@@ -89,6 +89,8 @@ class Visita:
             falas = self.teatro.falas(self.teatro.proxima() if que == "outra" else que, self.sorteio)
             return ([*falas, self.pergunta()] if que == "nao" else falas), False
         self.teatro.aqui = False
+        if tipo == "fala" and not escolheu and not self.escolha and self.roteiro.livre() and not self.viagem.espera(self.ultima) and (r := graca.pedido(texto, self.ultima, self.sorteio)):
+            return ([("Tudo bem!", "carinhoso", []), self.pergunta()] if r == "nao" else r), False
         if self.escolha and self.roteiro.assunto and tipo == "fala" and (len(texto.split()) > 8 or "?" in texto or re.match(r"(quem|que|o que|como|por ?que|quant[oa]s?|onde|quando|qual|voce)\b", plano(texto))):
             self.escolha = ""                                # quis conversar de verdade: volta para a IA
         if self.escolha and not escolheu and not self.roteiro.assunto:      # vai até o fim do que a pessoa escolheu, sem passar pela IA, que não viu a escolha

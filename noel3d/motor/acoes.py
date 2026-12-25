@@ -7,6 +7,7 @@ import unicodedata
 LUGARES = "poltrona centro renas arvore bancada lareira".split()
 GESTOS = "acenar apontar comemorar pensar rir dancar chamar concordar".split()
 PECAS = "gorro luvas chifres nariz barba nenhuma".split()
+PALHACADAS = "cambalhota duende gigante engorda derrete flutua tonto pula espirra treme acelera discoteca".split()
 EMOCOES = "neutro alegre riso surpreso curioso carinhoso".split()
 # Cores que a pessoa pode pedir para o gorro e as luvas. A IA também pode mandar #rrggbb.
 CORES = {
@@ -105,6 +106,10 @@ def interpretar(txt):
             return {"nome": "musica", "parar": True}
         busca = re.sub(r"[<>{}\[\]\\\"]", "", " ".join(p[1:])).strip()[:80]
         return None if _IMPROPRIO.search(plano(busca)) else {"nome": "musica", "busca": busca}
+    if nome == "corpo" and a in PALHACADAS:
+        return {"nome": "corpo", "jeito": a, "seg": 6}
+    if nome == "efeito" and a in ("confete", "coracoes", "rosa"):
+        return {"nome": "efeito", "qual": a}
     if nome == "foto":
         return {"nome": "foto"}
     return None

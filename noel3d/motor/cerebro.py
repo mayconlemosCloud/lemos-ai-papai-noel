@@ -9,6 +9,7 @@ import codex as cx
 from registro import reg
 from passeio import PERGUNTA
 from acoes import EMOCOES, achar_cor, cor_ouvida, improprio, mandou_parar, plano
+from causos import ADIVINHAS, CAUSOS
 
 CATALOGO = json.loads((Path(__file__).resolve().parents[1] / "web/js/catalogo.json").read_text(encoding="utf-8"))
 _CONSOLE = re.compile(r"\bplay ?station|\bps ?[45]\b|\bx ?box\b|\bnintendo\b|\bswitch\b")
@@ -65,6 +66,7 @@ gesto:acenar | gesto:apontar | gesto:comemorar | gesto:pensar | gesto:rir | gest
 presente:<palavra-chave do objeto, sem acento>:<rótulo curto> — faz surgir o presente por mágica. Ex.: presente:televisao:Uma TV gigante. Use o modelo exato: playstation 5, playstation 4, xbox, nintendo switch
 vestir:gorro:<cor> | vestir:luvas:<cor> | vestir:chifres | vestir:nariz | vestir:barba | vestir:nenhuma — veste a pessoa no espelho mágico. Gorro e luvas aceitam qualquer cor que pedirem (azul claro, dourado, rosa choque...); para um tom incomum, use #rrggbb. Pergunte a cor de forma aberta, sem oferecer só duas. Trocar de cor é só vestir de novo.
 espelho:on | espelho:off — mostra a pessoa na tela. neve:on | neve:off. foto — só depois de aceitarem.
+corpo:cambalhota|duende|gigante|derrete|flutua|tonto|pula|espirra|treme | efeito:confete|coracoes|rosa — palhaçada sua, de verdade na tela; raramente, quando a conversa pedir graça.
 musica:<nome da música e artista> | musica:parar — pesquisa no YouTube e toca de verdade na sua vitrola, qualquer estilo. Se a pessoa pedir um artista ou uma música, toque exatamente isso (ex.: musica:Charlie Brown Jr); nunca troque por música de Natal. Só se recusar letra pesada para família, ofereça outra do mesmo artista ou estilo. Se ela não disser qual, pergunte o que gosta de ouvir ou escolha você, variando; de Natal, prefira: Bate o Sino; Noite Feliz; Boas Festas; Deixei Meu Sapatinho; Rena do Nariz Vermelho; Natal Todo Dia, Roupa Nova; Jingle Bells; Feliz Navidad; Let It Snow; Natal das Crianças, Ivete Sangalo. Com musica_tocando no evento, fale bem pouco e não puxe assunto.
 Se falar que vai a um lugar, tocar música, mostrar ou vestir algo, inclua a ação. Não narre ação que não está nesta lista.
 A Mamãe Noel aparece de verdade quando a pessoa pede para chamá-la: o sistema cuida disso. Você nunca finge que ela chegou, nem fala por ela.
@@ -365,6 +367,10 @@ class Roteiro:
         self.tocando = False                      # há música tocando (o motor avisa)
         self.assunto = None                       # {"tipo", "faltam": perguntas, "trocas"}: conversa ainda aberta
 
+    def livre(self):
+        """Sem pergunta de presente ou de cor esperando resposta."""
+        return not (self.assunto or self.cor_de or self.lista and not self.revelou)
+
     def convite(self, fora=""):
         resta = [k for k in CONVITES if k not in self.feitos and k != fora]
         if not resta:
@@ -555,7 +561,10 @@ class Roteiro:
                     self.assunto, self.cor_de, self.porque = None, "", "pedido direto"
                     return self._fecha([fala], False), "", False
             if re.search(r"\bpiadas?\b|\bconta (uma|alguma) coisa engracada\b", t):
-                return [self.sorteio("piadas", PIADAS)], "", False
+                n = self.sorteio("piadas", list(range(len(PIADAS + ADIVINHAS))))
+                return [PIADAS[n]] if n < len(PIADAS) else list(ADIVINHAS[n - len(PIADAS)]), "", False
+            if re.search(r"\bcausos?\b|\b(conta|conte|fala|quero ouvir|sabe|tem)\b.*\b(historias?|historinhas?|aventuras?)\b|\bo que (ja )?aconteceu\b.*\b(voce|natal|treno|chamine)\b", t):
+                return list(self.sorteio("causos", CAUSOS)), "", False
             if re.search(r"\b(quero|queria|gostaria|me da)\b.*\bpresentes?$", t) and not re.search(r"\bpresentes? (de|do|da)\b", t) and len(objeto(texto).split()) <= 2:
                 self.assunto = None
                 return [_QUAL], "", False
