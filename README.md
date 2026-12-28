@@ -4,7 +4,7 @@
 
 **Um Papai Noel 3D que ouve, conversa por voz, mostra presentes e leva você para passear de trenó, direto no navegador.**
 
-[**▶ Abrir o site**](https://noelaovivo.vercel.app/) · [Como funciona](#como-funciona) · [Desempenho medido](#desempenho-medido) · [Versão para live](#versão-para-live-do-tiktok)
+[Como funciona](#como-funciona) · [Desempenho medido](#desempenho-medido) · [Versão para live](#versão-para-live-do-tiktok)
 
 ![Three.js](https://img.shields.io/badge/Three.js-000?logo=threedotjs)
 ![JavaScript](https://img.shields.io/badge/JavaScript-222?logo=javascript)
@@ -17,7 +17,7 @@
 
 </div>
 
-Projeto de Natal de 2026. A pessoa entra na oficina, fala com o Papai Noel pelo microfone e ele responde com voz, movimento de boca, gestos e ações na cena. A imagem da câmera é processada no próprio aparelho.
+Projeto de Natal de 2026. O site ficou no ar durante o Natal e já foi encerrado; aqui ficam o código e as imagens. A pessoa entra na oficina, fala com o Papai Noel pelo microfone e ele responde com voz, movimento de boca, gestos e ações na cena. A imagem da câmera é processada no próprio aparelho.
 
 *As imagens são capturas dos testes do projeto.*
 
@@ -56,7 +56,7 @@ O branch [`tiktok-live`](../../tree/tiktok-live) é uma versão separada, em pé
 
 ![Cenas da versão para live](docs/imagens/live.jpg)
 
-É lá que a **Mamãe Noel** entra em cena, com voz própria e ceninhas a dois:
+Foi lá que a **Mamãe Noel** nasceu, com voz própria e ceninhas a dois. Parte delas já veio para o projeto principal:
 
 ![Cenas da Mamãe Noel: bolo, dança, ceia e boneco de neve](docs/imagens/mamae-noel.jpg)
 
@@ -82,7 +82,7 @@ flowchart LR
     T -->|imagem e som| P
 ```
 
-O mesmo palco 3D roda de dois jeitos:
+O mesmo palco 3D foi feito para rodar de dois jeitos:
 
 | | No computador | No site |
 |---|---|---|
@@ -140,7 +140,7 @@ python noel3d/testes/testar_passeio.py
 ## Limites conhecidos
 
 - Não dá para interromper o Papai Noel enquanto ele fala.
-- O site público responde com o roteiro, sem IA.
+- O site público respondia com o roteiro, sem IA. Ele não está mais no ar.
 - Faltam medições em celulares e TVs reais.
 
 ## Créditos
