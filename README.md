@@ -4,7 +4,7 @@
 
 **A versão do Papai Noel 3D feita para atender o público de uma live, em pé e ao vivo.**
 
-[← Projeto principal](../../tree/main) · [Abrir o site](https://noelaovivo.vercel.app/)
+[← Projeto principal](../../tree/main)
 
 ![Rosa, dança, karaokê e confete na live](docs/imagens/live.jpg)
 
